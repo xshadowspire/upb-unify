@@ -1,56 +1,79 @@
+# Dezvoltare locală UPB Unify. Nu are nevoie de niciun cont extern.
+#
+#   docker compose up -d db image-processor          baza de date + filtrele de imagini
+#   cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+#   cd frontend; npm run dev
+#
+# Opțional:
+#   docker compose --profile ai up -d ollama          model AI local (Faza 6)
+#   docker compose --profile full up -d --build       tot, inclusiv backend-ul, în Docker
+#
+# Porturile sunt legate doar de 127.0.0.1, deci nu sunt accesibile din rețea.
+# Parolele de aici sunt doar pentru calculatorul tău.
+
+name: upb-unify
+
 services:
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: spring-reddit-backend
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-    environment:
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx350m -XX:+UseSerialGC"
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/spring_reddit_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
-      SPRING_JPA_HIBERNATE_DDL_AUTO: update
-      JWT_SECRET: ${JWT_SECRET}
-      SPRING_CONFIG_NAME: application
-      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
-      AWS_SECRET_KEY: ${AWS_SECRET_KEY}
-      FILTER_API_URL: http://image-edit-service:5000/api/filter
-      GEMINI_API_KEY: ${GEMINI_API_KEY}
-    depends_on:
-      db:
-        condition: service_healthy
-      image-edit-service:
-        condition: service_started
-
-  image-edit-service:
-    build:
-      context: ./imageProcessor
-      dockerfile: Dockerfile
-    container_name: spring-reddit-edit-service
-    restart: unless-stopped
-    ports:
-      - "5000:5000"
-
   db:
-    image: postgres:15-alpine
-    container_name: spring-reddit-db
+    image: postgres:17-alpine
+    container_name: upb-unify-db
     restart: unless-stopped
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: spring_reddit_db
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: upb_unify
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d spring_reddit_db"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d upb_unify"]
       interval: 10s
       timeout: 5s
       retries: 10
 
+  image-processor:
+    build:
+      context: ./imageProcessor
+      dockerfile: Dockerfile
+    container_name: upb-unify-image-processor
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"
+
+  ollama:
+    image: ollama/ollama
+    container_name: upb-unify-ollama
+    profiles: ["ai"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: upb-unify-backend
+    profiles: ["full"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/upb_unify
+      IMAGE_PROCESSOR_URL: http://image-processor:5000
+      STORAGE_LOCAL_DIRECTORY: /app/data/uploads
+    volumes:
+      - uploads_data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+      image-processor:
+        condition: service_started
+
 volumes:
   postgres_data:
+  ollama_data:
+  uploads_data:

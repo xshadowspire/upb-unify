@@ -1,11 +1,21 @@
-FROM maven:3.9-eclipse-temurin-17 AS build
+# syntax=docker/dockerfile:1
+# Imaginea backend-ului Spring Boot. Imaginile de bază au și variantă arm64 (VM-ul Oracle Ampere).
+
+# --- Build ---
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 COPY backend/pom.xml .
 COPY backend/src ./src
-RUN mvn clean package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q clean package -DskipTests
 
-FROM eclipse-temurin:17-jre-alpine
+# --- Runtime ---
+FROM eclipse-temurin:25-jre
 WORKDIR /app
-COPY --from=build /app/target/*.jar app.jar
+RUN groupadd --system app && useradd --system --gid app --no-create-home app \
+    && mkdir -p /app/logs /app/data \
+    && chown -R app:app /app
+COPY --from=build --chown=app:app /app/target/*.jar app.jar
+USER app
 EXPOSE 8080
-ENTRYPOINT ["java", "-Xmx512m", "-jar", "app.jar"]
+# Heap-ul se adaptează la limita de memorie a containerului (mem_limit din docker-compose).
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]

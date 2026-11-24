@@ -1,0 +1,658 @@
+# UPB Unify — Arhitectură
+
+> **Status:** propunere v0.1 · **Actualizat:** 2026-11-24
+> **Documente înrudite:** [userflow.md](userflow.md) · [design.md](design.md) · [techstack.md](techstack.md)
+
+---
+
+## 1. Context și obiective
+
+UPB Unify este o platformă de comunitate pentru studenții Universității Politehnica din București. Pornește de la clona de Reddit existentă (Spring Boot + React) și o transformă:
+
+- **subreddit-urile** devin **comunități de facultate**, fiecare cu **sub-comunități** (an de studiu, materie, club);
+- **postările** devin de trei tipuri: **anunțuri oficiale**, **materiale de curs** și **discuții cu poze**;
+- **accesul** e doar pentru studenți UPB, identificați după emailul instituțional `@stud.<facultate>.upb.ro`.
+
+**Obiective**
+
+| Obiectiv | Ce înseamnă concret |
+|---|---|
+| Proiect de portofoliu / licență | Arhitectură curată și explicabilă; fiecare decizie e documentată (§2) |
+| Cost de rulare 0 € | Oracle Cloud Always Free + Supabase Free + Netlify Free |
+| Doar studenți UPB | Validare pe domeniul emailului; facultatea se deduce din subdomeniu |
+| Fără emailuri reale | Verificarea folosește un „Inbox demo” în aplicație, înlocuibil ulterior cu SMTP |
+| Ușor de prezentat | Conturi demo cu login dintr-un click, Swagger UI, date seed |
+
+**Non-obiective (deocamdată):** scalare la mii de utilizatori simultan, aplicație mobilă nativă, SSO cu Microsoft 365, trimitere de emailuri reale, căutare full-text (post-MVP).
+
+---
+
+## 2. Decizii principale (ADR-lite)
+
+| # | Subiect | Decizie | Alternative respinse | Motiv |
+|---|---|---|---|---|
+| D1 | Structura comunităților | 15 facultăți oficiale (create de admin) + sub-comunități (an, materie, club) create de moderatori | Doar facultăți · comunități libere | Ordine clară, dar permite organizare pe an/materie |
+| D2 | Identitate | Email `@stud.<fac>.upb.ro`; facultatea se deduce din subdomeniu prin tabelul `faculty_email_domains` | SSO Microsoft · cont deschis oricui | Nu depinde de IT-ul UPB; maparea se editează din panoul de admin |
+| D3 | Verificare email | Cod de 6 cifre livrat în **Inbox demo**, prin interfața `MailSender` | Doar validare de domeniu · Mailpit | Arată fluxul complet fără SMTP; trecerea la email real înseamnă o singură clasă nouă |
+| D4 | Vizibilitate | Orice student **vede** tot; **participă** (postare, comentariu, vot) doar în facultatea lui | Totul deschis · facultăți închise | Schimb de informații între facultăți, fără spam din afară |
+| D5 | Roluri | `STUDENT`, `MODERATOR` (per facultate, numit de admin), `ADMIN` | Profesori `@upb.ro` cu rol automat | Simplu; rolul de profesor poate fi adăugat ulterior |
+| D6 | Autentificare | JWT emis de Spring (BCrypt + access/refresh token) | Supabase Auth | Se potrivește cu D3 și cu regulile pe domeniu; mai mult cod propriu în portofoliu |
+| D7 | Bază de date | Supabase Postgres, schemă gestionată cu **Flyway** | `ddl-auto=update` | Migrări versionate și reproductibile |
+| D8 | Fișiere | **Supabase Storage** prin API-ul compatibil S3 (AWS SDK păstrat, se schimbă doar endpoint-ul) | Cloudflare R2 · AWS S3 | Un singur furnizor pentru DB și fișiere; cod existent refolosit |
+| D9 | Hosting backend | **Oracle Cloud Always Free** (VM Ampere A1) cu Docker Compose și Caddy | Render · Cloud Run · credite de student | Fără cold start; RAM suficient (24 GB) și pentru un model Ollama |
+| D10 | Hosting frontend | **Netlify** (SPA static) | — | Configurația există deja |
+| D11 | Serviciul .NET de filtre | Păstrat ca serviciu separat, **opțional** (dacă e oprit, imaginea se publică fără filtru) | Integrat în Java · eliminat | Arată o arhitectură poliglotă fără să devină punct unic de eșec |
+| D12 | Design | Instituțional uniform (albastru UPB), temă light și dark | Accent per facultate · stil „social dark” | Vezi [design.md](design.md) |
+| D13 | Limbă | Română + engleză (i18n) | Doar RO · doar EN | Studenți FILS/Erasmus și recrutori |
+| D14 | AI | **Ollama local** pe VM-ul Oracle, singurul furnizor deocamdată, în spatele interfeței `AiProvider` | Gemini API · hibrid Ollama + Gemini | 0 €; textele utilizatorilor rămân pe server; alt furnizor se poate adăuga ulterior. Vezi §9 |
+| D15 | Limbaj frontend | **TypeScript** | JavaScript (cum e acum) | Tipuri pentru DTO-uri; migrarea se face odată cu redesign-ul |
+
+---
+
+## 3. Vedere de ansamblu
+
+```mermaid
+flowchart LR
+    user([Student<br/>browser desktop / mobil])
+
+    subgraph NET["Netlify"]
+        spa["SPA React<br/>upb-unify.netlify.app"]
+    end
+
+    subgraph OCI["Oracle Cloud VM · Ampere A1 · Docker Compose"]
+        caddy["Caddy<br/>HTTPS + reverse proxy"]
+        api["Spring Boot API<br/>:8080"]
+        img[".NET Image Processor<br/>:5000 (intern)"]
+        ollama[("Ollama<br/>model AI local")]
+    end
+
+    subgraph SB["Supabase"]
+        pg[("PostgreSQL")]
+        st[("Storage<br/>API S3")]
+    end
+
+    user -->|HTML/JS| spa
+    spa -->|"HTTPS /api/v1 · JWT"| caddy --> api
+    api -->|"JDBC · session pooler"| pg
+    api -->|"S3 PUT/GET · presign"| st
+    api -->|HTTP intern| img
+    api -.->|"HTTP intern · AI în fundal"| ollama
+    user -->|"imagini publice<br/>+ URL-uri semnate"| st
+```
+
+| Componentă | Responsabilitate | Unde rulează |
+|---|---|---|
+| **SPA React** | Interfața, rutare, cache de date, i18n, temă | Netlify (CDN) |
+| **Caddy** | Certificat HTTPS automat (Let's Encrypt), reverse proxy, compresie, limită de mărime a request-ului | VM Oracle |
+| **Spring Boot API** | Toată logica de business: auth, permisiuni, comunități, postări, upload, notificări, moderare | VM Oracle |
+| **Image Processor (.NET)** | Aplică filtre pe imagini (grayscale, sepia, invert, sketch, pixel). Nu e expus public | VM Oracle |
+| **Ollama** | Model AI local pentru moderare și rezumate (§9). Nu e expus public | VM Oracle |
+| **Supabase Postgres** | Sursa de adevăr pentru toate datele | Supabase (eu-central-1) |
+| **Supabase Storage** | Imagini (bucket public) și materiale (bucket privat) | Supabase |
+
+**Domenii (propunere):**
+
+- Frontend: `https://upb-unify.netlify.app`
+- API: `https://upb-unify-api.duckdns.org` (DuckDNS e gratuit; Caddy obține singur certificatul). Poate fi înlocuit cu un domeniu din GitHub Student Pack.
+- Imagini publice: `https://<project-ref>.supabase.co/storage/v1/object/public/media/...`
+
+---
+
+## 4. Backend — organizare internă
+
+### 4.1 Pachete organizate pe funcționalitate
+
+Pachetul `com.example.springreddit` se redenumește în `com.upbunify`, iar codul se reorganizează pe funcționalități în loc de straturi (`controller/`, `service/` etc.):
+
+```
+com.upbunify
+├── auth/            register, verify, login, refresh, logout, reset parolă, JWT
+├── user/            profil, setări (limbă, temă, an de studiu), ștergere cont
+├── faculty/         facultăți, domenii de email, moderatori de facultate
+├── community/       comunități (root + sub-comunități), urmăriri
+├── post/            postări (DISCUSSION | ANNOUNCEMENT | MATERIAL), voturi, fixare
+├── comment/         arbore de comentarii, voturi
+├── media/           StorageService (Supabase S3), optimizare imagini, client filtre .NET
+├── notification/    notificări in-app, fan-out, contor necitite
+├── moderation/      rapoarte, acțiuni de moderare, jurnal de audit
+├── mail/            MailSender (interfață), DemoInboxMailSender, Inbox demo
+├── ai/              AiProvider, OllamaProvider, moderare și rezumate
+├── admin/           endpoint-uri pentru panoul de admin
+└── common/          securitate, rate limit, erori (ProblemDetail), config, evenimente
+```
+
+În fiecare pachet: `XController` → `XService` → `XRepository`, cu DTO-uri (`record`) separate de entități.
+
+### 4.2 Principii
+
+1. **Permisiunile se verifică în servicii, nu doar în controllere.** Un singur `PermissionService` (`canParticipate`, `isModerator`, `canModerate`) e folosit peste tot și se testează ușor cu teste unitare.
+2. **Efectele secundare pleacă din evenimente de domeniu.** De exemplu: `PostCreatedEvent`, `CommentCreatedEvent`, `ReportCreatedEvent`, `PostModeratedEvent`. Ascultătorii (`@TransactionalEventListener(phase = AFTER_COMMIT)` + `@Async`) trimit notificări și apelează AI-ul **fără să blocheze request-ul**. Azi, crearea unei postări așteaptă 3 apeluri Gemini (`.join()`).
+3. **Erorile urmează standardul RFC 9457.** Se folosește `ProblemDetail` din Spring, cu un câmp `code` stabil (`EMAIL_DOMAIN_NOT_ALLOWED`, `NOT_FACULTY_MEMBER`...) pe care frontend-ul îl traduce prin i18n.
+4. **Răspunsurile de succes nu mai au anvelopă.** Se trimite direct DTO-ul sau `{ items, nextCursor }` pentru liste, în locul `ApiResponse { data }` de acum.
+5. **Integrările externe stau în spatele unor interfețe:** `StorageService`, `MailSender`, `ImageFilterClient`, `AiProvider`. Pot fi înlocuite din configurare și au variante „fake” pentru teste.
+
+### 4.3 Ce se păstrează din codul actual
+
+| Existent | Ce se întâmplă |
+|---|---|
+| `RateLimitAspect` + `@RateLimit` (Bucket4j + Caffeine) | Se păstrează; se adaugă limite pentru `/auth/verify`, `/uploads`, `/reports` |
+| `ImageOptimizationService` (Thumbnailator) | Se păstrează (reîncodarea elimină și metadatele EXIF, inclusiv GPS) |
+| `ImageEditService` → `ImageFilterClient` | Se păstrează, cu timeout de 5 s și fallback fără filtru |
+| `ImageUploadService` (AWS SDK S3) | Devine interfața `StorageService`, cu două implementări: `S3StorageService` pentru Supabase (`endpointOverride` + `forcePathStyle`) și `LocalFileStorageService` pentru dezvoltare |
+| Logica de comentarii în arbore, voturi | Se păstrează și se adaptează la noile permisiuni |
+| `FastContentFilterService` (regex) | Rămâne primul filtru, sincron, înainte de AI |
+| Teste cu Testcontainers | Se păstrează; schema vine acum din Flyway |
+| `NoOpPasswordEncoder` | **Se înlocuiește cu BCrypt.** Acum parolele sunt salvate în clar |
+| `jwt.secret` scris în `application.properties` | Se mută în variabila de mediu `JWT_SECRET` |
+| CORS `*` + `allowCredentials(true)` | Se înlocuiește cu o listă explicită de origini |
+| `/logs` accesibil oricărui utilizator logat | Doar `ADMIN`, sau se elimină în favoarea logurilor Docker |
+| `spring.jpa.hibernate.ddl-auto=update` | Devine `validate`; schema e gestionată de Flyway |
+| Clientul `cli/` | Rămâne în repo ca legacy și nu mai e întreținut (rutele API se schimbă) |
+
+---
+
+## 5. Model de date
+
+Pentru că trecem pe o bază de date nouă (Supabase), **nu migrăm datele vechi**. `V1__baseline_schema.sql` (Faza 0) conține modelul moștenit din clona de Reddit; modelul de mai jos se construiește peste el prin migrările următoare (`V2__…`, `V3__…`), în Fazele 2–4.
+
+### 5.1 Diagrama entităților
+
+```mermaid
+erDiagram
+    FACULTIES ||--|{ FACULTY_EMAIL_DOMAINS : "accepta"
+    FACULTIES ||--o{ USERS : "inmatriculeaza"
+    FACULTIES ||--|{ COMMUNITIES : "contine"
+    FACULTIES ||--o{ FACULTY_MODERATORS : "are"
+    USERS ||--o{ FACULTY_MODERATORS : "este"
+    COMMUNITIES ||--o{ COMMUNITIES : "parinte"
+    COMMUNITIES ||--o{ POSTS : "contine"
+    COMMUNITIES ||--o{ COMMUNITY_FOLLOWS : "urmarita"
+    USERS ||--o{ COMMUNITY_FOLLOWS : "urmareste"
+    USERS ||--o{ POSTS : "scrie"
+    POSTS ||--o| MATERIAL_DETAILS : "are"
+    POSTS ||--o{ ATTACHMENTS : "are"
+    POSTS ||--o{ COMMENTS : "are"
+    COMMENTS ||--o{ COMMENTS : "raspuns"
+    POSTS ||--o{ POST_VOTES : "primeste"
+    COMMENTS ||--o{ COMMENT_VOTES : "primeste"
+    USERS ||--o{ NOTIFICATIONS : "primeste"
+    USERS ||--o{ REPORTS : "trimite"
+    USERS ||--o{ MODERATION_ACTIONS : "executa"
+    USERS ||--o{ EMAIL_VERIFICATIONS : "are"
+    USERS ||--o{ REFRESH_TOKENS : "are"
+```
+
+### 5.2 Tabele
+
+Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`, ca acum). Toate datele calendaristice sunt `timestamptz`. Ștergerea e soft (`deleted_at`) acolo unde contează istoricul.
+
+**Identitate și facultăți**
+
+| Tabel | Coloane principale | Note |
+|---|---|---|
+| `faculties` | `id`, `code` (`ACS`), `slug` (`acs`), `name`, `short_name`, `sort_order` | Seed: cele 15 facultăți (§5.3) |
+| `faculty_email_domains` | `id`, `faculty_id`, `domain` (`stud.acs.upb.ro`), `active` | `UNIQUE(domain)`; o facultate poate avea mai multe domenii |
+| `users` | `id`, `username`, `email`, `password_hash`, `display_name`, `avatar_key`, `faculty_id`, `role` (`STUDENT`/`ADMIN`), `status` (`PENDING_VERIFICATION`/`ACTIVE`/`SUSPENDED`/`DELETED`), `suspended_until`, `email_verified_at`, `study_year` (`1–4`, `M1`, `M2`), `locale` (`ro`/`en`), `theme` (`light`/`dark`/`system`), `created_at`, `deleted_at` | Înlocuiește `accounts`. `MODERATOR` nu e o coloană: se deduce din `faculty_moderators` |
+| `faculty_moderators` | `faculty_id`, `user_id`, `appointed_by`, `created_at` | PK compus; moderatorul acoperă și sub-comunitățile |
+| `email_verifications` | `id`, `user_id`, `purpose` (`VERIFY_EMAIL`/`RESET_PASSWORD`), `code_hash`, `expires_at`, `attempts`, `consumed_at`, `created_at` | Codul nu se salvează în clar |
+| `demo_inbox_messages` | `id`, `request_id`, `to_email`, `subject`, `body`, `created_at` | Folosit doar când `app.mail.provider=demo` |
+| `refresh_tokens` | `id`, `user_id`, `token_hash`, `expires_at`, `revoked_at`, `replaced_by` | Rotație la fiecare refresh; revocare la logout/suspendare |
+
+**Comunități și conținut**
+
+| Tabel | Coloane principale | Note |
+|---|---|---|
+| `communities` | `id`, `faculty_id`, `parent_id` (null = comunitatea principală a facultății), `kind` (`FACULTY`/`YEAR`/`COURSE`/`CLUB`/`GENERAL`), `slug`, `name`, `description`, `icon_key`, `banner_key`, `created_by`, `post_count`, `follower_count`, `archived_at`, `created_at` | Maximum 2 niveluri (facultate → sub-comunitate). `UNIQUE(faculty_id, slug)` |
+| `community_follows` | `community_id`, `user_id`, `created_at` | Pentru feed și notificări; poți urmări și comunități din alte facultăți |
+| `posts` | `id`, `community_id`, `author_id`, `type` (`DISCUSSION`/`ANNOUNCEMENT`/`MATERIAL`), `title`, `body` (Markdown), `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `pinned_at`, `pinned_by`, `score`, `comment_count`, `ai_summary`, `created_at`, `updated_at`, `edited_at`, `deleted_at` | `score` și `comment_count` sunt denormalizate și se actualizează în aceeași tranzacție cu votul/comentariul. Plus `ai_status`, `ai_checked_at` (§9.3) |
+| `material_details` | `post_id` (PK), `course_name`, `study_year`, `semester` (1/2), `material_kind` (`CURS`/`LABORATOR`/`SEMINAR`/`EXAMEN`/`ALTELE`) | Doar pentru `type = MATERIAL`; alimentează biblioteca de materiale |
+| `attachments` | `id`, `post_id` (null până la publicare), `owner_id`, `kind` (`IMAGE`/`FILE`), `bucket`, `object_key`, `original_name`, `mime_type`, `size_bytes`, `width`, `height`, `filter_id`, `sort_order`, `created_at` | Înlocuiește `posts.image_url`. Permite galerii și mai multe fișiere |
+| `comments` | ca acum + `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `score`, `ai_status`, `ai_checked_at` | |
+| `post_votes`, `comment_votes` | ca acum | |
+| `filters` | ca acum | Lista de filtre pentru serviciul .NET |
+
+**Interacțiune și moderare**
+
+| Tabel | Coloane principale | Note |
+|---|---|---|
+| `notifications` | `id`, `recipient_id`, `type`, `actor_id`, `community_id`, `post_id`, `comment_id`, `data` (jsonb), `read_at`, `created_at` | Index pe `(recipient_id, read_at, created_at DESC)` |
+| `reports` | `id`, `reporter_id`, `target_type` (`POST`/`COMMENT`), `target_id`, `faculty_id`, `reason` (`SPAM`/`HARASSMENT`/`INAPPROPRIATE`/`OFF_TOPIC`/`OTHER`), `details`, `status` (`OPEN`/`RESOLVED`/`DISMISSED`), `resolved_by`, `resolution_note`, `created_at`, `resolved_at` | `UNIQUE(reporter_id, target_type, target_id)`; `faculty_id` denormalizat pentru coada fiecărui moderator |
+| `moderation_actions` | `id`, `actor_id`, `action` (`HIDE`/`REMOVE`/`RESTORE`/`PIN`/`UNPIN`/`SUSPEND_USER`/`APPOINT_MOD`/`REVOKE_MOD`/...), `target_type`, `target_id`, `reason`, `created_at` | Jurnal de audit, doar adăugare (append-only) |
+
+### 5.3 Date inițiale (seed)
+
+- **15 facultăți**, fiecare cu comunitatea ei principală (`kind = FACULTY`).
+- **Domenii de email**: `stud.acs.upb.ro` (ACS) și `stud.etti.upb.ro` (ETTI) sunt confirmate. Pentru celelalte facultăți, domeniile se completează după verificare, din panoul de admin sau printr-o migrare nouă.
+- **Filtrele** existente (`None`, `Grayscale`, `Sepia`, `Invert`, `Sketch`, `Pixel`).
+- **Date demo** (doar cu profilul `demo`): conturile `student.acs`, `student.etti`, `mod.acs`, câteva sub-comunități (An 2, PL, LSAC) și postări de exemplu.
+
+| Cod (în interfață) | Slug | Facultatea de… | Domeniu email |
+|---|---|---|---|
+| FIIR | `fiir` | Inginerie Industrială și Robotică | ❓ de confirmat |
+| FIE | `fie` | Inginerie Electrică | ❓ |
+| Energetică | `energetica` | Energetică | ❓ |
+| ACS | `acs` | Automatică și Calculatoare | `stud.acs.upb.ro` ✅ |
+| ETTI | `etti` | Electronică, Telecomunicații și Tehnologia Informației | `stud.etti.upb.ro` ✅ |
+| IMM | `imm` | Inginerie Mecanică și Mecatronică | ❓ |
+| ISB | `isb` | Ingineria Sistemelor Biotehnice | ❓ |
+| Transporturi | `transporturi` | Transporturi | ❓ |
+| FIA | `fia` | Inginerie Aerospațială | ❓ |
+| SIM | `sim` | Știința și Ingineria Materialelor | ❓ |
+| FICB | `ficb` | Inginerie Chimică și Biotehnologii | ❓ |
+| FILS | `fils` | Inginerie în Limbi Străine | ❓ |
+| FSA | `fsa` | Științe Aplicate | ❓ |
+| FIM | `fim` | Inginerie Medicală | ❓ |
+| FAIMA | `faima` | Antreprenoriat, Ingineria și Managementul Afacerilor | ❓ |
+
+- Interfața folosește doar codurile din prima coloană. Variantele alternative (IMST, CASM, EN, Tr, AIMA…) nu apar nicăieri.
+- FIIR și FICB au avut alte denumiri (IMST, CASM). Dacă unii studenți au încă adrese pe un domeniu vechi, se adaugă și acela în `faculty_email_domains`, pentru că tabelul permite mai multe domenii per facultate.
+
+---
+
+## 6. Autorizare
+
+### 6.1 Matricea de permisiuni
+
+| Acțiune | Vizitator | Student (altă facultate) | Student (facultatea comunității) | Moderator (facultatea) | Admin |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Vede landing page / login demo | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Vede comunități, postări, materiale | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Urmărește o comunitate | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Raportează o postare sau un comentariu | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Postează o discuție sau un material | ❌ | ❌ | ✅ | ✅ | ✅ |
+| Comentează, votează | ❌ | ❌ | ✅ | ✅ | ✅ |
+| Postează un **anunț** | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Fixează postări (max. 3 per comunitate) | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Creează, editează, arhivează sub-comunități | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Ascunde, șterge, restaurează conținut; rezolvă rapoarte | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Editează sau șterge propriul conținut | ❌ | — | ✅ | ✅ | ✅ |
+| Suspendă utilizatori, numește moderatori | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Gestionează facultăți și domenii de email | ❌ | ❌ | ❌ | ❌ | ✅ |
+
+**Reguli suplimentare**
+
+- Un cont `PENDING_VERIFICATION` se poate loga, dar e redirecționat la verificare și nu are acces la conținut.
+- Un cont `SUSPENDED` poate citi, dar nu poate participa până la `suspended_until`.
+- Rolul de moderator se verifică prin `faculty_moderators`, cu cache Caffeine de 1 minut.
+- Rolul `ADMIN` nu se poate obține din interfață; se setează direct în DB sau prin seed.
+
+### 6.2 Implementare
+
+```java
+// în servicii, nu în controllere
+permissionService.requireParticipation(currentUser, community);  // aruncă NOT_FACULTY_MEMBER
+permissionService.requireModerator(currentUser, community.getFacultyId());
+```
+
+În controllere se poate folosi și `@PreAuthorize("@perm.canModerate(#slug)")` pentru claritate, dar verificarea care contează e cea din serviciu.
+
+---
+
+## 7. API v1 — rezumat
+
+Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?cursor=<opac>&limit=20` → `{ items, nextCursor }`. Documentația completă e generată automat cu springdoc la `/swagger-ui.html`.
+
+| Zonă | Metodă și rută | Cine |
+|---|---|---|
+| **Meta** | `GET /meta` → `{ demoMode, faculties, filters }` | public |
+| **Auth** | `POST /auth/register` → `{ verificationId }` | public |
+| | `POST /auth/verify` `{ verificationId, code }` → tokeni | public |
+| | `POST /auth/resend-code` | public, rate limit |
+| | `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` | public / logat |
+| | `POST /auth/forgot-password` → `{ requestId }` · `POST /auth/reset-password` | public |
+| | `POST /auth/demo-login` `{ persona }` | doar în mod demo |
+| **Inbox demo** | `GET /demo-inbox?requestId=…` | doar în mod demo |
+| **Eu** | `GET/PATCH /me` · `PUT /me/password` · `PUT /me/avatar` · `DELETE /me` | logat |
+| **Facultăți** | `GET /faculties` · `GET /faculties/{slug}` | logat |
+| **Comunități** | `GET /faculties/{slug}/communities` · `GET /communities/{fac}/{slug}` | logat |
+| | `POST /faculties/{slug}/communities` · `PATCH/DELETE /communities/{id}` | moderator |
+| | `PUT/DELETE /communities/{id}/follow` | logat |
+| **Feed** | `GET /feed?scope=faculty\|following\|all&sort=new\|hot\|top&type=` | logat |
+| **Postări** | `GET /communities/{id}/posts` · `GET /posts/{id}` | logat |
+| | `POST /communities/{id}/posts` · `PATCH/DELETE /posts/{id}` | membru facultate / autor |
+| | `PUT /posts/{id}/vote` `{ value: -1\|0\|1 }` | membru facultate |
+| | `PUT/DELETE /posts/{id}/pin` | moderator |
+| **Materiale** | `GET /faculties/{slug}/materials?year=&course=&kind=` | logat |
+| **Upload** | `POST /uploads` (multipart, `kind`, `filterId?`) → `{ attachmentId, previewUrl }` | logat |
+| | `GET /attachments/{id}/download` → 302 către URL semnat (5 min) | logat |
+| **Comentarii** | `GET /posts/{id}/comments` · `POST /posts/{id}/comments` | logat / membru |
+| | `PATCH/DELETE /comments/{id}` · `PUT /comments/{id}/vote` | autor / membru |
+| **Notificări** | `GET /notifications` · `GET /notifications/unread-count` | logat |
+| | `POST /notifications/read` `{ ids \| all }` | logat |
+| **Rapoarte** | `POST /reports` | logat |
+| **Moderare** | `GET /mod/{facultySlug}/reports?status=` | moderator |
+| | `POST /mod/reports/{id}/resolve` `{ action, note }` | moderator |
+| | `POST /mod/{targetType}/{id}/hide\|remove\|restore` | moderator |
+| | `GET /mod/{facultySlug}/log` | moderator |
+| **Admin** | `GET/POST/PATCH /admin/faculties` · `…/domains` | admin |
+| | `PUT/DELETE /admin/faculties/{id}/moderators/{userId}` | admin |
+| | `GET /admin/users?q=` · `POST /admin/users/{id}/suspend\|unsuspend` | admin |
+| | `GET /admin/audit-log` | admin |
+| **Health** | `GET /actuator/health` | public (pentru monitorizare) |
+
+---
+
+## 8. Fluxuri tehnice cheie
+
+### 8.1 Înregistrare și verificare (Inbox demo)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor S as Student
+    participant FE as SPA
+    participant API as Spring API
+    participant DB as Postgres
+
+    S->>FE: email, username, nume afișat, parolă
+    FE->>API: POST /auth/register
+    API->>DB: caută domeniul în faculty_email_domains
+    alt domeniu necunoscut sau inactiv
+        API-->>FE: 422 EMAIL_DOMAIN_NOT_ALLOWED
+    else domeniu valid
+        API->>DB: INSERT users (PENDING_VERIFICATION, faculty_id din domeniu)
+        API->>DB: INSERT email_verifications (hash cod, expiră în 15 min)
+        API->>DB: MailSender → INSERT demo_inbox_messages
+        API-->>FE: 201 { verificationId }
+        FE-->>S: pagina „Verifică-ți emailul” + buton „Deschide Inbox demo”
+        S->>FE: deschide Inbox demo
+        FE->>API: GET /demo-inbox?requestId=verificationId
+        API-->>FE: emailul cu codul
+        S->>FE: introduce codul
+        FE->>API: POST /auth/verify { verificationId, code }
+        API->>DB: verifică hash, expirare, încercări → ACTIVE
+        API-->>FE: 200 { accessToken, refreshToken, user }
+    end
+```
+
+**Reguli pentru cod:** 6 cifre generate cu `SecureRandom`, salvate ca hash, valabile 15 minute, maximum 5 încercări. Retrimiterea are un cooldown de 60 s și o limită de 5 pe oră.
+
+**Trecerea la email real:** se adaugă `SmtpMailSender implements MailSender`, se setează `app.mail.provider=smtp` și se dezactivează endpoint-ul `/demo-inbox`. Restul codului rămâne neschimbat.
+
+**Securitatea Inbox-ului demo:** `verificationId`/`requestId` e un UUID aleator, primit doar de browserul care a făcut cererea, așa că nimeni nu poate citi inbox-ul altcuiva ghicind un email. `forgot-password` răspunde mereu cu `202 { requestId }`, chiar dacă emailul nu există, ca să nu dezvăluie ce conturi există.
+
+### 8.2 Upload și publicare
+
+Upload-ul e separat de publicare. Fișierele se urcă pe rând (cu bară de progres), iar publicarea leagă doar ID-urile.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor S as Student
+    participant FE as SPA
+    participant API as Spring API
+    participant IMG as Image Processor
+    participant ST as Supabase Storage
+    participant DB as Postgres
+
+    loop pentru fiecare poză / fișier
+        FE->>API: POST /uploads (multipart, kind, filterId?)
+        API->>API: validare (magic bytes, mărime, dimensiuni)
+        opt IMAGE cu filtru
+            API->>IMG: POST /api/filter (timeout 5 s)
+            IMG-->>API: imagine filtrată (la eroare: fără filtru)
+        end
+        API->>API: redimensionare + optimizare, fără EXIF
+        API->>ST: PutObject (media/ sau materials/)
+        API->>DB: INSERT attachments (post_id = NULL)
+        API-->>FE: { attachmentId, previewUrl }
+    end
+    S->>FE: Publică
+    FE->>API: POST /communities/{id}/posts { type, title, body, attachmentIds, material? }
+    API->>API: permisiuni + filtru rapid (regex)
+    API->>DB: o tranzacție: INSERT post, UPDATE attachments, post_count++
+    API-->>FE: 201 PostDto
+    API-)API: PostCreatedEvent (după commit, async)
+    Note over API: notificări + moderare AI (Ollama, §9)
+```
+
+Un job programat (`@Scheduled`, zilnic) șterge atașamentele care nu au fost legate de nicio postare în 24 de ore, atât din DB cât și din Storage.
+
+### 8.3 Notificări
+
+- **Fan-out la scriere.** Un anunț în comunitatea principală a facultății creează câte o notificare pentru fiecare membru `ACTIVE` al facultății, cu un singur `INSERT … SELECT`. Un anunț într-o sub-comunitate notifică doar urmăritorii ei. Pentru volumul unui demo e simplu și rapid. La scară mare s-ar trece la fan-out la citire.
+- **Livrare prin polling:** `GET /notifications/unread-count` la fiecare 30 s, doar cât tab-ul e vizibil (TanStack Query). Trecerea la SSE e o îmbunătățire post-MVP.
+- Tipurile de notificări și destinatarii sunt în [userflow.md §7](userflow.md#7-notificări).
+
+### 8.4 Raportare și moderare
+
+1. `POST /reports` creează un raport `OPEN` (un utilizator poate raporta o țintă o singură dată).
+2. De la **5 rapoarte distincte**, ținta e ascunsă automat (`HIDDEN`) până o vede un moderator.
+3. Moderatorul facultății vede raportul în coadă și alege: **păstrează** (`DISMISSED`), **ascunde** (`HIDDEN`, reversibil) sau **șterge** (`REMOVED`, cu motiv).
+4. Fiecare acțiune scrie în `moderation_actions` și notifică autorul și raportorul.
+
+### 8.5 Sortarea feed-ului
+
+| Sortare | Formula | Index |
+|---|---|---|
+| **Noi** | `ORDER BY created_at DESC, id DESC` | `(community_id, created_at DESC)` |
+| **Populare** | `score / power(ore_de_la_publicare + 2, 1.5)` (stil Hacker News, calculat în query) | Se calculează la cerere; suficient pentru volumul unui demo |
+| **Top** | `ORDER BY score DESC`, cu filtrul `created_at > now() - interval '7 days'` | `(community_id, score DESC)` |
+
+Postările fixate și anunțurile recente (sub 7 zile) apar mereu primele în comunitate.
+
+---
+
+## 9. Stratul AI (Ollama)
+
+> **Decizie:** deocamdată un singur furnizor, **Ollama**, rulat local pe VM-ul Oracle. Codul trece prin interfața `AiProvider`, deci un furnizor extern (de ex. Gemini) se poate adăuga mai târziu fără să se schimbe restul aplicației.
+
+### 9.1 Situația actuală
+
+`AiService` apelează `gemini-3.5-flash-lite` pentru:
+
+1. un **rezumat** al postării, la creare;
+2. **cenzurarea** titlului și a conținutului (LLM-ul rescrie textul cu `*`), la postări și comentarii.
+
+**Probleme:**
+
+- Apelurile sunt sincrone (`.join()`), așa că crearea unei postări așteaptă 3 apeluri externe.
+- LLM-ul **rescrie** textul utilizatorului, deci poate altera conținut legitim.
+- Cheia API e trimisă în query string (`?key=`), deci poate ajunge în loguri.
+- Promptul complet, cu conținutul utilizatorului, e logat la nivel INFO.
+- Furnizorul e scris direct în cod.
+
+### 9.2 Ce se schimbă
+
+```java
+public interface AiProvider {
+    AiResult generate(AiRequest request); // system, prompt, maxTokens, temperature, jsonSchema
+}
+// ai.provider = ollama | none   (none = fără AI, doar filtrul regex)
+```
+
+| Caz de utilizare | Comportament propus |
+|---|---|
+| **Moderare** | **Clasifică** textul și nu-l mai rescrie: `{ verdict: OK \| FLAG \| BLOCK, categories[], confidence }`, cu ieșire JSON structurată. `FLAG` creează un raport automat pentru moderatori. `BLOCK` ascunde conținutul și notifică autorul. Rulează asincron, după filtrul regex sincron |
+| **Rezumat (TL;DR)** | Doar pentru postări de peste ~800 de caractere, asincron. Apare în UI când e gata |
+| **Fallback** | Dacă AI-ul cade, conținutul rămâne publicat (filtrul regex a rulat deja). Erorile se loghează fără conținutul utilizatorului |
+
+### 9.3 Ollama în practică
+
+| Subiect | Decizie |
+|---|---|
+| Rulare | Container `ollama/ollama` în același Docker Compose, doar în rețeaua internă. **Ollama nu are autentificare**, deci portul 11434 nu se expune niciodată public |
+| Model | Model mic multilingv, 3–4B parametri, cuantizat Q4 (~3 GB RAM). Se alege prin testul din §9.4, dintre modelele disponibile atunci în biblioteca Ollama |
+| Resurse | `cpus: 2`, `mem_limit: 8g`, `OLLAMA_NUM_PARALLEL=1` (o cerere pe rând, restul așteaptă la coadă) |
+| Model ținut în memorie | `OLLAMA_KEEP_ALIVE=-1`, ca să nu se reîncarce modelul la fiecare cerere |
+| Apel | `POST /api/chat`, `stream: false`, `format` = JSON Schema (ieșire structurată), `temperature: 0` la moderare |
+| Timeout | 60 s per cerere; la depășire sau eroare, ținta rămâne `PENDING` |
+| Reîncercare | Coloanele `ai_status` (`PENDING`/`OK`/`FLAGGED`/`BLOCKED`/`FAILED`) și `ai_checked_at` pe `posts` și `comments`. Un job `@Scheduled` reia la 5 min tot ce e `PENDING` de peste 5 min, de maximum 3 ori, apoi marchează `FAILED` |
+| Executor în Spring | Pool dedicat cu 1–2 fire pentru AI, separat de cel general, ca un val de postări să nu întârzie notificările |
+| Viteză așteptată | Pe CPU ARM, câteva secunde până la zeci de secunde per cerere. Acceptabil, pentru că totul rulează în fundal |
+| Prompt injection | Textul utilizatorului stă într-un bloc delimitat în prompt, iar răspunsul se validează cu JSON Schema. Un răspuns invalid devine `FAILED` și nu declanșează nicio acțiune. În cel mai rău caz conținutul rămâne publicat (filtrul regex a rulat deja) și poate fi raportat |
+
+### 9.4 Alegerea modelului (mini-benchmark)
+
+1. Un set de 30–50 de texte în română: normale, toxice, la limită, cu leetspeak sau ironie, plus câteva postări lungi pentru rezumat. Fiecare primește manual verdictul corect.
+2. 2–3 modele candidate de 3–4B, rulate pe VM cu promptul final.
+3. Pentru fiecare: acuratețea verdictului față de etichetarea manuală, timpul mediu și p95, RAM-ul folosit, calitatea rezumatelor (notă 1–5).
+4. Se alege cel mai bun compromis. Tabelul cu rezultate intră în lucrarea de licență, ca justificare.
+
+---
+
+## 10. Stocarea fișierelor
+
+| Bucket | Acces | Conținut | Limite |
+|---|---|---|---|
+| `media` | **public** (citire prin URL direct) | poze din postări, avatare, iconuri și bannere de comunitate | imagine ≤ 5 MB, ≤ 10 per postare; redimensionată la max. 2048 px |
+| `materials` | **privat** | PDF, DOCX, PPTX, XLSX, ZIP, imagini | fișier ≤ 25 MB, ≤ 5 per postare (Supabase Free acceptă max. 50 MB per fișier) |
+
+- **Chei:** `media/posts/{yyyy}/{mm}/{uuid}.jpg` (sau `.png` dacă imaginea are transparență), `materials/{facultySlug}/{uuid}/{nume-original-sanitizat}`.
+- **Descărcare materiale:** `GET /attachments/{id}/download` verifică dacă utilizatorul e logat și răspunde cu `302` către un URL semnat valabil 5 minute.
+- **Validare:** tipul se verifică după magic bytes, nu după extensie sau `Content-Type`. Arhivele ZIP nu se dezarhivează pe server.
+- **Configurare SDK:** `S3Client.builder().endpointOverride(URI.create(STORAGE_ENDPOINT)).forcePathStyle(true)`. Dacă după actualizarea AWS SDK apar erori de checksum la upload, se setează `requestChecksumCalculation(WHEN_REQUIRED)`.
+
+---
+
+## 11. Securitate
+
+| Zonă | Măsură |
+|---|---|
+| Parole | **BCrypt** (cost 12). Validatorul `@ValidPassword` existent se păstrează (min. 10 caractere) |
+| Tokeni | Access JWT de 30 min (HS256, `JWT_SECRET` ≥ 256 biți din env) + refresh token opac de 14 zile, cu rotație, salvat ca hash în DB |
+| Stocare tokeni în browser | Access token în memorie, refresh token în `localStorage`. *Compromis acceptat pentru demo; cu un domeniu propriu comun pentru frontend și API se poate trece la cookie `httpOnly`* |
+| CORS | Doar `https://upb-unify.netlify.app` și `http://localhost:5173` |
+| Rate limiting | `register` 5/oră/IP · `verify` 10/15 min · `login` 10/min · `uploads` 30/oră · `reports` 20/oră |
+| Supabase | **RLS activat pe toate tabelele, fără politici** (Data API-ul nu poate citi nimic) sau Data API dezactivat. Spring se conectează cu rolul `postgres` și ocolește RLS. Cheile `service_role` și cele S3 stau doar pe server |
+| Conținut | Markdown randat cu `react-markdown` **fără HTML brut**; React face escaping implicit; CSP pe Netlify |
+| Fișiere | Validare după magic bytes, reîncodarea imaginilor (elimină EXIF/GPS), materiale servite prin URL semnat cu `Content-Disposition: attachment` |
+| Loguri | Fără parole, tokeni, coduri sau conținutul complet al postărilor |
+| AI | Ollama rulează doar în rețeaua internă Docker (nu are autentificare proprie); răspunsurile modelului se validează cu JSON Schema (§9.3) |
+| Secrete | Fișier `.env` pe VM (deja în `.gitignore`); secrete GitHub Actions pentru CI |
+| Ștergere cont | Soft delete și anonimizare: username devine `cont-sters-xxxx`, emailul se golește, conținutul rămâne cu autorul „[cont șters]” |
+| Disclaimer | În footer: *„Proiect studențesc, neafiliat oficial cu Universitatea Politehnica din București.”* |
+
+---
+
+## 12. Infrastructură și deploy
+
+### 12.1 Medii
+
+| Mediu | Frontend | Backend | DB și Storage |
+|---|---|---|---|
+| **Local** | `npm run dev` (proxy Vite către `:8080`) | `mvnw spring-boot:run` (profilul `local`) | Postgres 17 în Docker · fișiere pe disc (`LocalFileStorageService`, folderul `./data/uploads`) · Ollama în Docker, opțional |
+| **Teste** | Vitest | JUnit + Testcontainers (Postgres local) | container efemer |
+| **Producție (demo)** | Netlify | VM Oracle | Supabase `unify-prod` (Postgres + Storage) |
+
+**Dezvoltarea locală nu are nevoie de niciun cont**: totul rulează în Docker pe calculatorul tău.
+
+- Supabase e tot Postgres, deci aceleași migrări Flyway rulează identic. Trecerea pe Supabase înseamnă doar alte variabile de mediu.
+- `StorageService` are două implementări: `LocalFileStorageService` (local) și `S3StorageService` (Supabase). Calea S3 se testează când conectăm Supabase.
+- Un proiect Supabase `unify-dev` rămâne opțional, dacă vrei să încerci Storage-ul real înainte de deploy.
+
+### 12.2 VM-ul Oracle
+
+- **Shape:** `VM.Standard.A1.Flex`, 4 OCPU, 24 GB RAM, Ubuntu 24.04 (arm64), regiunea Frankfurt.
+- **Rețea:** în Security List se deschid porturile 80 și 443. Imaginile Ubuntu de la Oracle au reguli `iptables` proprii, deci porturile trebuie deschise **și** acolo.
+- **Doar Caddy e expus public.** Backend-ul, procesorul de imagini și Ollama comunică doar prin rețeaua internă Docker.
+
+```yaml
+# deploy/docker-compose.prod.yml (schiță)
+services:
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data"]
+    environment: { API_DOMAIN: "${API_DOMAIN}" }
+    depends_on: [backend]
+  backend:
+    image: ghcr.io/<user>/upb-unify-backend:latest
+    env_file: .env
+    mem_limit: 1g
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"] }
+  image-processor:
+    image: ghcr.io/<user>/upb-unify-image-processor:latest
+    mem_limit: 512m
+  ollama:                     # model AI local (§9), fără port public
+    image: ollama/ollama
+    environment: { OLLAMA_NUM_PARALLEL: "1", OLLAMA_KEEP_ALIVE: "-1" }
+    volumes: ["ollama:/root/.ollama"]
+    cpus: 2
+    mem_limit: 8g
+volumes: { caddy_data: {}, ollama: {} }
+```
+
+Modelul se descarcă o singură dată, după primul `up`: `docker compose exec ollama ollama pull <model>`. Rămâne în volumul `ollama`.
+
+```caddyfile
+# deploy/Caddyfile
+{$API_DOMAIN} {
+    encode zstd gzip
+    request_body {
+        max_size 30MB
+    }
+    reverse_proxy backend:8080
+}
+```
+
+### 12.3 Variabile de mediu (backend)
+
+```dotenv
+SPRING_PROFILES_ACTIVE=prod            # + ",demo" pentru date și login demo
+DB_URL=jdbc:postgresql://<pooler-host>:5432/postgres?sslmode=require
+DB_USER=postgres.<project-ref>
+DB_PASS=…
+JWT_SECRET=…                           # min. 32 bytes aleatori, base64
+STORAGE_ENDPOINT=https://<project-ref>.supabase.co/storage/v1/s3
+STORAGE_REGION=eu-central-1
+STORAGE_ACCESS_KEY=…
+STORAGE_SECRET_KEY=…
+STORAGE_PUBLIC_BASE_URL=https://<project-ref>.supabase.co/storage/v1/object/public
+CORS_ALLOWED_ORIGINS=https://upb-unify.netlify.app,http://localhost:5173
+IMAGE_PROCESSOR_URL=http://image-processor:5000
+APP_MAIL_PROVIDER=demo
+AI_PROVIDER=ollama                     # ollama | none
+OLLAMA_BASE_URL=http://ollama:11434
+OLLAMA_MODEL=…                         # ales după testul din §9.4
+```
+
+Spring se conectează prin **session pooler-ul** Supabase (Supavisor, port 5432). Conexiunea directă e doar IPv6, iar transaction pooler-ul (6543) nu merge bine cu prepared statements din Hibernate.
+
+### 12.4 CI/CD (GitHub Actions)
+
+```mermaid
+flowchart LR
+    pr[Pull request] --> ci["CI: mvn verify (Testcontainers)<br/>npm ci, lint, test, build<br/>dotnet build"]
+    main[Push pe main] --> img["Build imagini Docker arm64<br/>push în GHCR"] --> deploy["SSH pe VM:<br/>docker compose pull && up -d"]
+    main --> netlify["Netlify build automat"]
+    pr --> preview["Netlify Deploy Preview"]
+```
+
+- Imaginile `arm64` se construiesc pe runner-ele ARM gratuite ale GitHub dacă repo-ul e public. Altfel, cu QEMU/buildx sau direct pe VM (`docker compose up -d --build`).
+- Flyway aplică migrările la pornirea backend-ului.
+
+### 12.5 Monitorizare, backup, limitări
+
+| Subiect | Soluție |
+|---|---|
+| Uptime | UptimeRobot (gratuit) verifică `/actuator/health` la 5 min. Health check-ul atinge DB-ul, așa că **ține și proiectul Supabase activ** (pe Free se pune pe pauză după 7 zile fără activitate) |
+| Loguri | `docker compose logs`, cu rotație în configurația daemon-ului Docker |
+| Backup DB | Free Supabase nu oferă backup-uri descărcabile, deci un `pg_dump` săptămânal prin cron pe VM, păstrat local + Oracle Object Storage (gratuit) |
+| VM inactiv | Oracle poate recupera VM-urile Always Free cu utilizare foarte mică (CPU, rețea, memorie) timp de 7 zile. Trecerea contului pe Pay-As-You-Go (rămâne gratuit în limite) elimină riscul |
+| Lipsă de capacitate | La crearea VM-ului A1 poate apărea „Out of capacity”; se reîncearcă sau se folosesc mai puține OCPU inițial |
+
+---
+
+## 13. Plan de implementare pe faze
+
+| Fază | Conținut | Rezultat |
+|---|---|---|
+| **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
+| **1. Infra și conturi** | Conturile (Supabase, Oracle, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL` | Aplicația online. **Se poate face oricând**, în paralel cu fazele 2–5; până atunci totul rulează local |
+| **2. Identitate** | API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă; facultăți și domenii, înregistrare cu verificare + Inbox demo, refresh tokens, login demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
+| **3. Comunități și postări** | Ierarhia de comunități, urmăriri, cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
+| **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
+| **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |
+| **6. AI** | Container Ollama, testul de modele (§9.4), `OllamaProvider`, moderare și rezumate în fundal, job de reîncercare | Moderare automată fără costuri și fără date trimise în afară |
+
+Frontend-ul se face **în paralel cu fiecare fază** (fiecare funcționalitate livrată cap-coadă), nu la final. Faza 5 e pentru finisare.
+
+---
+
+## 14. Întrebări deschise
+
+1. **Domeniile de email** pentru celelalte 13 facultăți (§5.3).
+2. **Modelul Ollama** exact, după testul din §9.4.
+3. **Domeniu**: DuckDNS (gratuit) sau un domeniu propriu (ex. din GitHub Student Pack, care permite și cookie `httpOnly` pentru refresh token).
+4. **Resetarea datelor demo**: un job nocturn care reface datele seed, ca vizitatorii să nu strice demo-ul?
