@@ -23,4 +23,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+// Health check pentru Docker și pentru backend-ul Spring.
+app.MapGet("/health", () => Results.Ok(new { status = "UP" }));
+
 app.Run();
