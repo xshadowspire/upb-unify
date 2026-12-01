@@ -107,4 +107,6 @@ ALTER TABLE public.comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.post_votes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.comment_votes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.filters ENABLE ROW LEVEL SECURITY;
-ALTER TABLE IF EXISTS public.flyway_schema_history ENABLE ROW LEVEL SECURITY;
+-- Tabelul flyway_schema_history NU poate fi modificat dintr-o migrare: Flyway îl ține blocat
+-- cât rulează migrările, iar un ALTER TABLE aici blochează pornirea la nesfârșit.
+-- Pe Supabase, dezactivează Data API-ul (vezi docs/architecture.md §11).

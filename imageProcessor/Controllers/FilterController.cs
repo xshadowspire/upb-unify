@@ -1,5 +1,4 @@
 ﻿using ImageProcessor.Filters;
-using ImageProcessor.Models;
 using ImageProcessor.Services;
 using Microsoft.AspNetCore.Mvc;
 

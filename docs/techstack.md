@@ -1,7 +1,7 @@
 # UPB Unify — Tech stack
 
 > **Status:** propunere v0.1 · **Actualizat:** 2026-11-24
-> **Documente înrudite:** [architecture.md](architecture.md) · [userflow.md](userflow.md) · [design.md](design.md)
+> **Documente înrudite:** [architecture.md](architecture.md) · [userflow.md](userflow.md) · [DESIGN.md](DESIGN.md)
 >
 > Versiunile sunt cele recomandate la data documentului. La implementare, folosește ultima versiune *patch* din fiecare linie.
 
@@ -61,7 +61,7 @@ frontend/src/
 │   └── settings/
 ├── components/ui/  componente shadcn (generate, apoi ajustate)
 ├── locales/        ro.json, en.json
-└── styles/         theme.css (tokeni, vezi design.md §14)
+└── styles/         theme.css (tokeni, vezi DESIGN.md §14)
 ```
 
 ---
@@ -98,7 +98,7 @@ frontend/src/
 | | Acum | Propus |
 |---|---|---|
 | Runtime | .NET 9 | **.NET 10 LTS**. .NET 9 a ieșit din suport în noiembrie 2026 |
-| Bibliotecă | SixLabors.ImageSharp 3.1.6 | Ultima 3.1.x (include corecturi de securitate). Licența Six Labors Split permite gratuit uz open-source și necomercial |
+| Bibliotecă | SixLabors.ImageSharp 3.1.6 | **3.1.12**, cu 6 vulnerabilități cunoscute (decodare TIFF, profiluri ICC), rezolvate în 3.2.0. **De la 3.2, ImageSharp cere o cheie de licență Six Labors la build.** Până alegem între licență și altă bibliotecă, decodorul acceptă doar JPEG/PNG și ignoră metadatele, deci codul vulnerabil nu rulează |
 | Endpoint-uri | `POST /api/filter` | + `GET /health` |
 | Imagine Docker | `dotnet/aspnet:9.0` | `mcr.microsoft.com/dotnet/aspnet:10.0` (are variantă arm64) |
 | Expunere | port 5000 public în `docker-compose` | **doar în rețeaua internă Docker** |
@@ -112,7 +112,7 @@ frontend/src/
 | Bază de date | **Supabase Postgres** în producție; **Postgres 17 în Docker** local | Proiectul Supabase `unify-prod`; `unify-dev` e opțional |
 | Conexiune | **Session pooler** (Supavisor, port 5432) | Conexiunea directă e doar IPv6; transaction pooler-ul (6543) se încurcă cu prepared statements |
 | Migrări | **Flyway**: `V1__baseline_schema.sql` (Faza 0), apoi `V2__…` pentru modelul nou și `R__demo_data.sql` (doar profilul `demo`) | `ddl-auto=validate` |
-| Securitate DB | RLS activat pe toate tabelele, fără politici, sau Data API dezactivat | Aplicația nu folosește PostgREST / supabase-js |
+| Securitate DB | Data API dezactivat + RLS fără politici pe tabelele aplicației (din V1) | Aplicația nu folosește PostgREST / supabase-js |
 | Fișiere | **Supabase Storage** prin protocolul S3 în producție (bucket `media` public, `materials` privat); **disc local** în dezvoltare | Chei S3 generate din Dashboard → Storage → S3 |
 | Extensii utile mai târziu | `unaccent`, `pg_trgm` | Pentru căutare (post-MVP) |
 
@@ -187,7 +187,7 @@ Detalii: [architecture.md §9](architecture.md#9-stratul-ai-ollama).
 
 **Stare după Faza 0:**
 - **Rezolvate:** 1, 3, 4, 5, 6, 8, 10, 11.
-- **9 (.NET 10):** schimbat, dar build-ul se verifică abia când merge Docker.
+- **9 (.NET 10):** verificat: imaginea se construiește și toate filtrele merg. ImageSharp rămâne pe 3.1.12 (vezi §4).
 - **2 (jjwt):** versiunile sunt aliniate la 0.12.6. Trecerea pe oauth2-resource-server se face în Faza 2, odată cu noul sistem de autentificare.
 - **7:** `JWT_SECRET` vine din env, dar `open-in-view` a rămas `true` până verificăm, cu testele de integrare, că nimic nu depinde de el.
 

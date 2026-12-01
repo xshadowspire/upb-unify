@@ -1,10 +1,10 @@
 ﻿using ImageProcessor.Filters;
-using ImageProcessor.Models;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats;
+using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.Processing;
 using System.Diagnostics;
-using System.Net.Http.Headers;
 
 using Image = SixLabors.ImageSharp.Image;
 
@@ -12,40 +12,14 @@ namespace ImageProcessor.Services
 {
     public class FilterService
     {
-        private readonly HttpClient _httpClient;
-
-        public FilterService(HttpClient httpClient)
+        // Backend-ul trimite doar JPEG (sau PNG). Acceptăm numai aceste formate și nu citim
+        // metadatele (EXIF, ICC), ca să nu expunem decodoarele TIFF și parserul ICC din ImageSharp 3.1.x,
+        // care au vulnerabilități cunoscute (rezolvate în 3.2+, care cere licență).
+        private static readonly DecoderOptions SafeDecoderOptions = new()
         {
-            _httpClient = httpClient;
-        }
-
-        
-        /// <summary>
-        /// Downloads image, processes it and uploads the result.
-        /// </summary>
-        public async Task ProcessAndUploadImageAsync(ImageProcessingRequest request)
-        {
-            if (!Enum.TryParse<FilterType>(request.Filter, true, out var filterType))
-            {
-                throw new ArgumentException($"Filter {request.Filter} is not implemented.");
-            }
-
-            // download image stream
-            using var networkStream = await _httpClient.GetStreamAsync(request.DownloadUrl);
-            using var memStream = new MemoryStream();
-            await networkStream.CopyToAsync(memStream);
-            byte[] inputBytes = memStream.ToArray();
-
-            // process image bytes
-            var (processedBytes, contentType) = await ProcessImageBytesAsync(inputBytes, filterType);
-
-            // upload processed image
-            using var content = new ByteArrayContent(processedBytes);
-            content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-
-            var response = await _httpClient.PutAsync(request.UploadUrl, content);
-            response.EnsureSuccessStatusCode();
-        }
+            Configuration = new Configuration(new JpegConfigurationModule(), new PngConfigurationModule()),
+            SkipMetadata = true
+        };
 
         /// <summary>Filters an uploaded stream entirely in memory and returns its encoded bytes.</summary>
         public async Task<(byte[] Data, string MimeType)> ProcessImageAsync(Stream input, string filter)
@@ -68,10 +42,10 @@ namespace ImageProcessor.Services
             using var inStream = new MemoryStream(imageBytes);
 
             // detect format to preserve original extension (JPEG, PNG, etc.)
-            IImageFormat originalFormat = await Image.DetectFormatAsync(inStream);
+            IImageFormat originalFormat = await Image.DetectFormatAsync(SafeDecoderOptions, inStream);
             inStream.Position = 0;
 
-            using var image = await Image.LoadAsync(inStream);
+            using var image = await Image.LoadAsync(SafeDecoderOptions, inStream);
 
             var stopwatch = Stopwatch.StartNew();
             ApplyFilter(image, filterType);

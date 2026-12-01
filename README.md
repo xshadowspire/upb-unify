@@ -12,7 +12,7 @@ Platformă de comunitate pentru studenții Universității Politehnica din Bucur
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Componente, decizii, model de date, permisiuni, API, securitate, deploy, plan pe faze |
 | [docs/userflow.md](docs/userflow.md) | Fluxurile utilizatorilor, ecrane, stări, mesaje de eroare |
-| [docs/design.md](docs/design.md) | Culori, tipografie, componente, schițe de ecrane |
+| [docs/DESIGN.md](docs/DESIGN.md) | Culori, tipografie, componente, schițe de ecrane |
 | [docs/techstack.md](docs/techstack.md) | Tehnologii, versiuni, limite free tier, conturi necesare |
 
 ## Structura repo-ului
