@@ -1,29 +1,89 @@
 # UPB Unify
 
-Platformă de comunitate pentru studenții Universității Politehnica din București: fiecare facultate are comunitatea ei, cu sub-comunități pe an, materie sau club, unde apar anunțuri oficiale, materiale de curs și discuții.
+Platformă de comunitate pentru studenții Universității Politehnica din București. Fiecare facultate are comunitatea ei, cu sub-comunități pe an, materie sau club. Acolo apar anunțurile oficiale, materialele de curs și discuțiile dintre studenți.
 
 > Proiect studențesc, neafiliat oficial cu Universitatea Politehnica din București.
 
-**Stare:** Faza 0 (fundația) e gata. Modelul de date e încă cel moștenit din clona de Reddit; comunitățile de facultate vin în fazele următoare.
+## De ce
 
-## Documentație
+Pe grupurile de WhatsApp, un anunț oficial dispare sub mesajele de după el. UPB Unify separă lucrurile:
 
-| Document | Conținut |
+- **Anunțurile nu se pierd.** Le publică doar moderatorii facultății, se pot fixa sus și rămân vizibile pentru toată facultatea.
+- **Identitate verificată.** Contul se face doar cu adresa `@stud.<facultate>.upb.ro`, iar facultatea se deduce din email.
+- **Vezi tot, participi la facultatea ta.** Orice student citește toate facultățile, dar postează, comentează și votează doar în a lui.
+
+Detaliile de produs sunt în [PRODUCT.md](PRODUCT.md).
+
+## Stare
+
+Proiectul pornește de la o clonă de Reddit (Spring Boot + React) și o transformă pe faze. Faza 0 e gata: codul e curățat, securizat și rulează local fără niciun cont extern. Modelul de date și interfața sunt încă cele moștenite din clonă (în API, comunitățile se numesc încă `subreddits`).
+
+| Fază | Conținut | Stare |
+|---|---|---|
+| 0. Fundație | Flyway, BCrypt, secrete în variabile de mediu, stocare pe disc sau S3, Docker Compose local | ✅ Gata |
+| 1. Infra și conturi | Oracle Cloud, Supabase, Netlify, Caddy, GitHub Actions | Se poate face oricând |
+| 2. Identitate | Facultăți și domenii de email, înregistrare cu verificare în Inbox demo, login demo, permisiuni | Urmează |
+| 3. Comunități și postări | Sub-comunități, cele trei tipuri de postare, biblioteca de materiale, feed cu sortări | Planificat |
+| 4. Social și moderare | Notificări, rapoarte, coadă de moderare, panou de admin | Planificat |
+| 5. Frontend final | Design system, RO/EN, temă întunecată, accesibilitate | Planificat |
+| 6. AI | Moderare și rezumate cu un model local Ollama | Planificat |
+
+Planul complet e în [docs/architecture.md §13](docs/architecture.md).
+
+## Ce funcționează acum
+
+- **Conturi:** înregistrare, autentificare cu JWT, profil, schimbarea parolei, ștergerea contului.
+- **Comunități:** creare, editare, ștergere, listă după creator.
+- **Postări:** text formatat și o imagine opțională. Imaginea e optimizată la upload și poate primi un filtru: grayscale, sepia, invert, sketch sau pixel.
+- **Comentarii** pe fire, cu răspunsuri imbricate.
+- **Voturi** pe postări și pe comentarii.
+- **Protecții:** limită de cereri pe IP sau pe utilizator, filtru de conținut, verificarea lungimii după formatare, limită de mărime pentru imagini. Filtrele acceptă doar imagini JPEG și PNG.
+- **Documentația API-ului** în Swagger UI.
+
+## Arhitectură
+
+```mermaid
+flowchart LR
+    browser([Browser]) --> spa["SPA React<br/>(Netlify)"]
+    spa -->|"REST · JWT"| api["API Spring Boot"]
+    api --> pg[("PostgreSQL")]
+    api --> st[("Fișiere<br/>disc local sau Supabase Storage")]
+    api -.->|opțional| img["Serviciu .NET<br/>filtre pe imagini"]
+    api -.->|Faza 6| ai["Ollama local<br/>Gemini ca rezervă"]
+```
+
+- **API-ul Spring Boot** conține toată logica: conturi, permisiuni, postări, upload, voturi.
+- **Serviciul .NET** e opțional. Dacă e oprit, imaginea se publică fără filtru.
+- **AI-ul** e dezactivat implicit. În Faza 6, un model Ollama de pe serverul propriu va face moderarea și rezumatele, cum a cerut coordonatorul de licență. Gemini rămâne rezervă dacă modelul local e prea lent.
+
+Deciziile de arhitectură, fiecare cu motivul ei, sunt în [docs/architecture.md §2](docs/architecture.md).
+
+## Tehnologii
+
+| Zonă | Tehnologii |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Componente, decizii, model de date, permisiuni, API, securitate, deploy, plan pe faze |
-| [docs/userflow.md](docs/userflow.md) | Fluxurile utilizatorilor, ecrane, stări, mesaje de eroare |
-| [docs/DESIGN.md](docs/DESIGN.md) | Culori, tipografie, componente, schițe de ecrane |
-| [docs/techstack.md](docs/techstack.md) | Tehnologii, versiuni, limite free tier, conturi necesare |
+| Backend | Java 25, Spring Boot 4.1, Spring Security cu JWT, Spring Data JPA, Flyway, Bucket4j, springdoc-openapi |
+| Bază de date | PostgreSQL 17 local, Supabase Postgres în producție |
+| Fișiere | Disc local sau Supabase Storage prin API-ul compatibil S3 (AWS SDK v2) |
+| Filtre pe imagini | .NET 10, SixLabors.ImageSharp 3.1 |
+| Frontend | React 19, Vite 6, React Router 7, Tailwind CSS 3, Axios |
+| Teste | JUnit 5, Mockito, Testcontainers, xUnit |
+| Producție (plan) | Oracle Cloud Always Free cu Docker Compose și Caddy, Netlify, GitHub Actions. Cost de rulare 0 € |
+
+Versiunile exacte și limitele free tier sunt în [docs/techstack.md](docs/techstack.md).
 
 ## Structura repo-ului
 
-| Folder | Ce conține |
+| Cale | Ce conține |
 |---|---|
-| `backend/` | API Spring Boot 4.1 (Java 25) |
-| `frontend/` | SPA React + Vite (se publică pe Netlify) |
-| `imageProcessor/` | Serviciu .NET 10 care aplică filtre pe imagini |
+| `backend/` | API-ul Spring Boot |
+| `frontend/` | SPA-ul React + Vite (se publică pe Netlify) |
+| `imageProcessor/` | Serviciul .NET care aplică filtre pe imagini |
 | `imageProcessor.Tests/` | Testele xUnit ale serviciului de filtre |
-| `docs/` | Documentația de mai sus |
+| `docs/` | Arhitectură, fluxuri, design, tehnologii |
+| `docker-compose.yml` | Baza de date și serviciile pentru dezvoltare locală |
+| `Dockerfile` | Imaginea backend-ului (și pentru arm64) |
+| `.env.example` | Variabilele de mediu pentru producție |
 
 ## Rulare locală
 
@@ -51,7 +111,18 @@ Nu ai nevoie de niciun cont extern: baza de date rulează în Docker, iar fișie
    ```
    Aplicația se deschide la http://localhost:5173. Vite trimite cererile către backend.
 
-Dacă serviciul de filtre nu rulează, postările cu imagini merg în continuare, doar fără filtru.
+**Variante:**
+
+- Tot proiectul în Docker, inclusiv backend-ul:
+  ```powershell
+  docker compose --profile full up -d --build
+  ```
+- Modelul AI local (pentru Faza 6):
+  ```powershell
+  docker compose --profile ai up -d ollama
+  ```
+
+Porturile sunt legate doar de `127.0.0.1`, deci nu sunt accesibile din rețea.
 
 ## Teste
 
@@ -59,7 +130,7 @@ Dacă serviciul de filtre nu rulează, postările cu imagini merg în continuare
 cd backend
 .\mvnw.cmd test
 ```
-Testele unitare nu au nevoie de Docker.
+Testele unitare. Nu au nevoie de Docker.
 
 ```powershell
 cd backend
@@ -74,10 +145,20 @@ Testele serviciului de filtre (.NET 10 SDK). Fără SDK instalat local, le poți
 
 ## Configurare pentru producție
 
-Backend-ul citește secretele doar din variabile de mediu. Lista completă, cu explicații, e în [`.env.example`](.env.example); detaliile de deploy sunt în [docs/architecture.md §12](docs/architecture.md).
+Backend-ul citește secretele doar din variabile de mediu. Lista completă, cu explicații, e în [`.env.example`](.env.example). Detaliile de deploy sunt în [docs/architecture.md §12](docs/architecture.md).
 
 Fișierul `.env` cu valorile reale nu se pune niciodată în git (e deja în `.gitignore`).
 
 ## Modificarea bazei de date
 
 Schema e definită de migrările Flyway din `backend/src/main/resources/db/migration`. Pentru o modificare adaugi o migrare nouă (`V2__descriere.sql`, `V3__...`). Nu modifica o migrare care a rulat deja.
+
+## Documentație
+
+| Document | Conținut |
+|---|---|
+| [PRODUCT.md](PRODUCT.md) | Utilizatori, scop, poziționare, principii de produs |
+| [docs/architecture.md](docs/architecture.md) | Componente, decizii, model de date, permisiuni, API, securitate, deploy, plan pe faze |
+| [docs/userflow.md](docs/userflow.md) | Fluxurile utilizatorilor, ecrane, stări, mesaje de eroare |
+| [docs/DESIGN.md](docs/DESIGN.md) | Culori, tipografie, componente, schițe de ecrane |
+| [docs/techstack.md](docs/techstack.md) | Tehnologii, versiuni, limite free tier, conturi necesare |
