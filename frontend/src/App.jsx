@@ -1,0 +1,42 @@
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import Layout from "./components/Layout";
+import { AuthProvider } from "./context/AuthContext";
+import Communities from "./pages/Communities";
+import Community from "./pages/Community";
+import CreateCommunity from "./pages/CreateCommunity";
+import CreatePost from "./pages/CreatePost";
+import Home from "./pages/Home";
+import Login from "./pages/Login";
+import NotFound from "./pages/NotFound";
+import PostDetail from "./pages/PostDetail";
+import Profile from "./pages/Profile";
+import Register from "./pages/Register";
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/communities" element={<Communities />} />
+            <Route path="/communities/new" element={<CreateCommunity />} />
+            <Route path="/c/:name" element={<Community />} />
+            <Route path="/submit" element={<CreatePost />} />
+            <Route path="/post/:id" element={<PostDetail />} />
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/r/:name" element={<CommunityRedirect />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+function CommunityRedirect() {
+  const { name } = useParams();
+  return <Navigate to={`/c/${name}`} replace />;
+}
