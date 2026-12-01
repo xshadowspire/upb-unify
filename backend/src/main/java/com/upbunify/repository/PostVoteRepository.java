@@ -65,25 +65,16 @@ public interface PostVoteRepository extends JpaRepository<PostVote, PostVoteId> 
             @Param("postIds") Collection<UUID> postIds,
             @Param("accountId") Long accountId);
 
+    // Un singur statement: două voturi trimise în același timp nu mai încalcă cheia primară.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
             INSERT INTO post_votes (account_id, post_id, vote_type)
             VALUES (:accountId, :postId, :voteType)
+            ON CONFLICT (account_id, post_id) DO UPDATE SET vote_type = EXCLUDED.vote_type
             """, nativeQuery = true)
-    int insertVote(
+    int upsertVote(
             @Param("accountId") Long accountId,
             @Param("postId") UUID postId,
-            @Param("voteType") short voteType);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            UPDATE PostVote v
-            SET v.voteType = :voteType
-            WHERE v.post.id = :postId AND v.account.id = :accountId
-            """)
-    int updateVoteType(
-            @Param("postId") UUID postId,
-            @Param("accountId") Long accountId,
             @Param("voteType") short voteType);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

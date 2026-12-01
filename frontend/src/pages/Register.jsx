@@ -33,7 +33,7 @@ export default function Register() {
   return (
     <div className="auth-wrap">
       <form className="card auth-card" onSubmit={onSubmit}>
-        <h1>Join UpbHub</h1>
+        <h1>Join UPB Unify</h1>
         <p className="muted">A simple place for Politehnica students to share and discuss.</p>
         {error && <div className="alert">{error}</div>}
         <div className="field">

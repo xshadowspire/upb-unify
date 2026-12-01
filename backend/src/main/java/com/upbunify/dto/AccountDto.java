@@ -35,27 +35,6 @@ public class AccountDto {
     }
 
     @Data
-    public static class AccountResponse {
-        private Long id;
-        private String username;
-        private String email;
-    }
-
-    @Data
-    public static class ChangePasswordRequest {
-        @NotBlank(message = "Username cannot be blank")
-        private String username;
-
-        @NotBlank(message = "Email cannot be blank")
-        @Email(message = "Invalid email format")
-        private String email;
-
-        @NotBlank(message = "New password cannot be blank")
-        @ValidPassword
-        private String newPassword;
-    }
-
-    @Data
     public static class DeleteAccountRequest {
 
         @NotBlank(message = "Password cannot be blank")

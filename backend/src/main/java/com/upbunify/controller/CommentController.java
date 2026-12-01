@@ -7,7 +7,8 @@ import com.upbunify.dto.DeleteCommentResponse;
 import com.upbunify.dto.UpdateCommentRequest;
 import com.upbunify.dto.VoteRequest;
 import com.upbunify.dto.VoteResponse;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.service.CommentService;
 import com.upbunify.dto.ApiResponse;
 import jakarta.validation.Valid;
@@ -30,7 +31,7 @@ import java.util.UUID;
 @RequestMapping(produces = MediaType.APPLICATION_JSON_VALUE)
 public class CommentController {
 
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(CommentController.class);
     private static final String DELETE_MESSAGE = "The comment was deleted successfully";
 
     private final CommentService commentService;

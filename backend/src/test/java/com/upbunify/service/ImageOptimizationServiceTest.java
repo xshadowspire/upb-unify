@@ -20,7 +20,7 @@ class ImageOptimizationServiceTest {
         byte[] bytes = new byte[1024];
         MockMultipartFile file = new MockMultipartFile("image", "small.png", "image/png", bytes);
 
-        assertThrows(IllegalArgumentException.class, () -> service.optimize(file));
+        assertThrows(IllegalArgumentException.class, () -> service.downscaleForFiltering(file));
     }
 
     @Test
@@ -28,7 +28,7 @@ class ImageOptimizationServiceTest {
         byte[] bytes = new byte[150 * 1024];
         MockMultipartFile file = new MockMultipartFile("image", "broken.jpg", "image/jpeg", bytes);
 
-        assertThrows(IllegalArgumentException.class, () -> service.optimize(file));
+        assertThrows(IllegalArgumentException.class, () -> service.downscaleForFiltering(file));
     }
 
     @Test
@@ -36,14 +36,14 @@ class ImageOptimizationServiceTest {
         byte[] bytes = new byte[(5 * 1024 * 1024) + 1];
         MockMultipartFile file = new MockMultipartFile("image", "large.jpg", "image/jpeg", bytes);
 
-        assertThrows(ImageSizeExceededException.class, () -> service.optimize(file));
+        assertThrows(ImageSizeExceededException.class, () -> service.downscaleForFiltering(file));
     }
 
     @Test
     void optimizeBytesKeepsSmallPayloadsUntouched() {
         byte[] bytes = new byte[1024];
 
-        OptimizedImageResult result = service.optimize(bytes, "image/png");
+        OptimizedImageResult result = service.optimize(bytes, "image/png", bytes.length);
 
         assertEquals(bytes.length, result.getOriginalSizeBytes());
         assertEquals(bytes.length, result.getOptimizedSizeBytes());

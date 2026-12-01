@@ -5,7 +5,6 @@ import com.upbunify.dto.PostDto;
 import com.upbunify.dto.UpdatePostRequest;
 import com.upbunify.dto.VoteRequest;
 import com.upbunify.dto.VoteResponse;
-import com.upbunify.logging.CustomLogger;
 import com.upbunify.model.Post;
 import com.upbunify.service.AuthenticationService;
 import com.upbunify.service.PostService;
@@ -48,8 +47,6 @@ public class PostControllerTest {
     private PostVoteService postVoteService;
     @MockitoBean
     private AuthenticationService authenticationService;
-    @MockitoBean
-    private CustomLogger LOGGER = CustomLogger.getInstance();
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
     @MockitoBean

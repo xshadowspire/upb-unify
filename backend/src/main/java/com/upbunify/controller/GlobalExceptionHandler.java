@@ -2,14 +2,13 @@ package com.upbunify.controller;
 
 import com.upbunify.dto.ApiResponse;
 import com.upbunify.dto.UploadSizeErrorResponse;
-import com.upbunify.exception.BusinessLogicException;
-import com.upbunify.exception.ConflictException;
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.exception.ImageSizeExceededException;
 import com.upbunify.exception.RateLimitExceededException;
 import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.exception.UnauthorizedException;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -31,7 +30,7 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(
@@ -95,17 +94,6 @@ public class GlobalExceptionHandler {
         );
     }
 
-    @ExceptionHandler(ConflictException.class)
-    public ResponseEntity<ApiResponse<Void>> handleConflict(
-            ConflictException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Conflict on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(
-                ApiResponse.error(exception.getMessage(), "CONFLICT", path)
-        );
-    }
-
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<ApiResponse<Void>> handleForbidden(
             ForbiddenException exception, WebRequest request) {
@@ -128,16 +116,6 @@ public class GlobalExceptionHandler {
         );
     }
 
-    @ExceptionHandler(BusinessLogicException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBusinessLogic(
-            BusinessLogicException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Business logic error on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(
-                ApiResponse.error(exception.getMessage(), "UNPROCESSABLE_ENTITY", path)
-        );
-    }
 
     @ExceptionHandler(RateLimitExceededException.class)
     public ResponseEntity<ApiResponse<Void>> handleRateLimitExceeded(

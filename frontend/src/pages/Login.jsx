@@ -28,7 +28,7 @@ export default function Login() {
   return (
     <div className="auth-wrap">
       <form className="card auth-card" onSubmit={onSubmit}>
-        <h1>Log in to UpbHub</h1>
+        <h1>Log in to UPB Unify</h1>
         <p className="muted">Use your campus account to join the discussion.</p>
         {error && <div className="alert">{error}</div>}
         <div className="field">

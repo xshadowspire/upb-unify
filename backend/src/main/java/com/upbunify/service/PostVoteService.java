@@ -3,7 +3,8 @@ package com.upbunify.service;
 import com.upbunify.dto.VoteResponse;
 import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.exception.UnauthorizedException;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.model.PostVote;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.PostRepository;
@@ -20,7 +21,7 @@ public class PostVoteService {
     private final PostVoteRepository postVoteRepository;
     private final PostRepository postRepository;
     private final AccountRepository accountRepository;
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(PostVoteService.class);
 
     public PostVoteService(PostVoteRepository postVoteRepository,
                            PostRepository postRepository,
@@ -69,19 +70,13 @@ public class PostVoteService {
             }
             case "up", "down" -> {
                 short newVoteType = "up".equals(voteType) ? PostVote.UPVOTE : PostVote.DOWNVOTE;
-                if (existingVoteType.isEmpty()) {
-                    if (!postRepository.existsById(postId)) {
-                        LOGGER.warn("Vote failed: post not found with ID: {}", postId);
-                        throw new ResourceNotFoundException("Post not found: " + postId);
-                    }
-                    postVoteRepository.insertVote(accountId, postId, newVoteType);
-                    LOGGER.info(
-                            "Vote {} for post ID: {} by user: {}",
-                            voteType.equals("up") ? "upvoted" : "downvoted",
-                            postId,
-                            currentUsername);
-                } else if (existingVoteType.get() != newVoteType) {
-                    postVoteRepository.updateVoteType(postId, accountId, newVoteType);
+                // O postare ștearsă nu mai primește voturi.
+                if (!postRepository.existsByIdAndDeletedAtIsNull(postId)) {
+                    LOGGER.warn("Vote failed: post not found with ID: {}", postId);
+                    throw new ResourceNotFoundException("Post not found: " + postId);
+                }
+                if (existingVoteType.isEmpty() || existingVoteType.get() != newVoteType) {
+                    postVoteRepository.upsertVote(accountId, postId, newVoteType);
                     LOGGER.info(
                             "Vote {} for post ID: {} by user: {}",
                             voteType.equals("up") ? "upvoted" : "downvoted",

@@ -2,7 +2,6 @@ package com.upbunify.controller;
 
 import com.upbunify.config.JwtTokenProvider;
 import com.upbunify.dto.*;
-import com.upbunify.logging.CustomLogger;
 import com.upbunify.service.CommentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,8 +34,6 @@ public class CommentControllerTest {
     private MockMvc mockMvc;
     @Autowired
     private ObjectMapper objectMapper;
-    @MockitoBean
-    private CustomLogger LOGGER = CustomLogger.getInstance();
     @MockitoBean
     private CommentService commentService;
     @MockitoBean

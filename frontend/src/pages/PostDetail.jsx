@@ -83,7 +83,7 @@ export default function PostDetail() {
           {editing ? (
             <form onSubmit={savePost}>
               <div className="field">
-                <input name="title" defaultValue={post.title} required minLength={3} maxLength={300} />
+                <input name="title" defaultValue={post.title} required minLength={3} maxLength={150} />
               </div>
               <div className="field">
                 <textarea name="content" defaultValue={post.content || ""} maxLength={10000} />

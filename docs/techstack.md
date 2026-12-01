@@ -142,7 +142,7 @@ frontend/src/
 | Runtime | **Ollama** (imaginea Docker `ollama/ollama`, are variantă arm64) | Doar în rețeaua internă; nu are autentificare proprie |
 | Model | Model mic multilingv, 3–4B parametri, cuantizat Q4 | Se alege după testul din [architecture.md §9.4](architecture.md#94-alegerea-modelului-mini-benchmark) |
 | Integrare în Spring | `OllamaProvider implements AiProvider`, cu `RestClient` către `POST /api/chat` | Ieșire structurată prin `format` (JSON Schema). Alternativ, Spring AI (are client Ollama), dacă e compatibil cu Boot 4.1 |
-| Ce dispare | Apelurile către Gemini și variabila `GEMINI_API_KEY` | Codul Gemini actual poate rămâne în istoricul git, ca referință |
+| Rezervă (hibrid) | **Gemini**, când Ollama e prea lent sau indisponibil | Codul Gemini actual rămâne. `GEMINI_API_KEY` e opțională: fără ea rulează doar Ollama |
 
 Detalii: [architecture.md §9](architecture.md#9-stratul-ai-ollama).
 
@@ -243,4 +243,6 @@ Notează cheile și parolele în fișierul `.env` (deja în `.gitignore`) și î
 
 **Nu e nevoie de cont pentru:** Ollama (rulează în Docker pe VM), imaginile publice de pe Docker Hub, Let's Encrypt (Caddy obține singur certificatele), GHCR (folosește contul GitHub), fontul Archivo (inclus în proiect prin fontsource).
 
-**Nu mai e nevoie de:** AWS, Google AI Studio (Gemini), Neon. Pe AWS, după ce verifici că nu mai ai nevoie de imaginile din bucket-ul `packet-of-bugs-eu`, șterge bucket-ul și orice altă resursă rămasă, ca să nu apară costuri.
+**Opțional:** Google AI Studio, doar pentru cheia Gemini din varianta hibridă (vezi §7).
+
+**Nu mai e nevoie de:** AWS, Neon. Pe AWS, după ce verifici că nu mai ai nevoie de imaginile din bucket-ul `packet-of-bugs-eu`, șterge bucket-ul și orice altă resursă rămasă, ca să nu apară costuri.

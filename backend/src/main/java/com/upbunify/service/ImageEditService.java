@@ -1,6 +1,7 @@
 package com.upbunify.service;
 
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.model.Filter;
 import com.upbunify.repository.FilterRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,7 +23,7 @@ import java.time.Duration;
 @Service
 public class ImageEditService {
 
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(ImageEditService.class);
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
 

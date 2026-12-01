@@ -1,7 +1,8 @@
 package com.upbunify.service;
 
 import com.upbunify.dto.FilterDto;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.model.Filter;
 import com.upbunify.repository.FilterRepository;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,7 +23,7 @@ public class FilterService {
     private static final String HOT_EMOJI = " 🔥";
     private static final double HOT_THRESHOLD_MULTIPLIER = 1.4;
 
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(FilterService.class);
 
     private final FilterRepository filterRepository;
     public FilterService(FilterRepository filterRepository) {

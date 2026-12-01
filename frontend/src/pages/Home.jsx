@@ -161,7 +161,7 @@ export default function Home() {
             </Link>
           </div>
           <p className="px-2 text-xs leading-relaxed text-slate-400">
-            UpbHub is a student-led space for the Universitatea Politehnica din București community.
+            UPB Unify is a student-led space for the Universitatea Politehnica din București community.
           </p>
         </aside>
       </div>

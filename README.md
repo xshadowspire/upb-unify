@@ -22,8 +22,8 @@ Platformă de comunitate pentru studenții Universității Politehnica din Bucur
 | `backend/` | API Spring Boot 4.1 (Java 25) |
 | `frontend/` | SPA React + Vite (se publică pe Netlify) |
 | `imageProcessor/` | Serviciu .NET 10 care aplică filtre pe imagini |
+| `imageProcessor.Tests/` | Testele xUnit ale serviciului de filtre |
 | `docs/` | Documentația de mai sus |
-| `cli/` | Clientul de consolă vechi. Nu mai e întreținut |
 
 ## Rulare locală
 
@@ -66,6 +66,11 @@ cd backend
 .\mvnw.cmd verify
 ```
 Rulează în plus testele de integrare (`*IT`), care pornesc un Postgres în Docker prin Testcontainers. Docker Desktop trebuie să fie pornit.
+
+```powershell
+dotnet test imageProcessor.Tests
+```
+Testele serviciului de filtre (.NET 10 SDK). Fără SDK instalat local, le poți rula în containerul `mcr.microsoft.com/dotnet/sdk:10.0`.
 
 ## Configurare pentru producție
 

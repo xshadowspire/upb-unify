@@ -2,7 +2,8 @@ package com.upbunify.service;
 
 import com.upbunify.dto.PostDto;
 import com.upbunify.dto.SubredditDto;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
 import com.upbunify.model.Post;
 import com.upbunify.model.Subreddit;
@@ -21,7 +22,7 @@ public class SubredditService {
     private final AccountRepository accountRepository;
     private final PostService postService;
 
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(SubredditService.class);
 
     public SubredditService(SubredditRepository subredditRepository,
                             AccountRepository accountRepository,

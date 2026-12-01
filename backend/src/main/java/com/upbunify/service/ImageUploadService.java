@@ -1,6 +1,7 @@
 package com.upbunify.service;
 
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.storage.StorageService;
 import org.springframework.stereotype.Service;
 
@@ -14,7 +15,7 @@ import java.util.UUID;
 @Service
 public class ImageUploadService {
 
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(ImageUploadService.class);
     private static final String KEY_PREFIX = "images/";
     private static final String DEFAULT_EXTENSION = ".jpg";
 

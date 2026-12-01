@@ -1,6 +1,7 @@
 package com.upbunify.service;
 
 import com.upbunify.dto.VoteResponse;
+import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.model.Account;
 import com.upbunify.model.Post;
 import com.upbunify.repository.AccountRepository;
@@ -17,6 +18,12 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyShort;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -53,10 +60,28 @@ public class PostVoteServiceTest {
 
         when(accountRepository.findIdByUsername("test_user")).thenReturn(Optional.of(1L));
         when(postVoteRepository.findVoteTypeByPostIdAndAccountId(mockPost.getId(), 1L)).thenReturn(Optional.of((short) 1));
+        when(postRepository.existsByIdAndDeletedAtIsNull(mockPost.getId())).thenReturn(true);
 
         VoteResponse response = postVoteService.voteOnPost(mockPost.getId(), "test_user", "down");
 
         assertNotNull(response);
         assertEquals("down", response.userVote());
+        verify(postVoteRepository).upsertVote(1L, mockPost.getId(), (short) -1);
+    }
+
+    /**
+     * Vote on a soft-deleted post.
+     * Expected result: ResourceNotFoundException, and no vote is written.
+     */
+    @Test
+    public void testVoteOnPost_DeletedPostIsRejected() {
+        UUID postId = UUID.randomUUID();
+        when(accountRepository.findIdByUsername("test_user")).thenReturn(Optional.of(1L));
+        when(postVoteRepository.findVoteTypeByPostIdAndAccountId(postId, 1L)).thenReturn(Optional.empty());
+        when(postRepository.existsByIdAndDeletedAtIsNull(postId)).thenReturn(false);
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> postVoteService.voteOnPost(postId, "test_user", "up"));
+        verify(postVoteRepository, never()).upsertVote(anyLong(), any(), anyShort());
     }
 }
