@@ -1,7 +1,7 @@
 # UPB Unify — Arhitectură
 
 > **Status:** propunere v0.1 · **Actualizat:** 2026-11-24
-> **Documente înrudite:** [userflow.md](userflow.md) · [design.md](design.md) · [techstack.md](techstack.md)
+> **Documente înrudite:** [userflow.md](userflow.md) · [DESIGN.md](DESIGN.md) · [techstack.md](techstack.md)
 
 ---
 
@@ -42,7 +42,7 @@ UPB Unify este o platformă de comunitate pentru studenții Universității Poli
 | D9 | Hosting backend | **Oracle Cloud Always Free** (VM Ampere A1) cu Docker Compose și Caddy | Render · Cloud Run · credite de student | Fără cold start; RAM suficient (24 GB) și pentru un model Ollama |
 | D10 | Hosting frontend | **Netlify** (SPA static) | — | Configurația există deja |
 | D11 | Serviciul .NET de filtre | Păstrat ca serviciu separat, **opțional** (dacă e oprit, imaginea se publică fără filtru) | Integrat în Java · eliminat | Arată o arhitectură poliglotă fără să devină punct unic de eșec |
-| D12 | Design | Instituțional uniform (albastru UPB), temă light și dark | Accent per facultate · stil „social dark” | Vezi [design.md](design.md) |
+| D12 | Design | Instituțional uniform (albastru UPB), temă light și dark | Accent per facultate · stil „social dark” | Vezi [DESIGN.md](DESIGN.md) |
 | D13 | Limbă | Română + engleză (i18n) | Doar RO · doar EN | Studenți FILS/Erasmus și recrutori |
 | D14 | AI | **Ollama local** pe VM-ul Oracle, singurul furnizor deocamdată, în spatele interfeței `AiProvider` | Gemini API · hibrid Ollama + Gemini | 0 €; textele utilizatorilor rămân pe server; alt furnizor se poate adăuga ulterior. Vezi §9 |
 | D15 | Limbaj frontend | **TypeScript** | JavaScript (cum e acum) | Tipuri pentru DTO-uri; migrarea se face odată cu redesign-ul |
@@ -514,7 +514,7 @@ public interface AiProvider {
 | Stocare tokeni în browser | Access token în memorie, refresh token în `localStorage`. *Compromis acceptat pentru demo; cu un domeniu propriu comun pentru frontend și API se poate trece la cookie `httpOnly`* |
 | CORS | Doar `https://upb-unify.netlify.app` și `http://localhost:5173` |
 | Rate limiting | `register` 5/oră/IP · `verify` 10/15 min · `login` 10/min · `uploads` 30/oră · `reports` 20/oră |
-| Supabase | **RLS activat pe toate tabelele, fără politici** (Data API-ul nu poate citi nimic) sau Data API dezactivat. Spring se conectează cu rolul `postgres` și ocolește RLS. Cheile `service_role` și cele S3 stau doar pe server |
+| Supabase | **Data API dezactivat** (Settings → API), pentru că aplicația nu-l folosește. În plus, migrarea V1 activează RLS fără politici pe tabelele aplicației. Tabelul `flyway_schema_history` nu poate primi RLS dintr-o migrare (Flyway îl ține blocat), de aceea contează dezactivarea Data API. Spring se conectează cu rolul `postgres` și ocolește RLS. Cheile `service_role` și cele S3 stau doar pe server |
 | Conținut | Markdown randat cu `react-markdown` **fără HTML brut**; React face escaping implicit; CSP pe Netlify |
 | Fișiere | Validare după magic bytes, reîncodarea imaginilor (elimină EXIF/GPS), materiale servite prin URL semnat cu `Content-Disposition: attachment` |
 | Loguri | Fără parole, tokeni, coduri sau conținutul complet al postărilor |

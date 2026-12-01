@@ -1,7 +1,7 @@
 # UPB Unify — User flows
 
 > **Status:** propunere v0.1 · **Actualizat:** 2026-11-24
-> **Documente înrudite:** [architecture.md](architecture.md) · [design.md](design.md) · [techstack.md](techstack.md)
+> **Documente înrudite:** [architecture.md](architecture.md) · [DESIGN.md](DESIGN.md) · [techstack.md](techstack.md)
 
 ---
 
