@@ -26,3 +26,11 @@ application-secret.properties
 
 logs/
 *.log
+
+node_modules/
+dist/
+# Fișiere urcate în dezvoltarea locală (LocalFileStorageService)
+/backend/data/
+
+# Graful generat local de graphify (se reface cu /graphify)
+graphify-out/

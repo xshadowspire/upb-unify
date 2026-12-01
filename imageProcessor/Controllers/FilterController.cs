@@ -1,7 +1,7 @@
 ﻿using ImageProcessor.Filters;
-using ImageProcessor.Models;
 using ImageProcessor.Services;
 using Microsoft.AspNetCore.Mvc;
+using SixLabors.ImageSharp;
 
 namespace ImageProcessor.Controllers
 {
@@ -32,6 +32,11 @@ namespace ImageProcessor.Controllers
             catch (ArgumentException argEx)
             {
                 return BadRequest(argEx.Message);
+            }
+            catch (UnknownImageFormatException)
+            {
+                // Decodorul acceptă doar JPEG și PNG (vezi FilterService.SafeDecoderOptions).
+                return BadRequest("Only JPEG and PNG images are supported.");
             }
             catch (Exception ex)
             {

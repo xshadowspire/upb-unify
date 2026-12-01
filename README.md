@@ -1,61 +1,83 @@
-# 🚀 Reddit CLI & Spring Boot API
+# UPB Unify
 
-A command-line interface (CLI) Reddit prototype built on a modern Client-Server architecture. This project evolved from a monolithic application with local storage (JSON) to a distributed system, utilizing a robust Spring Boot backend and a PostgreSQL database.
+Platformă de comunitate pentru studenții Universității Politehnica din București: fiecare facultate are comunitatea ei, cu sub-comunități pe an, materie sau club, unde apar anunțuri oficiale, materiale de curs și discuții.
 
-## 🏗️ Architecture
+> Proiect studențesc, neafiliat oficial cu Universitatea Politehnica din București.
+
+**Stare:** Faza 0 (fundația) e gata. Modelul de date e încă cel moștenit din clona de Reddit; comunitățile de facultate vin în fazele următoare.
+
+## Documentație
+
+| Document | Conținut |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Componente, decizii, model de date, permisiuni, API, securitate, deploy, plan pe faze |
+| [docs/userflow.md](docs/userflow.md) | Fluxurile utilizatorilor, ecrane, stări, mesaje de eroare |
+| [docs/DESIGN.md](docs/DESIGN.md) | Culori, tipografie, componente, schițe de ecrane |
+| [docs/techstack.md](docs/techstack.md) | Tehnologii, versiuni, limite free tier, conturi necesare |
+
+## Structura repo-ului
+
+| Folder | Ce conține |
+|---|---|
+| `backend/` | API Spring Boot 4.1 (Java 25) |
+| `frontend/` | SPA React + Vite (se publică pe Netlify) |
+| `imageProcessor/` | Serviciu .NET 10 care aplică filtre pe imagini |
+| `imageProcessor.Tests/` | Testele xUnit ale serviciului de filtre |
+| `docs/` | Documentația de mai sus |
+
+## Rulare locală
+
+Nu ai nevoie de niciun cont extern: baza de date rulează în Docker, iar fișierele urcate se salvează pe disc.
+
+**Cerințe:** Docker Desktop (pornit), JDK 25 sau mai nou, Node.js 24 LTS.
+
+1. Pornește baza de date și serviciul de filtre (din rădăcina repo-ului):
+   ```powershell
+   docker compose up -d db image-processor
+   ```
+2. Pornește backend-ul cu profilul `local`:
+   ```powershell
+   cd backend
+   .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+   ```
+   La prima pornire, Flyway creează automat tabelele. API-ul rulează la http://localhost:8080:
+   - documentația interactivă: http://localhost:8080/swagger-ui.html
+   - starea aplicației: http://localhost:8080/actuator/health
+3. Pornește frontend-ul:
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Aplicația se deschide la http://localhost:5173. Vite trimite cererile către backend.
+
+Dacă serviciul de filtre nu rulează, postările cu imagini merg în continuare, doar fără filtru.
+
+## Teste
+
+```powershell
+cd backend
+.\mvnw.cmd test
 ```
-cli/  (java.exe)  ──┐
-                    ├──►  backend/ (Spring)  ──►  Database
-                    │
+Testele unitare nu au nevoie de Docker.
+
+```powershell
+cd backend
+.\mvnw.cmd verify
 ```
-*   **`backend/`:** Spring Boot REST API. Handles business logic, validations and data persistence.
-*   **`cli/`:** Java CLI client. Interactive console that talks to the API over HTTP only (no local data storage).
-*   **Database:** PostgreSQL (hosted on Neon.tech).
+Rulează în plus testele de integrare (`*IT`), care pornesc un Postgres în Docker prin Testcontainers. Docker Desktop trebuie să fie pornit.
 
-## ✨ Core Features
+```powershell
+dotnet test imageProcessor.Tests
+```
+Testele serviciului de filtre (.NET 10 SDK). Fără SDK instalat local, le poți rula în containerul `mcr.microsoft.com/dotnet/sdk:10.0`.
 
-### 👤 Account Management
-*   Registration and Authentication (HTTP session-based system).
-*   Secure password change (using the email address associated with the account).
-*   Robust password and email format validation handled entirely on the server (via Spring Validation).
-*   Account deletion (cascading deletion for all associated posts and comments).
+## Configurare pentru producție
 
-### 📝 Posts and Subreddits
-*   Create, view, and delete posts.
-*   Voting system (Upvote / Downvote) uniquely tied to each user.
-*   Filter and navigate posts based on Subreddit categories.
+Backend-ul citește secretele doar din variabile de mediu. Lista completă, cu explicații, e în [`.env.example`](.env.example); detaliile de deploy sunt în [docs/architecture.md §12](docs/architecture.md).
 
-### 💬 Comments (Tree Structure)
-*   Add comments to existing posts.
-*   "Reply" system to create discussion threads (nested comments / comment trees).
-*   Delete and vote on comments by delegating complex recursive search operations to the backend.
+Fișierul `.env` cu valorile reale nu se pune niciodată în git (e deja în `.gitignore`).
 
-## 🛠️ Technologies Used
-*   **Java 26**
-*   **Spring Boot** (Spring Web, Spring Data JPA, Hibernate)
-*   **PostgreSQL** (Relational Database)
-*   **Java HttpClient** (For communication between the CLI and the API)
+## Modificarea bazei de date
 
-## 🚀 Installation & Setup
-
-### 1. Database & Backend (`backend/`)
-1.  Ensure you have a [Neon.tech](https://neon.tech/) account and an active PostgreSQL database.
-2.  Open `backend/src/main/resources/application.properties` and update your credentials:
-    ```properties
-    spring.datasource.url=jdbc:postgresql://<neon-url>/<db-name>
-    spring.datasource.username=<your-username>
-    spring.datasource.password=<your-password>
-    spring.jpa.hibernate.ddl-auto=update
-    ```
-3.  Start the Spring Boot application from `backend/`. The server will run on `http://localhost:8080` by default.
-
-### 2. Running the Client (`cli/`)
-1.  Ensure the Spring Boot server is up and running without errors.
-2.  Compile and run `Main` from the `cli/` project.
-3.  The console application will start and automatically connect to the API. If the server is offline, the CLI will handle the error gracefully, preventing any data corruption or desynchronization.
-
-## 🧹 About the Refactoring Journey
-This project underwent a major architectural rewrite to adhere to standard software engineering best practices:
-*   The legacy *dual-write* logic and local `.json` file storage were completely removed. The PostgreSQL database is now the strict source of data.
-*   Manual ID generation, recursive in-memory list searches, and entity relationship mapping were delegated to native database features (Foreign Keys, Auto-Increment, SQL queries).
-*   The CLI was entirely decoupled from the business logic, transforming it into a interface responsible solely for capturing user input and displaying HTTP responses.
+Schema e definită de migrările Flyway din `backend/src/main/resources/db/migration`. Pentru o modificare adaugi o migrare nouă (`V2__descriere.sql`, `V3__...`). Nu modifica o migrare care a rulat deja.
