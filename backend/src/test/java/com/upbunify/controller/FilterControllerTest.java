@@ -2,7 +2,6 @@ package com.upbunify.controller;
 
 import com.upbunify.config.JwtTokenProvider;
 import com.upbunify.dto.FilterDto;
-import com.upbunify.logging.CustomLogger;
 import com.upbunify.service.FilterService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,8 +29,6 @@ public class FilterControllerTest {
     private MockMvc mockMvc;
     @MockitoBean
     private FilterService filterService;
-    @MockitoBean
-    private CustomLogger LOGGER = CustomLogger.getInstance();
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
     @MockitoBean

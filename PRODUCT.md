@@ -60,7 +60,7 @@ Ce oferă celelalte unelte, și ce le lipsește:
   - temă luminoasă și întunecată;
   - interfață RO și EN. Conținutul scris de utilizatori nu se traduce.
 - **Filtre pe imagini:** le aplică un serviciu separat .NET, care e opțional. Dacă e oprit, imaginea se publică fără filtru.
-- **AI:** doar Ollama local, rulat pe serverul propriu, pentru moderare și rezumate în fundal (faza 6). Textele utilizatorilor nu pleacă la un furnizor extern.
+- **AI:** Ollama local, rulat pe serverul propriu, pentru cenzură și rezumate în fundal (faza 6), cum a cerut coordonatorul de licență. Gemini rămâne ca rezervă (variantă hibridă) dacă modelul local e prea lent sau cade. Doar atunci textul pleacă la un furnizor extern.
 - **Cost de rulare 0 €:** Oracle Always Free, Supabase Free și Netlify Free, cu limitele lor (`docs/techstack.md` §11).
 - **Non-obiective:**
   - mii de utilizatori simultan;

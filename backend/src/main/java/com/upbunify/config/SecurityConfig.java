@@ -61,8 +61,6 @@ public class SecurityConfig {
                 .requestMatchers("/", "/error").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                // Logurile aplicației conțin date despre utilizatori
-                .requestMatchers("/logs", "/logs/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             );
 

@@ -2,7 +2,6 @@ package com.upbunify.controller;
 
 import com.upbunify.config.JwtTokenProvider;
 import com.upbunify.dto.AccountDto;
-import com.upbunify.logging.CustomLogger;
 import com.upbunify.mapper.AccountMapper;
 import com.upbunify.model.Account;
 import com.upbunify.service.AccountService;
@@ -45,8 +44,6 @@ public class AuthenticationControllerTest {
     private AccountService accountService;
     @MockitoBean
     private AuthenticationService authenticationService;
-    @MockitoBean
-    private CustomLogger LOGGER = CustomLogger.getInstance();
     @MockitoBean
     private UserDetailsService userDetailsService;
 

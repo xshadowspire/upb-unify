@@ -2,7 +2,6 @@ package com.upbunify.controller;
 
 import com.upbunify.config.JwtTokenProvider;
 import com.upbunify.dto.SubredditDto;
-import com.upbunify.logging.CustomLogger;
 import com.upbunify.mapper.SubredditMapper;
 import com.upbunify.model.Account;
 import com.upbunify.model.Subreddit;
@@ -42,8 +41,6 @@ public class SubredditControllerTest {
     private SubredditService subredditService;
     @MockitoBean
     private SubredditMapper subredditMapper;
-    @MockitoBean
-    private  CustomLogger LOGGER = CustomLogger.getInstance();
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
     @MockitoBean

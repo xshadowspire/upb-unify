@@ -369,6 +369,46 @@ public class PostServiceTest {
     }
 
     /**
+     * Update only the content of a post.
+     * Expected result: the title is left unchanged (it used to be overwritten with null).
+     */
+    @Test
+    public void testUpdatePostContentOnlyKeepsTitle() {
+        Account author = new Account();
+        author.setUsername("test_user");
+        Post post = new Post();
+        post.setId(UUID.randomUUID());
+        post.setTitle("Original title");
+        post.setContent("Old content");
+        post.setAuthor(author);
+        UpdatePostRequest request = new UpdatePostRequest();
+        request.setContent("New content");
+
+        when(postRepository.findById(post.getId())).thenReturn(Optional.of(post));
+        when(postRepository.save(any(Post.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Post editedPost = postService.updatePost(post.getId(), request, "test_user");
+
+        assertEquals("Original title", editedPost.getTitle());
+        assertEquals("New content", editedPost.getContent());
+    }
+
+    /**
+     * Create a post whose title fits 150 characters but not after formatting (strikethrough doubles it).
+     * Expected result: IllegalArgumentException before any image upload or database write.
+     */
+    @Test
+    public void testCreatePostRejectsTitleTooLongAfterFormatting() {
+        String title = "/s{" + "a".repeat(100) + "}";
+        when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> postService.createPost(title, "content", "test_user", "test_sub", null, null));
+        verifyNoInteractions(postRepository, imageUploadService);
+    }
+
+    /**
      * Resolve user vote for an existing post
      * Expected result: returns the user vote as a string with no errors.
      */

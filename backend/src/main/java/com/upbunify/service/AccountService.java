@@ -1,7 +1,8 @@
 package com.upbunify.service;
 
 import com.upbunify.dto.AccountDto;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
 import com.upbunify.repository.AccountRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +20,7 @@ public class AccountService {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(AccountService.class);
 
     private static final int MAX_USERNAME_LENGTH = 50;
     private static final int MAX_EMAIL_LENGTH = 100;

@@ -58,7 +58,7 @@ export default function CreatePost() {
         </div>
         <div className="field">
           <label htmlFor="title">Title</label>
-          <input id="title" name="title" required minLength={3} maxLength={300} />
+          <input id="title" name="title" required minLength={3} maxLength={150} />
         </div>
         <div className="field">
           <label htmlFor="content">Text</label>

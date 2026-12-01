@@ -7,7 +7,8 @@ import com.upbunify.exception.ForbiddenException;
 import com.upbunify.exception.ImageSizeExceededException;
 import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.exception.UnauthorizedException;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
 import com.upbunify.model.ImageStatus;
 import com.upbunify.model.Post;
@@ -40,12 +41,15 @@ import java.util.concurrent.RejectedExecutionException;
 @Service
 public class PostService {
 
+    /** Mărimea coloanei posts.title (V1__baseline_schema.sql). */
+    static final int MAX_TITLE_LENGTH = 150;
+
     private final PostRepository postRepository;
     private final SubredditRepository subredditRepository;
     private final AccountRepository accountRepository;
     private final PostVoteRepository postVoteRepository;
     private final CommentRepository commentRepository;
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(PostService.class);
     private final ImageUploadService imageUploadService;
     private final ImageOptimizationService imageOptimizationService;
     private final ImageEditService imageEditService;
@@ -82,19 +86,18 @@ public class PostService {
                           MultipartFile image, Integer filter) {
         validatePostTitle(title);
         validateContent(content);
+        // Verificat înainte de upload, ca un titlu prea lung să nu lase o imagine orfană în storage.
+        String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(title));
+        TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
+        String formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(content));
 
         CompletableFuture<OptimizedImageResult> compressionFuture = null;
-        String originalFilename = null;
         if (image != null && !image.isEmpty()) {
             imageOptimizationService.validateUpload(image);
             // Read and bound the upload while its request stream is still open; never materialize raw bytes.
             byte[] resizedBytes = imageOptimizationService.downscaleForFiltering(image);
-            originalFilename = image.getOriginalFilename();
             compressionFuture = startImageProcessing(resizedBytes, image.getSize(), filter);
         }
-
-        String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(title));
-        String formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(content));
 
         if(formattedContent != null && !formattedContent.isBlank() && formattedContent.length() > 100){
             String aiSummary = aiService.generateSummary(title, content).join();
@@ -131,7 +134,7 @@ public class PostService {
         ImageStatus imageStatus = null;
         if (compressionFuture != null) {
             OptimizedImageResult optimizedImage = awaitImageCompression(compressionFuture);
-            imageUrl = uploadOptimizedImage(optimizedImage, originalFilename, filter);
+            imageUrl = uploadOptimizedImage(optimizedImage);
             censoredContent = appendImageOptimizationBadge(censoredContent, optimizedImage);
             imageStatus = ImageStatus.COMPLETED;
         }
@@ -207,21 +210,14 @@ public class PostService {
 
         if (request.getTitle() != null) {
             validatePostTitle(request.getTitle());
-            String sanitizedTitle = contentFilterService.sanitize(request.getTitle().trim());
-            String censoredTitle = aiService.censorText(sanitizedTitle).join();
-            post.setTitle(censoredTitle);
+            String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(request.getTitle().trim()));
+            TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
+            post.setTitle(aiService.censorText(formattedTitle).join());
         }
         if (request.getContent() != null) {
             validateContent(request.getContent());
-
             String formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(request.getContent()));
-            String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(request.getTitle()));
-
-            String censoredContent = aiService.censorText(formattedContent).join();
-            String censoredTitle = aiService.censorText(formattedTitle).join();
-            
-            post.setContent(censoredContent);
-            post.setTitle(censoredTitle);
+            post.setContent(aiService.censorText(formattedContent).join());
         }
 
         post.setUpdatedAt(Instant.now());
@@ -273,19 +269,12 @@ public class PostService {
                 "Post deleted successfully with ID: {} by author: {}", id, currentUsername);
     }
 
-    private String normalizeSubredditName(String subredditName) {
-        if (subredditName == null) {
-            return null;
-        }
-        return subredditName.startsWith("r/") ? subredditName : "r/" + subredditName;
-    }
-
     private void validatePostTitle(String title) {
         if (title == null || title.isBlank()) {
             throw new IllegalArgumentException("Title is required and cannot be blank");
         }
-        if (title.length() < 3 || title.length() > 300) {
-            throw new IllegalArgumentException("Title must be between 3 and 300 characters");
+        if (title.length() < 3 || title.length() > MAX_TITLE_LENGTH) {
+            throw new IllegalArgumentException("Title must be between 3 and " + MAX_TITLE_LENGTH + " characters");
         }
     }
 
@@ -348,16 +337,14 @@ public class PostService {
         }
     }
 
-    private String uploadOptimizedImage(OptimizedImageResult optimizedImage, String originalFilename, Integer filter) {
+    private String uploadOptimizedImage(OptimizedImageResult optimizedImage) {
         try {
-            String extension = "image/jpeg".equals(optimizedImage.getContentType())
-                    ? ".jpg"
-                    : extensionFromOriginalFilename(originalFilename);
+            // downscaleForFiltering produce mereu JPEG, iar filtrul .NET păstrează formatul.
             return imageUploadService.upload(
                     optimizedImage.getInputStream(),
                     optimizedImage.getOptimizedSizeBytes(),
                     optimizedImage.getContentType(),
-                    extension);
+                    ".jpg");
         } catch (ImageSizeExceededException | IllegalArgumentException exception) {
             throw exception;
         } catch (Exception exception) {
@@ -386,13 +373,6 @@ public class PostService {
             return String.format(Locale.US, "%.1f MB", sizeBytes / (1024D * 1024D));
         }
         return String.format(Locale.US, "%.1f KB", sizeBytes / 1024D);
-    }
-
-    private String extensionFromOriginalFilename(String filename) {
-        if (filename == null || !filename.contains(".")) {
-            return ".jpg";
-        }
-        return filename.substring(filename.lastIndexOf('.'));
     }
 
     @Transactional(readOnly = true)

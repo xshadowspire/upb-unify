@@ -2,7 +2,8 @@ package com.upbunify.service;
 
 import com.upbunify.dto.OptimizedImageResult;
 import com.upbunify.exception.ImageSizeExceededException;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import net.coobird.thumbnailator.Thumbnails;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -22,7 +23,7 @@ import javax.imageio.stream.ImageInputStream;
 @Service
 public class ImageOptimizationService {
 
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(ImageOptimizationService.class);
     private static final long SKIP_OPTIMIZATION_BELOW_BYTES = 150L * 1024L;
     private static final long MAX_UPLOAD_SIZE_BYTES = 5L * 1024L * 1024L;
     private static final long TARGET_SIZE_BYTES = 200L * 1024L;
@@ -31,16 +32,6 @@ public class ImageOptimizationService {
     private static final int MAX_PRE_FILTER_OUTPUT_BYTES = 2 * 1024 * 1024;
     private static final int[] MAX_DIMENSIONS = {1000, 800, 600, 400, 300};
     private static final double[] JPEG_QUALITIES = {0.80D, 0.75D};
-
-    public OptimizedImageResult optimize(MultipartFile file) {
-        validateUpload(file);
-        byte[] resizedBytes = downscaleForFiltering(file);
-        return optimize(resizedBytes, "image/jpeg", file.getSize());
-    }
-
-    public OptimizedImageResult optimize(byte[] originalBytes, String contentType) {
-        return optimize(originalBytes, contentType, originalBytes == null ? 0L : originalBytes.length);
-    }
 
     /**
      * Re-encodes the source to a bounded JPEG before any expensive external filter runs.
@@ -160,13 +151,6 @@ public class ImageOptimizationService {
 
     private OptimizedImageResult optimized(long originalSize, byte[] bytes) {
         return new OptimizedImageResult(bytes, originalSize, "image/jpeg");
-    }
-
-    private OptimizedImageResult original(byte[] bytes, String contentType) {
-        String safeContentType = contentType == null || contentType.isBlank()
-                ? "application/octet-stream"
-                : contentType;
-        return new OptimizedImageResult(bytes, bytes.length, safeContentType);
     }
 
     private boolean isSupportedForOptimization(String contentType) {

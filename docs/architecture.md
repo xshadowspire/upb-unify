@@ -44,7 +44,7 @@ UPB Unify este o platformă de comunitate pentru studenții Universității Poli
 | D11 | Serviciul .NET de filtre | Păstrat ca serviciu separat, **opțional** (dacă e oprit, imaginea se publică fără filtru) | Integrat în Java · eliminat | Arată o arhitectură poliglotă fără să devină punct unic de eșec |
 | D12 | Design | Instituțional uniform (albastru UPB), temă light și dark | Accent per facultate · stil „social dark” | Vezi [DESIGN.md](DESIGN.md) |
 | D13 | Limbă | Română + engleză (i18n) | Doar RO · doar EN | Studenți FILS/Erasmus și recrutori |
-| D14 | AI | **Ollama local** pe VM-ul Oracle, singurul furnizor deocamdată, în spatele interfeței `AiProvider` | Gemini API · hibrid Ollama + Gemini | 0 €; textele utilizatorilor rămân pe server; alt furnizor se poate adăuga ulterior. Vezi §9 |
+| D14 | AI | **Hibrid:** **Ollama local** pe VM-ul Oracle e furnizorul principal pentru cenzură și rezumate (cerința coordonatorului de licență); **Gemini** rămâne ca rezervă dacă modelul local e prea lent sau indisponibil. Ambele în spatele interfeței `AiProvider` | Doar Gemini API · doar Ollama | Ollama: 0 €, textele rămân pe server. Gemini acoperă riscul de viteză al unui model local pe CPU. Vezi §9 |
 | D15 | Limbaj frontend | **TypeScript** | JavaScript (cum e acum) | Tipuri pentru DTO-uri; migrarea se face odată cu redesign-ul |
 
 ---
@@ -145,9 +145,9 @@ com.upbunify
 | `NoOpPasswordEncoder` | **Se înlocuiește cu BCrypt.** Acum parolele sunt salvate în clar |
 | `jwt.secret` scris în `application.properties` | Se mută în variabila de mediu `JWT_SECRET` |
 | CORS `*` + `allowCredentials(true)` | Se înlocuiește cu o listă explicită de origini |
-| `/logs` accesibil oricărui utilizator logat | Doar `ADMIN`, sau se elimină în favoarea logurilor Docker |
+| `/logs` accesibil oricărui utilizator logat | Eliminat, împreună cu `CustomLogger`. Logurile merg prin SLF4J/Logback în `logs/app.log` (cu rotație) și în `docker compose logs` |
 | `spring.jpa.hibernate.ddl-auto=update` | Devine `validate`; schema e gestionată de Flyway |
-| Clientul `cli/` | Rămâne în repo ca legacy și nu mai e întreținut (rutele API se schimbă) |
+| Clientul `cli/` | Șters: nu mai era întreținut, iar rutele API se schimbă în Faza 2. Rămâne în istoricul git |
 
 ---
 
@@ -435,7 +435,7 @@ Postările fixate și anunțurile recente (sub 7 zile) apar mereu primele în co
 
 ## 9. Stratul AI (Ollama)
 
-> **Decizie:** deocamdată un singur furnizor, **Ollama**, rulat local pe VM-ul Oracle. Codul trece prin interfața `AiProvider`, deci un furnizor extern (de ex. Gemini) se poate adăuga mai târziu fără să se schimbe restul aplicației.
+> **Decizie:** **Ollama**, rulat local pe VM-ul Oracle, e furnizorul principal pentru cenzură și rezumate, cum a cerut coordonatorul de licență. **Gemini** rămâne ca rezervă (variantă hibridă), pentru cazul în care modelul local e prea lent sau cade. Ambii furnizori stau în spatele interfeței `AiProvider`. Codul Gemini actual din `AiService` rămâne în proiect până devine `GeminiProvider`. Doar când se folosește rezerva, textul pleacă la un furnizor extern.
 
 ### 9.1 Situația actuală
 

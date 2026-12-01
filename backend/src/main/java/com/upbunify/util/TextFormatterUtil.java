@@ -5,6 +5,17 @@ import java.util.regex.Pattern;
 
 public class TextFormatterUtil {
 
+    /**
+     * Formatarea poate lungi textul (tăiat/subliniat adaugă un semn după fiecare literă), deci
+     * limita coloanei se verifică pe rezultat. VARCHAR din Postgres numără caractere (code points).
+     */
+    public static void requireMaxLength(String text, int maxLength, String field) {
+        if (text != null && text.codePointCount(0, text.length()) > maxLength) {
+            throw new IllegalArgumentException(
+                    field + " must not exceed " + maxLength + " characters after formatting");
+        }
+    }
+
     public static String formatText(String text) {
         if (text == null || text.trim().isEmpty()) {
             return text;

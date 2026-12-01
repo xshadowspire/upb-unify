@@ -5,7 +5,8 @@ import com.upbunify.config.JwtTokenProvider;
 import com.upbunify.dto.AccountDto;
 import com.upbunify.dto.ApiResponse;
 import com.upbunify.dto.DeleteAccountResponse;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.mapper.AccountMapper;
 import com.upbunify.model.Account;
 import com.upbunify.model.CustomUserDetails;
@@ -30,7 +31,7 @@ public class AuthenticationController {
     private final AccountService accountService;
     private final AccountMapper accountMapper;
     private final AuthenticationService authenticationService;
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(AuthenticationController.class);
 
     @RateLimit
     @PostMapping("/login")

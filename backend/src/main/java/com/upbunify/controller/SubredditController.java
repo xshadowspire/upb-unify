@@ -3,7 +3,8 @@ package com.upbunify.controller;
 import com.upbunify.annotation.RateLimit;
 import com.upbunify.dto.ApiResponse;
 import com.upbunify.dto.SubredditDto;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.mapper.SubredditMapper;
 import com.upbunify.model.Subreddit;
 import com.upbunify.service.SubredditService;
@@ -25,7 +26,7 @@ public class SubredditController {
 
     private final SubredditService subredditService;
     private final SubredditMapper subredditMapper;
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(SubredditController.class);
 
     @RateLimit(requests = 15)
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)

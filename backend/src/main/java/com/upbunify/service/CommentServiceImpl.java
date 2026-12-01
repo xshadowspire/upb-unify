@@ -6,7 +6,8 @@ import com.upbunify.dto.UpdateCommentRequest;
 import com.upbunify.dto.VoteRequest;
 import com.upbunify.dto.VoteResponse;
 import com.upbunify.exception.ResourceNotFoundException;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
 import com.upbunify.model.Comment;
 import com.upbunify.model.CommentVote;
@@ -35,7 +36,9 @@ import java.util.UUID;
 @Service
 public class CommentServiceImpl implements CommentService {
 
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(CommentServiceImpl.class);
+    /** Mărimea coloanei comments.content (V1__baseline_schema.sql). */
+    private static final int MAX_COMMENT_LENGTH = 1000;
 
     private final CommentRepository commentRepository;
     private final VoteRepository voteRepository;
@@ -72,10 +75,14 @@ public class CommentServiceImpl implements CommentService {
         Account author = requireCurrentAccount();
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post not found: " + postId));
+        if (post.isDeleted()) {
+            throw new IllegalArgumentException("Comments cannot be added to a deleted post");
+        }
 
         String formattedContent = contentFilterService.sanitize(
                 TextFormatterUtil.formatText(request.content().trim()));
-        
+        TextFormatterUtil.requireMaxLength(formattedContent, MAX_COMMENT_LENGTH, "Comment");
+
         String censoredContent = aiService.censorText(formattedContent).join();
 
         Comment comment = new Comment(censoredContent, author, post);
@@ -115,7 +122,8 @@ public class CommentServiceImpl implements CommentService {
 
         String formattedContent = contentFilterService.sanitize(
                 TextFormatterUtil.formatText(request.content().trim()));
-        
+        TextFormatterUtil.requireMaxLength(formattedContent, MAX_COMMENT_LENGTH, "Comment");
+
         String censoredContent = aiService.censorText(formattedContent).join();
 
         comment.editContent(censoredContent);
@@ -206,11 +214,8 @@ public class CommentServiceImpl implements CommentService {
     }
 
     private void applyCommentVote(Comment comment, Account account, CommentVote existingVote, short voteType) {
-        if (existingVote == null) {
-            voteRepository.save(new CommentVote(comment, account, voteType));
-        } else if (existingVote.getVoteType() != voteType) {
-            existingVote.setVoteType(voteType);
-            voteRepository.save(existingVote);
+        if (existingVote == null || existingVote.getVoteType() != voteType) {
+            voteRepository.upsertVote(account.getId(), comment.getId(), voteType);
         }
     }
 

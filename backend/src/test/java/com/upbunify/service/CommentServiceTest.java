@@ -28,6 +28,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -370,5 +371,49 @@ public class CommentServiceTest {
         CommentResponse response = responseList.get(0);
 
         assertEquals("Test comment", response.content());
+    }
+
+    /**
+     * Comment on a soft-deleted post.
+     * Expected result: IllegalArgumentException, and nothing is saved.
+     */
+    @Test
+    public void testCreateComment_deletedPostIsRejected() {
+        Post deletedPost = authenticatedUserAndPost();
+        deletedPost.softDelete();
+
+        assertThrows(IllegalArgumentException.class, () -> commentService.createComment(
+                deletedPost.getId(), new CreateCommentRequest("Test comment", null)));
+        verifyNoInteractions(commentRepository);
+    }
+
+    /**
+     * Comment that fits the 1000-character limit but not after formatting (strikethrough doubles it).
+     * Expected result: IllegalArgumentException, and nothing is saved.
+     */
+    @Test
+    public void testCreateComment_tooLongAfterFormattingIsRejected() {
+        Post post = authenticatedUserAndPost();
+        when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThrows(IllegalArgumentException.class, () -> commentService.createComment(
+                post.getId(), new CreateCommentRequest("/s{" + "a".repeat(990) + "}", null)));
+        verifyNoInteractions(commentRepository);
+    }
+
+    private Post authenticatedUserAndPost() {
+        SecurityContextHolder.setContext(securityContext);
+        Account account = new Account();
+        account.setUsername("test_user");
+        Post post = new Post();
+        post.setId(UUID.randomUUID());
+        post.setAuthor(account);
+
+        when(securityContext.getAuthentication()).thenReturn(authentication);
+        when(authentication.isAuthenticated()).thenReturn(true);
+        when(authentication.getName()).thenReturn("test_user");
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(account));
+        when(postRepository.findById(post.getId())).thenReturn(Optional.of(post));
+        return post;
     }
 }

@@ -6,7 +6,8 @@ import com.upbunify.dto.PostDto;
 import com.upbunify.dto.UpdatePostRequest;
 import com.upbunify.dto.VoteRequest;
 import com.upbunify.dto.VoteResponse;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.model.Post;
 import com.upbunify.service.AuthenticationService;
 import com.upbunify.service.PostService;
@@ -30,7 +31,7 @@ public class PostController {
     private final PostService postService;
     private final PostVoteService postVoteService;
     private final AuthenticationService authenticationService;
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(PostController.class);
 
     @GetMapping("/posts")
     public ResponseEntity<ApiResponse<List<PostDto.PostResponse>>> getPosts(

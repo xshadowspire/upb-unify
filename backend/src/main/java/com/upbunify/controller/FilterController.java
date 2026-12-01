@@ -2,7 +2,8 @@ package com.upbunify.controller;
 
 import com.upbunify.dto.ApiResponse;
 import com.upbunify.dto.FilterDto;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.service.FilterService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -18,7 +19,7 @@ import java.util.Map;
 public class FilterController {
     @Autowired
     private FilterService filterService;
-    private final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(FilterController.class);
 
     @GetMapping("/filters")
     public ResponseEntity<ApiResponse<List<FilterDto>>> getFilters(){

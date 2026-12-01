@@ -1,4 +1,4 @@
-# UpbHub frontend
+# UPB Unify — frontend
 
 Student community for Universitatea Politehnica din București. Talks to the Spring Boot API in `backend/`.
 

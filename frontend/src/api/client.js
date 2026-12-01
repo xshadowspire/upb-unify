@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const TOKEN_KEY = "upbhub_token";
+const TOKEN_KEY = "upbunify_token";
 
 export function getApiBase() {
   const fromEnv = import.meta.env.VITE_API_BASE_URL;
@@ -70,7 +70,7 @@ export async function api(path, { method = "GET", body, headers = {}, isForm } =
     if (error instanceof ApiError) throw error;
 
     if (axios.isAxiosError(error) && !error.response) {
-      throw new ApiError("Could not reach the UpbHub API. Check that the backend is running.", 0);
+      throw new ApiError("Could not reach the UPB Unify API. Check that the backend is running.", 0);
     }
 
     if (axios.isAxiosError(error) && error.response) {

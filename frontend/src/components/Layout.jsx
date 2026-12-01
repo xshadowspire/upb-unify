@@ -10,9 +10,9 @@ export default function Layout() {
     <>
       <header className="navbar">
         <div className="navbar-inner">
-          <Link className="brand shrink-0" to="/" aria-label="UpbHub home">
+          <Link className="brand shrink-0" to="/" aria-label="UPB Unify home">
             <span className="brand-mark shadow-sm">UH</span>
-            <span>Upb<span className="text-blue-700">Hub</span></span>
+            <span>UPB <span className="text-blue-700">Unify</span></span>
           </Link>
           <form
             className="search relative"

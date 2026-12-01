@@ -2,7 +2,8 @@ package com.upbunify.aspect;
 
 import com.upbunify.annotation.RateLimit;
 import com.upbunify.exception.RateLimitExceededException;
-import com.upbunify.logging.CustomLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.upbunify.service.AuthenticationService;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -27,7 +28,7 @@ import java.time.Duration;
 @Component
 public class RateLimitAspect {
 
-    private static final CustomLogger LOGGER = CustomLogger.getInstance();
+    private static final Logger LOGGER = LoggerFactory.getLogger(RateLimitAspect.class);
 
     /**
      * An in-memory cache storing the token buckets for each client and method.
