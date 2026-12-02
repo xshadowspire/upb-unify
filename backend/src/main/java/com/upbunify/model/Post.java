@@ -84,11 +84,6 @@ public class Post {
         comment.setPost(this);
     }
 
-    public void editPostContent(String newTitle, String newContent) {
-        this.title = newTitle;
-        this.content = newContent;
-    }
-
     public void softDelete() {
         this.deletedAt = Instant.now();
     }

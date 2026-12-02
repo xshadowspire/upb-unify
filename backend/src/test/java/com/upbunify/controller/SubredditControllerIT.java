@@ -122,30 +122,32 @@ public class SubredditControllerIT extends BaseIntegrationTest {
      * Expected result: subreddit deleted with no errors.
      * @throws Exception
      */
+    // Fără @Transactional: testul trebuie să ruleze ca în producție, unde serviciul își deschide singur
+    // tranzacția. Cu tranzacția testului, lipsa ei din serviciu trecea neobservată. Numele sunt unice
+    // pentru că datele rămân în baza de test.
     @Test
-    @Transactional
     public void testDeleteSubreddit() throws Exception{
         Account account = new Account();
-        account.setUsername("test_user");
+        account.setUsername("delete_sub_user");
         account.setPassword(passwordEncoder.encode("test_password"));
-        account.setEmail("test@email.com");
+        account.setEmail("delete_sub@email.com");
         accountRepository.save(account);
         UserDetails details = new CustomUserDetails(account);
 
         Subreddit subreddit = new Subreddit();
-        subreddit.setName("test_sub");
-        subreddit.setDisplayName("test sub");
+        subreddit.setName("delete_sub");
+        subreddit.setDisplayName("delete sub");
         subreddit.setDescription("for testing");
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(MockMvcRequestBuilders.delete("/subreddits/{name}", "test_sub")
+        mockMvc.perform(MockMvcRequestBuilders.delete("/subreddits/{name}", "delete_sub")
                         .with(user(details)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data").value("Subreddit deleted successfully"));
 
-        assertFalse(subredditRepository.existsByName("test_sub"));
+        assertFalse(subredditRepository.existsByName("delete_sub"));
     }
 
     /**

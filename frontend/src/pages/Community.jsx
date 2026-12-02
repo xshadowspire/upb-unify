@@ -115,7 +115,7 @@ export default function Community() {
           <form onSubmit={saveCommunity}>
             <div className="field">
               <label>Display name</label>
-              <input name="displayName" defaultValue={community.displayName} required minLength={3} maxLength={100} />
+              <input name="displayName" defaultValue={community.displayName} required minLength={3} maxLength={50} />
             </div>
             <div className="field">
               <label>Description</label>
@@ -123,7 +123,7 @@ export default function Community() {
             </div>
             <div className="field">
               <label>Icon URL</label>
-              <input name="iconUrl" defaultValue={community.iconUrl || ""} />
+              <input name="iconUrl" defaultValue={community.iconUrl || ""} maxLength={255} />
             </div>
             <div className="actions">
               <button className="btn small" type="submit">

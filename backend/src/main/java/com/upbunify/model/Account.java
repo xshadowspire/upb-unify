@@ -17,8 +17,10 @@ import java.util.List;
 @Getter
 @Setter
 @NoArgsConstructor
-// this handles the soft delete
-@SQLDelete(sql = "UPDATE accounts SET deleted = true WHERE id = ?")
+// Ștergere logică: rândul rămâne (postările îl referă), dar numele și emailul se eliberează, ca
+// studentul să-și poată face din nou cont. "deleted-<id>" nu trece de validarea de la înregistrare,
+// deci nu se poate ciocni cu un cont real.
+@SQLDelete(sql = "UPDATE accounts SET deleted = true, username = 'deleted-' || id, email = 'deleted-' || id WHERE id = ?")
 public class Account {
 
     @Id

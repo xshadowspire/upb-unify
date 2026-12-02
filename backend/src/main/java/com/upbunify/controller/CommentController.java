@@ -40,12 +40,6 @@ public class CommentController {
         this.commentService = commentService;
     }
 
-    @GetMapping("/comments/{id}")
-    public ResponseEntity<ApiResponse<CommentResponse>> getComment(@PathVariable UUID id) {
-        LOGGER.info("Get comment request received for ID: {}", id);
-        return ResponseEntity.ok(ApiResponse.success(commentService.getComment(id)));
-    }
-
     @RateLimit(requests = 25)
     @PostMapping(value = "/posts/{postId}/comments", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<CommentResponse>> createComment(

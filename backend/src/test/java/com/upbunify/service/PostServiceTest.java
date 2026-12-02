@@ -449,6 +449,9 @@ public class PostServiceTest {
         mockPost.setTitle("Test post");
         mockPost.setContent("This post is for testing");
         mockPost.setAuthor(mockAccount);
+        Subreddit subreddit = new Subreddit();
+        subreddit.setId(UUID.randomUUID());
+        mockPost.setSubreddit(subreddit);
 
         when(postRepository.findById(mockPost.getId())).thenReturn(Optional.of(mockPost));
         when(postRepository.save(any(Post.class))).thenReturn(mockPost);
@@ -456,6 +459,8 @@ public class PostServiceTest {
         postService.deletePost(mockPost.getId(), "test_user");
 
         assertTrue(mockPost.isDeleted());
+        // Contorul comunității scade, altfel comunitatea nu mai poate fi ștearsă niciodată.
+        verify(subredditRepository).changePostCount(subreddit.getId(), -1);
     }
 
     /**

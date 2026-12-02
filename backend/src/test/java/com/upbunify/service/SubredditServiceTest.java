@@ -4,6 +4,7 @@ import com.upbunify.dto.SubredditDto;
 import com.upbunify.model.Account;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
 import com.upbunify.repository.SubredditSummary;
 import org.junit.jupiter.api.AfterEach;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -38,7 +40,10 @@ public class SubredditServiceTest {
     @Mock
     private AccountRepository accountRepository;
     @Mock
-    private PostService postService;
+    private PostRepository postRepository;
+    // Serviciul real: citește utilizatorul din SecurityContextHolder, pe care testele îl setează.
+    @Spy
+    private AuthenticationService authenticationService = new AuthenticationService(null);
     @Mock
     private SecurityContext securityContext;
     @Mock
