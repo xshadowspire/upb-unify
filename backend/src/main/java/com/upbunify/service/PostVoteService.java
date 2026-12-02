@@ -33,19 +33,7 @@ public class PostVoteService {
 
     @Transactional
     public VoteResponse voteOnPost(UUID postId, String currentUsername, String voteType) {
-        if (postId == null) {
-            LOGGER.warn("Vote failed: post ID is null");
-            throw new IllegalArgumentException("Post ID cannot be null");
-        }
-        if (currentUsername == null || currentUsername.isBlank()) {
-            LOGGER.warn("Vote failed: missing authenticated username");
-            throw new UnauthorizedException("Authentication is required");
-        }
-        if (voteType == null || (!voteType.equals("up") && !voteType.equals("down") && !voteType.equals("none"))) {
-            LOGGER.warn("Vote failed: invalid voteType '{}'", voteType);
-            throw new IllegalArgumentException("Vote type must be 'up', 'down', or 'none'");
-        }
-
+        // postId, utilizatorul și voteType (up|down|none) vin deja validate din controller.
         Long accountId = accountRepository.findIdByUsername(currentUsername)
                 .orElseThrow(() -> {
                     LOGGER.warn(

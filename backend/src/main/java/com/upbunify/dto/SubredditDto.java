@@ -8,7 +8,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 public class SubredditDto {
@@ -25,13 +24,6 @@ public class SubredditDto {
         private String iconUrl;
         private Instant createdAt;
     }
-
-    public record SubredditListResponse(
-       boolean success,
-       List<SubredditResponse> data,
-       long total
-    ){}
-
 
     public record CreateSubredditRequest(
         @NotBlank(message = "Subreddit name cannot be blank")

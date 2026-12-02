@@ -7,6 +7,7 @@ import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
 import com.upbunify.repository.SubredditSummary;
+import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,6 +34,8 @@ import static org.mockito.Mockito.*;
  */
 @ExtendWith(MockitoExtension.class)
 public class SubredditServiceTest {
+    @Mock
+    private StorageService storageService;
     @InjectMocks
     private SubredditService subredditService;
     @Mock
@@ -87,6 +90,7 @@ public class SubredditServiceTest {
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
         when(subredditRepository.save(any(Subreddit.class))).thenReturn(mockSubreddit);
 
+        when(storageService.isPublicUrl("iconurl.com")).thenReturn(true);
         Subreddit createdSubreddit = subredditService.createSubreddit(mockRequest);
         assertEquals(mockSubreddit, createdSubreddit);
     }
@@ -168,6 +172,7 @@ public class SubredditServiceTest {
         when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(mockSubreddit));
         when(subredditRepository.save(any(Subreddit.class))).thenReturn(mockSubreddit);
 
+        when(storageService.isPublicUrl("newiconurl.com")).thenReturn(true);
         Subreddit editedSubreddit = subredditService.editSubreddit("test_sub", mockRequest);
         assertEquals(mockSubreddit, editedSubreddit);
     }

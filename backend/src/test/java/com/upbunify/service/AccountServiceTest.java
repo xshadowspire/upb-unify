@@ -3,6 +3,7 @@ package com.upbunify.service;
 import com.upbunify.dto.AccountDto;
 import com.upbunify.model.Account;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -14,6 +15,9 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -29,6 +33,8 @@ public class AccountServiceTest {
     private AccountRepository accountRepository;
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private StorageService storageService;
 
     /**
      * Register a valid account.
@@ -39,7 +45,7 @@ public class AccountServiceTest {
         AccountDto.RegistrationRequest mockRequest = new AccountDto.RegistrationRequest();
         mockRequest.setUsername("test_user");
         mockRequest.setPassword("test_password");
-        mockRequest.setEmail("test@email.com");
+        mockRequest.setEmail("Test@Email.com");
 
         Account mockAccount = new Account();
         mockAccount.setUsername("test_user");
@@ -54,7 +60,8 @@ public class AccountServiceTest {
         assertEquals(mockAccount, createdAccount);
 
         verify(passwordEncoder).encode("test_password");
-        verify(accountRepository).save(any(Account.class));
+        // Emailul se salvează cu litere mici, ca Test@... și test@... să nu devină două conturi.
+        verify(accountRepository).save(argThat(account -> account.getEmail().equals("test@email.com")));
     }
 
     /**
@@ -121,6 +128,7 @@ public class AccountServiceTest {
 
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
         when(accountRepository.save(any(Account.class))).thenReturn(mockAccount);
+        when(storageService.isPublicUrl("newavatarurl.com")).thenReturn(true);
 
         AccountDto.UserProfile userProfile = accountService.updateUserProfile("test_user", mockRequest);
         assertEquals("New Test User", userProfile.getDisplayName());
@@ -168,7 +176,6 @@ public class AccountServiceTest {
         mockAccount.setEmail("test@email.com");
         mockAccount.setCreatedAt(LocalDateTime.now());
 
-        when(accountRepository.existsByUsername("test_user")).thenReturn(true);
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
         doAnswer(invocation -> {
                 mockAccount.setDeleted(true);
@@ -179,5 +186,24 @@ public class AccountServiceTest {
         accountService.deleteAccount("test_user", "test_password");
 
         assertTrue(mockAccount.isDeleted());
+    }
+
+    /**
+     * Avatar link to another server.
+     * Expected result: rejected, so the other server cannot log who views the profile.
+     */
+    @Test
+    public void testUpdateUserProfileRejectsExternalAvatar() {
+        AccountDto.UpdateUserProfileRequest mockRequest = new AccountDto.UpdateUserProfileRequest();
+        mockRequest.setAvatarUrl("https://tracker.example/pixel.png");
+
+        Account mockAccount = new Account();
+        mockAccount.setUsername("test_user");
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
+        when(storageService.isPublicUrl("https://tracker.example/pixel.png")).thenReturn(false);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> accountService.updateUserProfile("test_user", mockRequest));
+        verify(accountRepository, never()).save(any(Account.class));
     }
 }

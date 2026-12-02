@@ -11,6 +11,8 @@ export default function Community() {
   const navigate = useNavigate();
   const [community, setCommunity] = useState(null);
   const [posts, setPosts] = useState([]);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [owned, setOwned] = useState(false);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +28,8 @@ export default function Community() {
       .then(([nextCommunity, nextPosts, ownedList]) => {
         if (cancelled) return;
         setCommunity(nextCommunity);
-        setPosts(nextPosts || []);
+        setPosts(nextPosts.items);
+        setNextCursor(nextPosts.nextCursor);
         setOwned((ownedList || []).some((item) => item.name === name));
       })
       .catch((err) => {
@@ -36,6 +39,19 @@ export default function Community() {
       cancelled = true;
     };
   }, [name, user]);
+
+  async function loadMore() {
+    setLoadingMore(true);
+    try {
+      const page = await postsApi.byCommunity(name, nextCursor);
+      setPosts((current) => [...current, ...page.items]);
+      setNextCursor(page.nextCursor);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   async function vote(postId, voteType) {
     if (!user) return;
@@ -138,6 +154,11 @@ export default function Community() {
           <PostCard key={post.id} post={post} canVote={Boolean(user)} onVote={(type) => vote(post.id, type)} />
         ))}
         {!posts.length && <div className="card empty">No posts in this community yet.</div>}
+        {nextCursor && (
+          <button type="button" className="btn ghost" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? "Loading…" : "Load more"}
+          </button>
+        )}
       </div>
     </main>
   );

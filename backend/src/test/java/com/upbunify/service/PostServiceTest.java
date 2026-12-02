@@ -9,6 +9,9 @@ import com.upbunify.model.Post;
 import com.upbunify.model.PostVote;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.*;
+import com.upbunify.dto.PageResponse;
+import org.springframework.data.domain.PageRequest;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -222,112 +225,53 @@ public class PostServiceTest {
     }
 
     /**
-     * Get all posts.
-     * Expected result: returns a list of Post objects that contains mockPost with no errors.
+     * First feed page when more posts exist than the limit.
+     * Expected result: limit items plus a cursor; the next call asks for posts after the last item.
      */
     @Test
-    public void testGetAllPosts() {
-        Post mockPost = new Post();
-        mockPost.setId(UUID.randomUUID());
-        mockPost.setTitle("Test post");
-        mockPost.setContent("This post is for testing");
+    public void testGetFeedPage_CursorContinuesAfterLastItem() {
+        List<Post> found = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Post post = new Post();
+            post.setId(UUID.randomUUID());
+            post.setTitle("Post " + i);
+            post.setContent("content");
+            post.setCreatedAt(Instant.parse("2026-12-01T10:00:00Z").minusSeconds(i));
+            found.add(post);
+        }
+        when(postRepository.findFeedPage(any(), any(), any())).thenReturn(found);
 
-        List<Post> mockList = new ArrayList<>();
-        mockList.add(mockPost);
+        PageResponse<PostDto.PostResponse> first = postService.getFeedPage(null, null, 2, null);
 
-        when(postRepository.findAllWithAuthorAndSubreddit()).thenReturn(mockList);
+        assertEquals(2, first.items().size());
+        assertNotNull(first.nextCursor());
 
-        List<Post> retrievedList = postService.getAllPosts();
-
-        assertEquals(mockList, retrievedList);
+        postService.getFeedPage(null, first.nextCursor(), 2, null);
+        verify(postRepository).findFeedPage(eq(found.get(1).getCreatedAt()), eq(found.get(1).getId()), any());
     }
 
     /**
-     * Get posts by subreddit name.
-     * Expected result: returns a list that contains mockPost with no errors.
+     * Community feed asking for a huge page.
+     * Expected result: the community query runs with the capped size (plus one to detect a next page).
      */
     @Test
-    public void testGetPostsBySubreddit() {
-        Subreddit mockSubreddit = new Subreddit();
-        mockSubreddit.setName("test_sub");
-        mockSubreddit.setDisplayName("Test Sub");
-        mockSubreddit.setDescription("Sub for testing");
+    public void testGetFeedPage_CommunityFeedCapsPageSize() {
+        PageResponse<PostDto.PostResponse> page = postService.getFeedPage("test_sub", null, 500, null);
 
-        Post mockPost = new Post();
-        mockPost.setTitle("Test post");
-        mockPost.setContent("This post is for testing");
-        mockPost.setSubreddit(mockSubreddit);
-
-        List<Post> mockList = new ArrayList<>();
-        mockList.add(mockPost);
-
-        when(postRepository.findBySubredditNameWithAuthorAndSubreddit("test_sub")).thenReturn(mockList);
-
-        List<Post> retrievedList = postService.getPostsBySubreddit("test_sub");
-
-        assertEquals(mockList, retrievedList);
+        assertTrue(page.items().isEmpty());
+        assertNull(page.nextCursor());
+        verify(postRepository).findSubredditFeedPage(
+                eq("test_sub"), any(), any(), eq(PageRequest.of(0, PostService.MAX_PAGE_SIZE + 1)));
     }
 
     /**
-     * Get all posts or by subreddit name.
-     * Expected result (subreddit name is given as an argument): returns a list that contains mockPost with no errors.
+     * Feed with a cursor the API never produced.
+     * Expected result: IllegalArgumentException (400), not a server error.
      */
     @Test
-    public void testGetAllPostsOrBySubreddit_SubredditNameIsNotNull() {
-        Subreddit mockSubreddit = new Subreddit();
-        mockSubreddit.setName("test_sub");
-        mockSubreddit.setDisplayName("Test Sub");
-        mockSubreddit.setDescription("Sub for testing");
-
-        Post mockPost = new Post();
-        mockPost.setTitle("Test post");
-        mockPost.setContent("This post is for testing");
-        mockPost.setSubreddit(mockSubreddit);
-
-        Post mockPost2 = new Post();
-        mockPost.setTitle("Test post");
-        mockPost.setContent("This post is for testing");
-
-        List<Post> mockList = new ArrayList<>();
-        mockList.add(mockPost);
-
-        when(postRepository.findBySubredditNameWithAuthorAndSubreddit("test_sub")).thenReturn(mockList);
-
-        List<Post> retrievedListBySubreddit = postService.getAllPostsOrBySubreddit("test_sub");
-
-        assertEquals(mockList, retrievedListBySubreddit);
-    }
-
-    /**
-     * Get all posts or by subreddit name.
-     * Expected result (subreddit name is null): returns a list that contains mockPost and mockPost2 with no errors.
-     */
-    @Test
-    public void testGetAllPostsOrBySubreddit_SubredditNameIsNull() {
-        Subreddit mockSubreddit = new Subreddit();
-        mockSubreddit.setName("test_sub");
-        mockSubreddit.setDisplayName("Test Sub");
-        mockSubreddit.setDescription("Sub for testing");
-
-        Post mockPost = new Post();
-        mockPost.setTitle("Test post");
-        mockPost.setContent("This post is for testing");
-        mockPost.setSubreddit(mockSubreddit);
-
-        Post mockPost2 = new Post();
-        mockPost.setTitle("Test post");
-        mockPost.setContent("This post is for testing");
-
-
-        List<Post> mockListAll = new ArrayList<>();
-        mockListAll.add(mockPost);
-        mockListAll.add(mockPost2);
-
-        when(postRepository.findAllWithAuthorAndSubreddit()).thenReturn(mockListAll);
-
-        List<Post> retrievedList = postService.getAllPostsOrBySubreddit(null);
-
-        assertEquals(mockListAll, retrievedList);
+    public void testGetFeedPage_RejectsBrokenCursor() {
+        assertThrows(IllegalArgumentException.class,
+                () -> postService.getFeedPage(null, "not-a-cursor", 20, null));
     }
 
     /**

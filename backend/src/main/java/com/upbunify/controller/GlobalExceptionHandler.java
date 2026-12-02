@@ -1,18 +1,19 @@
 package com.upbunify.controller;
 
-import com.upbunify.dto.ApiResponse;
-import com.upbunify.dto.UploadSizeErrorResponse;
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.exception.ImageSizeExceededException;
 import com.upbunify.exception.RateLimitExceededException;
 import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.exception.UnauthorizedException;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -23,208 +24,153 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
+/**
+ * Toate erorile pleacă în format ProblemDetail (RFC 9457), cu un câmp {@code code} stabil pe care frontend-ul îl traduce.
+ * Excepțiile standard Spring MVC (rută inexistentă, metodă greșită, parametru lipsă...) le tratează clasa de bază.
+ */
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final String FILE_TOO_LARGE = "File size exceeds the 5 MB limit.";
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Void>> handleValidation(
-            MethodArgumentNotValidException exception, WebRequest request) {
-        List<ApiResponse.FieldError> details = exception.getBindingResult().getFieldErrors()
-                .stream()
-                .map(error -> new ApiResponse.FieldError(error.getField(), error.getDefaultMessage()))
-                .collect(Collectors.toList());
+    public record FieldError(String field, String message) {}
 
-        String path = path(request);
-        LOGGER.warn("Validation error on {}: {}", path, details);
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        List<FieldError> errors = exception.getBindingResult().getFieldErrors().stream()
+                .map(error -> new FieldError(error.getField(), error.getDefaultMessage()))
+                .toList();
+        LOGGER.warn("Validation error on {}: {}", path(request), errors);
 
-        return ResponseEntity.badRequest().body(
-                ApiResponse.errorWithDetails(
-                        "Datele furnizate nu sunt valide",
-                        "VALIDATION_ERROR",
-                        path,
-                        details
-                )
-        );
+        ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Datele furnizate nu sunt valide");
+        problem.setProperty("errors", errors);
+        return ResponseEntity.badRequest().body(problem);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        LOGGER.warn("Multipart upload rejected on {}: {}", path(request), exception.getMessage());
+        return ResponseEntity.badRequest().body(problem(HttpStatus.BAD_REQUEST, "FILE_TOO_LARGE", FILE_TOO_LARGE));
+    }
+
+    /** Pune {@code code} și pe erorile create de clasa de bază (ex. NOT_FOUND, METHOD_NOT_ALLOWED). */
+    @Override
+    protected ResponseEntity<Object> createResponseEntity(
+            Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
+        if (body instanceof ProblemDetail problem
+                && (problem.getProperties() == null || !problem.getProperties().containsKey("code"))) {
+            HttpStatus status = HttpStatus.resolve(statusCode.value());
+            problem.setProperty("code", status != null ? status.name() : "ERROR");
+        }
+        return super.createResponseEntity(body, headers, statusCode, request);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(
-            MethodArgumentTypeMismatchException exception, WebRequest request) {
+    public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException exception, HttpServletRequest request) {
         String message = "Invalid request parameter";
-        if (exception.getRequiredType() != null
-                && UUID.class.isAssignableFrom(exception.getRequiredType())) {
+        if (exception.getRequiredType() != null && UUID.class.isAssignableFrom(exception.getRequiredType())) {
             message = "Invalid UUID format for parameter: " + exception.getName();
         } else if (exception.getName() != null) {
             message = "Invalid value for parameter: " + exception.getName();
         }
-
-        String path = path(request);
-        LOGGER.warn("Type mismatch on {}: {}", path, message);
-
-        return ResponseEntity.badRequest().body(
-                ApiResponse.error(message, "BAD_REQUEST", path)
-        );
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiResponse<Void>> handleUnreadableMessage(
-            HttpMessageNotReadableException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Malformed request body on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.badRequest().body(
-                ApiResponse.error("Invalid or malformed JSON payload", "BAD_REQUEST", path)
-        );
+        LOGGER.warn("Type mismatch on {}: {}", request.getRequestURI(), message);
+        return problem(HttpStatus.BAD_REQUEST, "BAD_REQUEST", message);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiResponse<Void>> handleNotFound(
-            ResourceNotFoundException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Resource not found on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-                ApiResponse.error(exception.getMessage(), "NOT_FOUND", path)
-        );
+    public ProblemDetail handleNotFound(ResourceNotFoundException exception, HttpServletRequest request) {
+        LOGGER.warn("Resource not found on {}: {}", request.getRequestURI(), exception.getMessage());
+        return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", exception.getMessage());
     }
 
     @ExceptionHandler(ForbiddenException.class)
-    public ResponseEntity<ApiResponse<Void>> handleForbidden(
-            ForbiddenException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Forbidden on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-                ApiResponse.error(exception.getMessage(), "FORBIDDEN", path)
-        );
+    public ProblemDetail handleForbidden(ForbiddenException exception, HttpServletRequest request) {
+        LOGGER.warn("Forbidden on {}: {}", request.getRequestURI(), exception.getMessage());
+        return problem(HttpStatus.FORBIDDEN, "FORBIDDEN", exception.getMessage());
     }
 
     @ExceptionHandler(UnauthorizedException.class)
-    public ResponseEntity<ApiResponse<Void>> handleUnauthorized(
-            UnauthorizedException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Unauthorized on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-                ApiResponse.error(exception.getMessage(), "UNAUTHORIZED", path)
-        );
+    public ProblemDetail handleUnauthorized(UnauthorizedException exception, HttpServletRequest request) {
+        LOGGER.warn("Unauthorized on {}: {}", request.getRequestURI(), exception.getMessage());
+        return problem(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", exception.getMessage());
     }
 
-
     @ExceptionHandler(RateLimitExceededException.class)
-    public ResponseEntity<ApiResponse<Void>> handleRateLimitExceeded(
-            RateLimitExceededException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Rate limit exceeded on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(
-                ApiResponse.error(exception.getMessage(), "RATE_LIMIT_EXCEEDED", path)
-        );
+    public ProblemDetail handleRateLimitExceeded(RateLimitExceededException exception, HttpServletRequest request) {
+        LOGGER.warn("Rate limit exceeded on {}: {}", request.getRequestURI(), exception.getMessage());
+        return problem(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", exception.getMessage());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBadRequest(
-            IllegalArgumentException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Bad request on {}: {}", path, exception.getMessage());
+    public ProblemDetail handleBadRequest(IllegalArgumentException exception, HttpServletRequest request) {
+        LOGGER.warn("Bad request on {}: {}", request.getRequestURI(), exception.getMessage());
 
         String message = exception.getMessage() != null ? exception.getMessage() : "Bad request";
-        String code = "BAD_REQUEST";
-        HttpStatus status = HttpStatus.BAD_REQUEST;
-
         if (message.toLowerCase().contains("already exists")) {
-            code = "CONFLICT";
-            status = HttpStatus.CONFLICT;
-        } else if (message.toLowerCase().contains("not found")) {
-            code = "NOT_FOUND";
-            status = HttpStatus.NOT_FOUND;
+            return problem(HttpStatus.CONFLICT, "CONFLICT", message);
         }
-
-        return ResponseEntity.status(status).body(
-                ApiResponse.error(message, code, path)
-        );
+        if (message.toLowerCase().contains("not found")) {
+            return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", message);
+        }
+        return problem(HttpStatus.BAD_REQUEST, "BAD_REQUEST", message);
     }
 
     // Două cereri simultane trec amândouă de verificarea „există deja?”; a doua se lovește de UNIQUE.
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(
-            DataIntegrityViolationException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Data integrity violation on {}: {}", path, exception.getMostSpecificCause().getMessage());
-
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(
-                ApiResponse.error("The request conflicts with existing data", "CONFLICT", path)
-        );
+    public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException exception, HttpServletRequest request) {
+        LOGGER.warn("Data integrity violation on {}: {}", request.getRequestURI(), exception.getMostSpecificCause().getMessage());
+        return problem(HttpStatus.CONFLICT, "CONFLICT", "The request conflicts with existing data");
     }
 
     @ExceptionHandler(SecurityException.class)
-    public ResponseEntity<ApiResponse<Void>> handleSecurityException(
-            SecurityException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Security exception on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-                ApiResponse.error(exception.getMessage(), "UNAUTHORIZED", path)
-        );
+    public ProblemDetail handleSecurityException(SecurityException exception, HttpServletRequest request) {
+        LOGGER.warn("Security exception on {}: {}", request.getRequestURI(), exception.getMessage());
+        return problem(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", exception.getMessage());
     }
 
     @ExceptionHandler(AuthenticationException.class)
-    public ResponseEntity<ApiResponse<Void>> handleAuthenticationException(
-            AuthenticationException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Authentication failed on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
-                ApiResponse.error(exception.getMessage(), "UNAUTHORIZED", path)
-        );
+    public ProblemDetail handleAuthenticationException(AuthenticationException exception, HttpServletRequest request) {
+        LOGGER.warn("Authentication failed on {}: {}", request.getRequestURI(), exception.getMessage());
+        return problem(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", exception.getMessage());
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(
-            AccessDeniedException exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.warn("Access denied on {}: {}", path, exception.getMessage());
-
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-                ApiResponse.error("Access denied", "FORBIDDEN", path)
-        );
+    public ProblemDetail handleAccessDenied(AccessDeniedException exception, HttpServletRequest request) {
+        LOGGER.warn("Access denied on {}: {}", request.getRequestURI(), exception.getMessage());
+        return problem(HttpStatus.FORBIDDEN, "FORBIDDEN", "Access denied");
     }
 
-    @ExceptionHandler({MaxUploadSizeExceededException.class, MultipartException.class})
-    public ResponseEntity<UploadSizeErrorResponse> handleMultipartSizeException(
-            Exception exception, WebRequest request) {
-        LOGGER.warn("Multipart upload rejected on {}: {}", path(request), exception.getMessage());
-        return uploadSizeError();
+    @ExceptionHandler(MultipartException.class)
+    public ProblemDetail handleMultipartException(MultipartException exception, HttpServletRequest request) {
+        LOGGER.warn("Multipart upload rejected on {}: {}", request.getRequestURI(), exception.getMessage());
+        return problem(HttpStatus.BAD_REQUEST, "FILE_TOO_LARGE", FILE_TOO_LARGE);
     }
 
     @ExceptionHandler(ImageSizeExceededException.class)
-    public ResponseEntity<UploadSizeErrorResponse> handleImageSizeExceeded(
-            ImageSizeExceededException exception, WebRequest request) {
-        LOGGER.warn("Image size limit exceeded on {}", path(request));
-        return uploadSizeError();
-    }
-
-    private ResponseEntity<UploadSizeErrorResponse> uploadSizeError() {
-        return ResponseEntity.badRequest().body(
-                new UploadSizeErrorResponse(400, "File size exceeds the 5 MB limit."));
+    public ProblemDetail handleImageSizeExceeded(ImageSizeExceededException exception, HttpServletRequest request) {
+        LOGGER.warn("Image size limit exceeded on {}", request.getRequestURI());
+        return problem(HttpStatus.BAD_REQUEST, "FILE_TOO_LARGE", FILE_TOO_LARGE);
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Void>> handleGenericException(
-            Exception exception, WebRequest request) {
-        String path = path(request);
-        LOGGER.error("Unexpected error on {}: {}", path, exception.getMessage(), exception);
+    public ProblemDetail handleGenericException(Exception exception, HttpServletRequest request) {
+        LOGGER.error("Unexpected error on {}: {}", request.getRequestURI(), exception.getMessage(), exception);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "An unexpected error occurred");
+    }
 
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
-                ApiResponse.error("An unexpected error occurred", "INTERNAL_SERVER_ERROR", path)
-        );
+    // Câmpul instance (calea cererii) îl completează Spring când scrie răspunsul.
+    private static ProblemDetail problem(HttpStatus status, String code, String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setProperty("code", code);
+        return problem;
     }
 
     private static String path(WebRequest request) {

@@ -1,6 +1,5 @@
 package com.upbunify.controller;
 
-import com.upbunify.dto.ApiResponse;
 import com.upbunify.dto.FilterDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,9 +21,9 @@ public class FilterController {
     private static final Logger LOGGER = LoggerFactory.getLogger(FilterController.class);
 
     @GetMapping("/filters")
-    public ResponseEntity<ApiResponse<List<FilterDto>>> getFilters(){
+    public ResponseEntity<List<FilterDto>> getFilters(){
         LOGGER.info("GET /filters request received");
         List<FilterDto> filters = filterService.getAllFilters();
-        return ResponseEntity.ok(ApiResponse.success(filters));
+        return ResponseEntity.ok(filters);
     }
 }

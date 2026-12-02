@@ -2,6 +2,7 @@ package com.upbunify.service;
 
 import com.upbunify.dto.SubredditDto;
 import com.upbunify.exception.ForbiddenException;
+import com.upbunify.storage.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
@@ -22,17 +23,20 @@ public class SubredditService {
     private final AccountRepository accountRepository;
     private final PostRepository postRepository;
     private final AuthenticationService authenticationService;
+    private final StorageService storageService;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SubredditService.class);
 
     public SubredditService(SubredditRepository subredditRepository,
                             AccountRepository accountRepository,
                             PostRepository postRepository,
-                            AuthenticationService authenticationService) {
+                            AuthenticationService authenticationService,
+                            StorageService storageService) {
         this.subredditRepository = subredditRepository;
         this.accountRepository = accountRepository;
         this.postRepository = postRepository;
         this.authenticationService = authenticationService;
+        this.storageService = storageService;
     }
 
     public Subreddit createSubreddit(SubredditDto.CreateSubredditRequest request) {
@@ -42,6 +46,7 @@ public class SubredditService {
         }
 
         String currentUsername = authenticationService.requireAuthenticatedUsername();
+        requireStoredIcon(request.iconUrl());
 
         if (subredditRepository.existsByName(request.name())) {
             LOGGER.warn("Create subreddit failed: subreddit already exists with name: {}", request.name());
@@ -103,6 +108,7 @@ public class SubredditService {
             subreddit.setDescription(request.description());
         }
         if (request.iconUrl() != null) {
+            requireStoredIcon(request.iconUrl());
             subreddit.setIconURL(request.iconUrl());
         }
 
@@ -149,5 +155,12 @@ public class SubredditService {
             throw new ForbiddenException("Only the subreddit creator can " + action + " it");
         }
         return subreddit;
+    }
+
+    // Iconița apare în bara laterală pentru orice vizitator; un link spre alt server ar afla IP-ul și ora fiecăruia.
+    private void requireStoredIcon(String iconUrl) {
+        if (iconUrl != null && !iconUrl.isBlank() && !storageService.isPublicUrl(iconUrl)) {
+            throw new IllegalArgumentException("Icon must be an image uploaded to UPB Unify");
+        }
     }
 }

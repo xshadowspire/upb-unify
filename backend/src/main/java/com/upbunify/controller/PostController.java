@@ -1,7 +1,7 @@
 package com.upbunify.controller;
 
+import com.upbunify.dto.PageResponse;
 import com.upbunify.annotation.RateLimit;
-import com.upbunify.dto.ApiResponse;
 import com.upbunify.dto.PostDto;
 import com.upbunify.dto.UpdatePostRequest;
 import com.upbunify.dto.VoteRequest;
@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -34,35 +33,27 @@ public class PostController {
     private static final Logger LOGGER = LoggerFactory.getLogger(PostController.class);
 
     @GetMapping("/posts")
-    public ResponseEntity<ApiResponse<List<PostDto.PostResponse>>> getPosts(
-            @RequestParam(required = false) String subreddit) {
+    public ResponseEntity<PageResponse<PostDto.PostResponse>> getPosts(
+            @RequestParam(required = false) String subreddit,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") int limit) {
         LOGGER.info("GET /posts request received with subreddit filter: {}", subreddit);
-
-        List<Post> posts = postService.getAllPostsOrBySubreddit(subreddit);
-
-        String currentUsername = authenticationService.currentUsernameOrNull();
-        List<PostDto.PostResponse> postResponses = postService.toPostResponses(posts, currentUsername);
-
-        LOGGER.info("GET /posts request successful, returned {} posts", postResponses.size());
-        return ResponseEntity.ok(ApiResponse.success(postResponses));
+        return ResponseEntity.ok(postService.getFeedPage(
+                subreddit, cursor, limit, authenticationService.currentUsernameOrNull()));
     }
 
     @GetMapping("/subreddits/{name}/posts")
-    public ResponseEntity<ApiResponse<List<PostDto.PostResponse>>> getSubredditPosts(
-            @PathVariable String name) {
+    public ResponseEntity<PageResponse<PostDto.PostResponse>> getSubredditPosts(
+            @PathVariable String name,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") int limit) {
         LOGGER.info("GET /subreddits/{}/posts request received.", name);
-
-        List<Post> posts = postService.getPostsBySubreddit(name);
-
-        String currentUsername = authenticationService.currentUsernameOrNull();
-        List<PostDto.PostResponse> postResponses = postService.toPostResponses(posts, currentUsername);
-
-        LOGGER.info("GET /subreddits/{}/posts request successful, returned {} posts", name, postResponses.size());
-        return ResponseEntity.ok(ApiResponse.success(postResponses));
+        return ResponseEntity.ok(postService.getFeedPage(
+                name, cursor, limit, authenticationService.currentUsernameOrNull()));
     }
 
     @GetMapping("/posts/{id}")
-    public ResponseEntity<ApiResponse<PostDto.PostResponse>> getPostById(@PathVariable UUID id) {
+    public ResponseEntity<PostDto.PostResponse> getPostById(@PathVariable UUID id) {
         LOGGER.info("GET /posts/{} request received", id);
 
         Post post = postService.getPostById(id);
@@ -71,12 +62,12 @@ public class PostController {
         PostDto.PostResponse postResponse = postService.toPostResponse(post, userVote);
 
         LOGGER.info("GET /posts/{} request successful", id);
-        return ResponseEntity.ok(ApiResponse.success(postResponse));
+        return ResponseEntity.ok(postResponse);
     }
 
     @RateLimit(requests = 15)
     @PostMapping(value = "/posts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<PostDto.PostResponse>> createPost(
+    public ResponseEntity<PostDto.PostResponse> createPost(
             @RequestParam String title,
             // Swagger UI omite câmpurile goale; fără valoare implicită, posts.content (NOT NULL) primea null.
             @RequestParam(defaultValue = "") String content,
@@ -93,11 +84,11 @@ public class PostController {
         PostDto.PostResponse postResponse = postService.toPostResponse(post, "up");
 
         LOGGER.info("POST /posts request successful - created post ID: {}", post.getId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(postResponse));
+        return ResponseEntity.status(HttpStatus.CREATED).body(postResponse);
     }
 
     @PutMapping(value = "/posts/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<PostDto.PostResponse>> updatePost(
+    public ResponseEntity<PostDto.PostResponse> updatePost(
             @PathVariable UUID id,
             @Valid @RequestBody UpdatePostRequest request) {
         String currentUsername = authenticationService.requireAuthenticatedUsername();
@@ -108,22 +99,22 @@ public class PostController {
         PostDto.PostResponse postResponse = postService.toPostResponse(post, userVote);
 
         LOGGER.info("PUT /posts/{} request successful", id);
-        return ResponseEntity.ok(ApiResponse.success(postResponse));
+        return ResponseEntity.ok(postResponse);
     }
 
     @DeleteMapping("/posts/{id}")
-    public ResponseEntity<ApiResponse<String>> deletePost(@PathVariable UUID id) {
+    public ResponseEntity<Void> deletePost(@PathVariable UUID id) {
         String currentUsername = authenticationService.requireAuthenticatedUsername();
         LOGGER.info("DELETE /posts/{} request received from user: {}", id, currentUsername);
 
         postService.deletePost(id, currentUsername);
 
         LOGGER.info("DELETE /posts/{} request successful", id);
-        return ResponseEntity.ok(ApiResponse.success("Postarea a fost stearsa cu succes"));
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/posts/{id}/vote")
-    public ResponseEntity<ApiResponse<VoteResponse>> voteOnPost(
+    public ResponseEntity<VoteResponse> voteOnPost(
             @PathVariable UUID id,
             @Valid @RequestBody VoteRequest request) {
         String currentUsername = authenticationService.requireAuthenticatedUsername();
@@ -134,6 +125,6 @@ public class PostController {
         VoteResponse voteResponse = postVoteService.voteOnPost(id, currentUsername, request.voteType());
 
         LOGGER.info("PUT /posts/{}/vote request successful", id);
-        return ResponseEntity.ok(ApiResponse.success(voteResponse));
+        return ResponseEntity.ok(voteResponse);
     }
 }

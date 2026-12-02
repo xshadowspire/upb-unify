@@ -73,12 +73,11 @@ public class SubredditControllerTest {
         when(subredditService.createSubreddit(request)).thenReturn(mockSubreddit);
         when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
-        mockMvc.perform(MockMvcRequestBuilders.post("/subreddits")
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/subreddits")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.name").value("test_sub"));
+                .andExpect(jsonPath("$.name").value("test_sub"));
     }
 
     /**
@@ -98,10 +97,9 @@ public class SubredditControllerTest {
         when(subredditService.getAllSubredditSummaries()).thenReturn(mockSummaryList);
         when(subredditMapper.mapSummaryToResponse(mockSummary)).thenReturn(response);
 
-        mockMvc.perform(get("/subreddits"))
+        mockMvc.perform(get("/api/v1/subreddits"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].name").value("test_sub"));
+                .andExpect(jsonPath("$[0].name").value("test_sub"));
     }
 
     /**
@@ -123,10 +121,9 @@ public class SubredditControllerTest {
         when(subredditService.getSubredditsByCreatorUsername("test_user")).thenReturn(mockSubredditList);
         when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
-        mockMvc.perform(get("/subreddits/by-creator/{username}", "test_user"))
+        mockMvc.perform(get("/api/v1/subreddits/by-creator/{username}", "test_user"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].name").value("test_sub"));
+                .andExpect(jsonPath("$[0].name").value("test_sub"));
     }
 
     /**
@@ -145,10 +142,9 @@ public class SubredditControllerTest {
         when(subredditService.getSubredditByName("test_sub")).thenReturn(mockSubreddit);
         when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
-        mockMvc.perform(get("/subreddits/{name}", "test_sub"))
+        mockMvc.perform(get("/api/v1/subreddits/{name}", "test_sub"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.name").value("test_sub"));
+                .andExpect(jsonPath("$.name").value("test_sub"));
     }
 
     /**
@@ -177,12 +173,11 @@ public class SubredditControllerTest {
         when(subredditService.editSubreddit("test_sub", request)).thenReturn(mockSubreddit);
         when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/subreddits/{name}", "test_sub")
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/subreddits/{name}", "test_sub")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.displayName").value("test sub"));
+                .andExpect(jsonPath("$.displayName").value("test sub"));
     }
 
     /**
@@ -192,10 +187,8 @@ public class SubredditControllerTest {
      */
     @Test
     public void testDeleteSubreddit() throws Exception {
-        mockMvc.perform(MockMvcRequestBuilders.delete("/subreddits/{name}", "test_sub"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").value("Subreddit deleted successfully"));
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/subreddits/{name}", "test_sub"))
+                .andExpect(status().isNoContent());
 
         verify(subredditService, times(1)).deleteSubreddit("test_sub");
     }

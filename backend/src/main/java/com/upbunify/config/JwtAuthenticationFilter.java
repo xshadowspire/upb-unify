@@ -63,8 +63,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (Exception ex) {
-            LOGGER.error(
-                    "Cannot set user authentication: {}", ex.getMessage());
+            // Un token expirat e normal (tab lăsat deschis); cererea continuă ca anonimă.
+            LOGGER.debug("Ignoring invalid token: {}", ex.getMessage());
         }
 
         filterChain.doFilter(request, response);

@@ -101,6 +101,7 @@ Nu ai nevoie de niciun cont extern: baza de date rulează în Docker, iar fișie
    .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
    ```
    La prima pornire, Flyway creează automat tabelele. API-ul rulează la http://localhost:8080:
+   - rutele API: http://localhost:8080/api/v1/… (erorile vin în format ProblemDetail, RFC 9457)
    - documentația interactivă: http://localhost:8080/swagger-ui.html
    - starea aplicației: http://localhost:8080/actuator/health
 3. Pornește frontend-ul:
