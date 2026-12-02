@@ -78,7 +78,8 @@ public class PostController {
     @PostMapping(value = "/posts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<PostDto.PostResponse>> createPost(
             @RequestParam String title,
-            @RequestParam(required = false) String content,
+            // Swagger UI omite câmpurile goale; fără valoare implicită, posts.content (NOT NULL) primea null.
+            @RequestParam(defaultValue = "") String content,
             @RequestParam String subreddit,
             @RequestParam(required = false) MultipartFile image,
             @RequestParam(required = false) Integer filter) throws IOException {

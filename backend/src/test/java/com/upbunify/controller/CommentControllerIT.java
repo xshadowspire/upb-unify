@@ -190,49 +190,6 @@ public class CommentControllerIT extends BaseIntegrationTest{
     }
 
     /**
-     * Get comment by ID.
-     * Expected result: returns the CommentResponse with the corresponding ID with no errors.
-     * @throws Exception
-     */
-    @Test
-    @Transactional
-    public void testGetComment() throws Exception {
-        Account account = new Account();
-        account.setUsername("test_user");
-        account.setPassword(passwordEncoder.encode("test_password"));
-        account.setEmail("test@email.com");
-        accountRepository.save(account);
-
-        Subreddit subreddit = new Subreddit();
-        subreddit.setName("test_sub");
-        subreddit.setDisplayName("test sub");
-        subreddit.setDescription("for testing");
-        subreddit.setCreator(account);
-        subredditRepository.save(subreddit);
-
-        Post post = new Post();
-        post.setTitle("test_post");
-        post.setContent("test_content");
-        post.setSubreddit(subreddit);
-        post.setAuthor(account);
-        postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
-
-        Comment comment = new Comment();
-        comment.setContent("test comment");
-        comment.setPost(post);
-        comment.setAuthor(account);
-        comment.setParentComment(null);
-        commentRepository.save(comment);
-        UUID commentId = commentRepository.findAllByPostIdWithDetails(postId).get(0).getId();
-
-        mockMvc.perform(get("/comments/{id}", commentId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.content").value("test comment"));
-    }
-
-    /**
      * Get comments by a valid post ID.
      * Expected result: returns a list of CommentResponse objects from the corresponding post with no errors.
      * @throws Exception

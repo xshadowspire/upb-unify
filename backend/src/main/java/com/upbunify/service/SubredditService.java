@@ -1,17 +1,17 @@
 package com.upbunify.service;
 
-import com.upbunify.dto.PostDto;
 import com.upbunify.dto.SubredditDto;
+import com.upbunify.exception.ForbiddenException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
-import com.upbunify.model.Post;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
 import com.upbunify.repository.SubredditSummary;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -20,29 +20,28 @@ public class SubredditService {
 
     private final SubredditRepository subredditRepository;
     private final AccountRepository accountRepository;
-    private final PostService postService;
+    private final PostRepository postRepository;
+    private final AuthenticationService authenticationService;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SubredditService.class);
 
     public SubredditService(SubredditRepository subredditRepository,
                             AccountRepository accountRepository,
-                            PostService postService) {
+                            PostRepository postRepository,
+                            AuthenticationService authenticationService) {
         this.subredditRepository = subredditRepository;
         this.accountRepository = accountRepository;
-        this.postService = postService;
+        this.postRepository = postRepository;
+        this.authenticationService = authenticationService;
     }
+
     public Subreddit createSubreddit(SubredditDto.CreateSubredditRequest request) {
         if (request == null) {
             LOGGER.warn("Create subreddit failed: request is null");
             throw new IllegalArgumentException("Request cannot be null");
         }
 
-        if (SecurityContextHolder.getContext().getAuthentication() == null || 
-            !SecurityContextHolder.getContext().getAuthentication().isAuthenticated()) {
-            LOGGER.warn("Create subreddit failed: user not authenticated");
-            throw new SecurityException("User not authenticated");
-        }
-        String currentUsername = SecurityContextHolder.getContext().getAuthentication().getName();
+        String currentUsername = authenticationService.requireAuthenticatedUsername();
 
         if (subredditRepository.existsByName(request.name())) {
             LOGGER.warn("Create subreddit failed: subreddit already exists with name: {}", request.name());
@@ -64,7 +63,7 @@ public class SubredditService {
         subreddit.setMemberCount(1);
 
         Subreddit savedSubreddit = subredditRepository.save(subreddit);
-        LOGGER.info("Subreddit created successfully with ID: {} and name: {} by user: {}", savedSubreddit.getId(), request.name(), currentUsername);
+        LOGGER.info("Subreddit created successfully with name: {} by user: {}", savedSubreddit.getName(), currentUsername);
         return savedSubreddit;
     }
 
@@ -94,29 +93,7 @@ public class SubredditService {
             throw new IllegalArgumentException("Request cannot be null");
         }
 
-        // Extract current user from JWT
-        if (SecurityContextHolder.getContext().getAuthentication() == null || 
-            !SecurityContextHolder.getContext().getAuthentication().isAuthenticated()) {
-            LOGGER.warn("Edit subreddit failed: user not authenticated");
-            throw new SecurityException("User not authenticated");
-        }
-        String currentUsername = SecurityContextHolder.getContext().getAuthentication().getName();
-        Account currentUser = accountRepository.findByUsername(currentUsername)
-                .orElseThrow(() -> {
-                    LOGGER.warn("Edit subreddit failed: user not found with username: {}", currentUsername);
-                    return new IllegalArgumentException("User not found");
-                });
-
-        Subreddit subreddit = subredditRepository.findByName(name)
-                .orElseThrow(() -> {
-                    LOGGER.warn("Edit subreddit failed: subreddit not found with name: {}", name);
-                    return new IllegalArgumentException("Subreddit not found");
-                });
-
-        if (subreddit.getCreator() == null || !subreddit.getCreator().getId().equals(currentUser.getId())) {
-            LOGGER.warn("Edit subreddit failed: unauthorized access to subreddit name: {} by user: {}", name, currentUsername);
-            throw new SecurityException("Only the subreddit creator can edit it");
-        }
+        Subreddit subreddit = findOwnedByCurrentUser(name, "edit");
 
         // Only update fields that are provided in the request
         if (request.displayName() != null) {
@@ -130,47 +107,47 @@ public class SubredditService {
         }
 
         subredditRepository.save(subreddit);
-        LOGGER.info("Subreddit edited successfully with name: {} by user: {}", name, currentUsername);
+        LOGGER.info("Subreddit {} edited successfully", name);
         return subreddit;
     }
 
+    @Transactional
     public void deleteSubreddit(String name) {
         if (name == null) {
             LOGGER.warn("Delete subreddit failed: subreddit name is null");
             throw new IllegalArgumentException("Subreddit name cannot be null");
         }
 
-        // Extract current user from JWT
-        if (SecurityContextHolder.getContext().getAuthentication() == null || 
-            !SecurityContextHolder.getContext().getAuthentication().isAuthenticated()) {
-            LOGGER.warn("Delete subreddit failed: user not authenticated");
-            throw new SecurityException("User not authenticated");
-        }
-        String currentUsername = SecurityContextHolder.getContext().getAuthentication().getName();
-        Account currentUser = accountRepository.findByUsername(currentUsername)
-                .orElseThrow(() -> {
-                    LOGGER.warn("Delete subreddit failed: user not found with username: {}", currentUsername);
-                    return new IllegalArgumentException("User not found");
-                });
+        Subreddit subreddit = findOwnedByCurrentUser(name, "delete");
 
-        Subreddit subreddit = subredditRepository.findByName(name)
-                .orElseThrow(() -> {
-                    LOGGER.warn("Delete subreddit failed: subreddit not found with name: {}", name);
-                    return new IllegalArgumentException("Subreddit not found");
-                });
-
-        if (subreddit.getCreator() == null || !subreddit.getCreator().getId().equals(currentUser.getId())) {
-            LOGGER.warn("Delete subreddit failed: unauthorized access to subreddit name: {} by user: {}", name, currentUsername);
-            throw new SecurityException("Only the subreddit creator can delete it");
-        }
-
-        // Check if subreddit has posts - cannot delete if it has posts
-        if (subreddit.getPostCount() > 0) {
+        // Postările șterse rămân în tabel și trimit tot spre comunitate, deci și ele blochează ștergerea.
+        if (postRepository.existsBySubreddit_Id(subreddit.getId())) {
             LOGGER.warn("Delete subreddit failed: subreddit {} has posts", name);
             throw new IllegalArgumentException("Cannot delete subreddit with posts");
         }
 
         subredditRepository.deleteByName(name);
-        LOGGER.info("Subreddit deleted successfully with name: {} by user: {}", name, currentUsername);
+        LOGGER.info("Subreddit {} deleted successfully", name);
+    }
+
+    private Subreddit findOwnedByCurrentUser(String name, String action) {
+        String currentUsername = authenticationService.requireAuthenticatedUsername();
+        Account currentUser = accountRepository.findByUsername(currentUsername)
+                .orElseThrow(() -> {
+                    LOGGER.warn("{} subreddit failed: user not found with username: {}", action, currentUsername);
+                    return new IllegalArgumentException("User not found");
+                });
+
+        Subreddit subreddit = subredditRepository.findByName(name)
+                .orElseThrow(() -> {
+                    LOGGER.warn("{} subreddit failed: subreddit not found with name: {}", action, name);
+                    return new IllegalArgumentException("Subreddit not found");
+                });
+
+        if (subreddit.getCreator() == null || !subreddit.getCreator().getId().equals(currentUser.getId())) {
+            LOGGER.warn("{} subreddit failed: user {} is not the creator of {}", action, currentUsername, name);
+            throw new ForbiddenException("Only the subreddit creator can " + action + " it");
+        }
+        return subreddit;
     }
 }

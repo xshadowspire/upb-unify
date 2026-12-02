@@ -36,7 +36,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 
 @Service
 public class PostService {
@@ -145,7 +144,7 @@ public class PostService {
 
         PostVote upvote = new PostVote(author, savedPost, PostVote.UPVOTE);
         postVoteRepository.save(upvote);
-        subreddit.setPostCount(subreddit.getPostCount() + 1);
+        subredditRepository.changePostCount(subreddit.getId(), 1);
 
         LOGGER.info("Post created successfully with ID: {} in subreddit: {} by author: {}", savedPost.getId(), subredditName, authorUsername);
         return savedPost;
@@ -264,6 +263,9 @@ public class PostService {
         if(!post.isDeleted()){
             post.softDelete();
             postRepository.save(post);
+            if (post.getSubreddit() != null) {
+                subredditRepository.changePostCount(post.getSubreddit().getId(), -1);
+            }
         }
         LOGGER.info(
                 "Post deleted successfully with ID: {} by author: {}", id, currentUsername);
@@ -297,16 +299,10 @@ public class PostService {
     }
 
     private CompletableFuture<OptimizedImageResult> startImageProcessing(byte[] resizedBytes, long originalSizeBytes, Integer filter) {
-        try {
-            return CompletableFuture.supplyAsync(
-                    () -> processImage(resizedBytes, originalSizeBytes, filter),
-                    imageThreadPool);
-        } catch (RejectedExecutionException exception) {
-            LOGGER.warn("Image thread pool rejected processing; running on the request thread. Reason: {}",
-                    exception.getMessage());
-            return CompletableFuture.completedFuture(
-                    processImage(resizedBytes, originalSizeBytes, filter));
-        }
+        // Pool-ul folosește CallerRunsPolicy: când e plin, sarcina rulează pe firul cererii.
+        return CompletableFuture.supplyAsync(
+                () -> processImage(resizedBytes, originalSizeBytes, filter),
+                imageThreadPool);
     }
 
     private OptimizedImageResult processImage(byte[] resizedBytes, long originalSizeBytes, Integer filter) {
