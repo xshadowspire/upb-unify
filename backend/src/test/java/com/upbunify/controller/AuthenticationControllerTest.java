@@ -83,12 +83,12 @@ public class AuthenticationControllerTest {
         when(accountService.getByUsername("test_user")).thenReturn(mockAccount);
         when(accountMapper.toAuthResponse(any(Account.class), eq("mock_token"))).thenReturn(response);
 
-        mockMvc.perform(post("/auth/login")
+        mockMvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.user.username").value("test_user"))
-                .andExpect(jsonPath("$.data.accessToken").value("mock_token"));
+                .andExpect(jsonPath("$.user.username").value("test_user"))
+                .andExpect(jsonPath("$.accessToken").value("mock_token"));
     }
 
     /**
@@ -104,10 +104,9 @@ public class AuthenticationControllerTest {
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
         when(accountService.getCurrentUserProfile("test_user")).thenReturn(mockUserProfile);
 
-        mockMvc.perform(get("/auth/me"))
+        mockMvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.username").value("test_user"));
+                .andExpect(jsonPath("$.username").value("test_user"));
     }
 
     /**
@@ -129,13 +128,12 @@ public class AuthenticationControllerTest {
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
         when(accountService.updateUserProfile("test_user", request)).thenReturn(mockUserProfile);
 
-        mockMvc.perform(put("/auth/me")
+        mockMvc.perform(put("/api/v1/auth/me")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.displayName").value("display_name"))
-                .andExpect(jsonPath("$.data.avatarUrl").value("avatarurl.com"));
+                .andExpect(jsonPath("$.displayName").value("display_name"))
+                .andExpect(jsonPath("$.avatarUrl").value("avatarurl.com"));
     }
 
     /**
@@ -150,12 +148,10 @@ public class AuthenticationControllerTest {
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
 
-        mockMvc.perform(delete("/auth/me")
+        mockMvc.perform(delete("/api/v1/auth/me")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.message").value("Account deleted successfully"));
+                .andExpect(status().isNoContent());
 
         verify(accountService, times(1)).deleteAccount("test_user", "test_password");
     }
@@ -173,12 +169,10 @@ public class AuthenticationControllerTest {
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
 
-        mockMvc.perform(put("/auth/me/password")
+        mockMvc.perform(put("/api/v1/auth/me/password")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").value("Password changed successfully"));
+                .andExpect(status().isNoContent());
 
         verify(accountService, times(1)).changePassword("test_user", request);
     }
@@ -212,12 +206,11 @@ public class AuthenticationControllerTest {
         when(jwtTokenProvider.generateToken(any(UserDetails.class))).thenReturn("mock_token");
         when(accountMapper.toAuthResponse(mockAccount, "mock_token")).thenReturn(response);
 
-        mockMvc.perform(post("/auth/register")
+        mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.user.username").value("test_user"))
-                .andExpect(jsonPath("$.data.accessToken").value("mock_token"));
+                .andExpect(jsonPath("$.user.username").value("test_user"))
+                .andExpect(jsonPath("$.accessToken").value("mock_token"));
     }
 }

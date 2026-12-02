@@ -24,18 +24,17 @@ export class ApiError extends Error {
   }
 }
 
+// Erorile vin ca ProblemDetail (RFC 9457): { status, detail, code, errors? }.
 function errorMessage(payload, fallback) {
   if (!payload) return fallback;
-  if (payload.error?.message) return payload.error.message;
-  if (payload.error?.details?.length) {
-    return payload.error.details.map((detail) => detail.message).join(". ");
-  }
+  if (payload.errors?.length) return payload.errors.map((error) => error.message).join(". ");
+  if (typeof payload.detail === "string") return payload.detail;
   if (typeof payload.message === "string") return payload.message;
   return fallback;
 }
 
 const http = axios.create({
-  baseURL: getApiBase(),
+  baseURL: getApiBase() + "/api/v1",
   timeout: 12000,
   headers: { Accept: "application/json" },
 });
@@ -100,61 +99,51 @@ export async function api(path, { method = "GET", body, headers = {}, isForm } =
   }
 }
 
-export function unwrap(payload) {
-  if (payload && typeof payload === "object" && "data" in payload) return payload.data;
-  return payload;
-}
-
 export const authApi = {
   login: (username, password) =>
-    api("/auth/login", { method: "POST", body: { username, password } }).then(unwrap),
+    api("/auth/login", { method: "POST", body: { username, password } }),
   register: (username, email, password) =>
-    api("/auth/register", { method: "POST", body: { username, email, password } }).then(unwrap),
-  me: () => api("/auth/me").then(unwrap),
-  updateMe: (body) => api("/auth/me", { method: "PUT", body }).then(unwrap),
+    api("/auth/register", { method: "POST", body: { username, email, password } }),
+  me: () => api("/auth/me"),
+  updateMe: (body) => api("/auth/me", { method: "PUT", body }),
   changePassword: (currentPassword, newPassword) =>
-    api("/auth/me/password", { method: "PUT", body: { currentPassword, newPassword } }).then(unwrap),
-  deleteMe: (password) => api("/auth/me", { method: "DELETE", body: { password } }).then(unwrap),
+    api("/auth/me/password", { method: "PUT", body: { currentPassword, newPassword } }),
+  deleteMe: (password) => api("/auth/me", { method: "DELETE", body: { password } }),
 };
 
 export const postsApi = {
-  list: (subreddit) => {
-    const query = subreddit ? `?subreddit=${encodeURIComponent(subreddit)}` : "";
-    return api(`/posts${query}`).then(unwrap);
-  },
-  byCommunity: (name) => api(`/subreddits/${encodeURIComponent(name)}/posts`).then(unwrap),
-  get: (id) => api(`/posts/${id}`).then(unwrap),
-  create: (formData) => api("/posts", { method: "POST", body: formData, isForm: true }).then(unwrap),
-  update: (id, body) => api(`/posts/${id}`, { method: "PUT", body }).then(unwrap),
-  remove: (id) => api(`/posts/${id}`, { method: "DELETE" }).then(unwrap),
-  vote: (id, voteType) => api(`/posts/${id}/vote`, { method: "PUT", body: { voteType } }).then(unwrap),
+  // Feed-ul vine pe pagini: { items, nextCursor }; nextCursor e null pe ultima pagină.
+  list: (cursor) => api(`/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  byCommunity: (name, cursor) =>
+    api(`/subreddits/${encodeURIComponent(name)}/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  get: (id) => api(`/posts/${id}`),
+  create: (formData) => api("/posts", { method: "POST", body: formData, isForm: true }),
+  update: (id, body) => api(`/posts/${id}`, { method: "PUT", body }),
+  remove: (id) => api(`/posts/${id}`, { method: "DELETE" }),
+  vote: (id, voteType) => api(`/posts/${id}/vote`, { method: "PUT", body: { voteType } }),
 };
 
 export const commentsApi = {
-  list: (postId) => api(`/posts/${postId}/comments`).then(unwrap),
+  list: (postId) => api(`/posts/${postId}/comments`),
   create: (postId, content, parentId) =>
     api(`/posts/${postId}/comments`, {
       method: "POST",
       body: { content, parentId: parentId || null },
-    }).then(unwrap),
-  update: (id, content) => api(`/comments/${id}`, { method: "PUT", body: { content } }).then(unwrap),
-  remove: (id) => api(`/comments/${id}`, { method: "DELETE" }).then(unwrap),
-  vote: (id, voteType) => api(`/comments/${id}/vote`, { method: "PUT", body: { voteType } }).then(unwrap),
+    }),
+  update: (id, content) => api(`/comments/${id}`, { method: "PUT", body: { content } }),
+  remove: (id) => api(`/comments/${id}`, { method: "DELETE" }),
+  vote: (id, voteType) => api(`/comments/${id}/vote`, { method: "PUT", body: { voteType } }),
 };
 
 export const communitiesApi = {
-  list: async () => {
-    const payload = await api("/subreddits");
-    if (payload?.data) return payload.data;
-    return unwrap(payload) || [];
-  },
-  get: (name) => api(`/subreddits/${encodeURIComponent(name)}`).then(unwrap),
-  byCreator: (username) => api(`/subreddits/by-creator/${encodeURIComponent(username)}`).then(unwrap),
-  create: (body) => api("/subreddits", { method: "POST", body }).then(unwrap),
-  update: (name, body) => api(`/subreddits/${encodeURIComponent(name)}`, { method: "PUT", body }).then(unwrap),
-  remove: (name) => api(`/subreddits/${encodeURIComponent(name)}`, { method: "DELETE" }).then(unwrap),
+  list: () => api("/subreddits"),
+  get: (name) => api(`/subreddits/${encodeURIComponent(name)}`),
+  byCreator: (username) => api(`/subreddits/by-creator/${encodeURIComponent(username)}`),
+  create: (body) => api("/subreddits", { method: "POST", body }),
+  update: (name, body) => api(`/subreddits/${encodeURIComponent(name)}`, { method: "PUT", body }),
+  remove: (name) => api(`/subreddits/${encodeURIComponent(name)}`, { method: "DELETE" }),
 };
 
 export const filtersApi = {
-  list: () => api("/filters").then(unwrap),
+  list: () => api("/filters"),
 };

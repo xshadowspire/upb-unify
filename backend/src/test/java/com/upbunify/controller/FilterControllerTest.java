@@ -48,9 +48,8 @@ public class FilterControllerTest {
 
         when(filterService.getAllFilters()).thenReturn(mockList);
 
-        mockMvc.perform(get("/filters"))
+        mockMvc.perform(get("/api/v1/filters"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].name").value("test_filter"));
+                .andExpect(jsonPath("$[0].name").value("test_filter"));
     }
 }

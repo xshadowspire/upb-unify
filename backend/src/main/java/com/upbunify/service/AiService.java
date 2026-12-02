@@ -4,11 +4,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -27,7 +28,9 @@ public class AiService {
     private static final String GEMINI_URL =
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
 
-    private final RestClient restClient = RestClient.create();
+    // Fără timeout, un Gemini blocat ține la nesfârșit cererea și conexiunea ei la baza de date.
+    // La timeout, apelurile de mai jos cad pe ramura de eroare: fără rezumat, text necenzurat de AI.
+    private final RestClient restClient = RestClient.builder().requestFactory(timeouts()).build();
 
     @Value("${app.ai.provider:none}")
     private String provider;
@@ -43,7 +46,6 @@ public class AiService {
     /**
      * @return rezumatul într-o propoziție, sau {@code null} dacă AI-ul e dezactivat ori a eșuat
      */
-    @Async
     public CompletableFuture<String> generateSummary(String title, String content) {
         if (!isEnabled()) {
             return CompletableFuture.completedFuture(null);
@@ -68,7 +70,6 @@ public class AiService {
     /**
      * @return textul cenzurat, sau textul original dacă AI-ul e dezactivat ori a eșuat
      */
-    @Async
     public CompletableFuture<String> censorText(String text) {
         if (text == null || text.isBlank() || !isEnabled()) {
             return CompletableFuture.completedFuture(text);
@@ -127,5 +128,12 @@ public class AiService {
         return response.get("candidates").get(0)
                 .get("content").get("parts").get(0)
                 .get("text").asText().trim();
+    }
+
+    private static SimpleClientHttpRequestFactory timeouts() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(2));
+        factory.setReadTimeout(Duration.ofSeconds(10));
+        return factory;
     }
 }

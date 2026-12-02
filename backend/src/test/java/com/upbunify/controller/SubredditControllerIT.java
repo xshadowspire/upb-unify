@@ -7,6 +7,7 @@ import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.SubredditRepository;
 import tools.jackson.databind.ObjectMapper;
+import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -38,6 +39,8 @@ public class SubredditControllerIT extends BaseIntegrationTest {
     private ObjectMapper objectMapper;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private StorageService storageService;
 
     /**
      * Create a valid subreddit.
@@ -62,13 +65,12 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         accountRepository.save(account);
         UserDetails details = new CustomUserDetails(account);
 
-        mockMvc.perform(MockMvcRequestBuilders.post("/subreddits")
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/subreddits")
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.name").value("test_sub"));
+                .andExpect(jsonPath("$.name").value("test_sub"));
 
         assertTrue(subredditRepository.existsByName("test_sub"));
     }
@@ -84,7 +86,7 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         SubredditDto.EditSubredditRequest request = new SubredditDto.EditSubredditRequest(
                 "new name",
                 "new description",
-                "iconurl.com"
+                storageService.publicUrl("images/icon.jpg")
         );
 
         Account account = new Account();
@@ -101,15 +103,14 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/subreddits/{name}", "test_sub")
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/subreddits/{name}", "test_sub")
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.displayName").value("new name"))
-                .andExpect(jsonPath("$.data.description").value("new description"))
-                .andExpect(jsonPath("$.data.iconUrl").value("iconurl.com"));
+                .andExpect(jsonPath("$.displayName").value("new name"))
+                .andExpect(jsonPath("$.description").value("new description"))
+                .andExpect(jsonPath("$.iconUrl").value(storageService.publicUrl("images/icon.jpg")));
 
         Subreddit editedSubreddit = subredditRepository.findByName("test_sub")
                 .orElseThrow(() -> new Exception());
@@ -141,11 +142,9 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(MockMvcRequestBuilders.delete("/subreddits/{name}", "delete_sub")
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/subreddits/{name}", "delete_sub")
                         .with(user(details)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").value("Subreddit deleted successfully"));
+                .andExpect(status().isNoContent());
 
         assertFalse(subredditRepository.existsByName("delete_sub"));
     }
@@ -171,10 +170,9 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(get("/subreddits"))
+        mockMvc.perform(get("/api/v1/subreddits"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].name").value("test_sub"));
+                .andExpect(jsonPath("$[0].name").value("test_sub"));
     }
 
     /**
@@ -198,10 +196,9 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(get("/subreddits/by-creator/{username}", "test_user"))
+        mockMvc.perform(get("/api/v1/subreddits/by-creator/{username}", "test_user"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].name").value("test_sub"));
+                .andExpect(jsonPath("$[0].name").value("test_sub"));
     }
 
     /**
@@ -225,9 +222,8 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(get("/subreddits/{name}", "test_sub"))
+        mockMvc.perform(get("/api/v1/subreddits/{name}", "test_sub"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.name").value("test_sub"));
+                .andExpect(jsonPath("$.name").value("test_sub"));
     }
 }

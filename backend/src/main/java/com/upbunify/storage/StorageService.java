@@ -24,4 +24,9 @@ public interface StorageService {
 
     /** URL-ul public pentru o cheie deja salvată. */
     String publicUrl(String key);
+
+    /** True dacă URL-ul arată spre un fișier din acest storage, nu spre un server străin. */
+    default boolean isPublicUrl(String url) {
+        return url != null && url.startsWith(publicUrl(""));
+    }
 }

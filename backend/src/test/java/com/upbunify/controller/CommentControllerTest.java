@@ -41,8 +41,6 @@ public class CommentControllerTest {
     @MockitoBean
     private UserDetailsService userDetailsService;
 
-    private static final String DELETE_MESSAGE = "The comment was deleted successfully";
-
     /**
      * Create a valid comment.
      * Expected result: returns the mocked CommentResponse with no errors.
@@ -73,12 +71,11 @@ public class CommentControllerTest {
 
         when(commentService.createComment(postId, request)).thenReturn(response);
 
-        mockMvc.perform(MockMvcRequestBuilders.post("/posts/{id}/comments", postId)
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/posts/{id}/comments", postId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.content").value("test comment"));
+                .andExpect(jsonPath("$.content").value("test comment"));
     }
 
     /**
@@ -108,12 +105,11 @@ public class CommentControllerTest {
 
         when(commentService.updateComment(commentId, request)).thenReturn(response);
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/comments/{id}", commentId)
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/comments/{id}", commentId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.content").value("test comment"));
+                .andExpect(jsonPath("$.content").value("test comment"));
     }
 
     /**
@@ -125,10 +121,8 @@ public class CommentControllerTest {
     public void testDeleteComment() throws Exception {
         UUID commentId = UUID.randomUUID();
 
-        mockMvc.perform(MockMvcRequestBuilders.delete("/comments/{id}", commentId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.message").value(DELETE_MESSAGE));
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/comments/{id}", commentId))
+                .andExpect(status().isNoContent());
 
         verify(commentService, times(1)).deleteComment(commentId);
     }
@@ -152,12 +146,11 @@ public class CommentControllerTest {
 
         when(commentService.vote(commentId, request)).thenReturn(response);
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/comments/{id}/vote", commentId)
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/comments/{id}/vote", commentId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.userVote").value("up"));
+                .andExpect(jsonPath("$.userVote").value("up"));
     }
 
     /**
@@ -189,9 +182,8 @@ public class CommentControllerTest {
 
         when(commentService.getCommentsByPostId(postId)).thenReturn(mockList);
 
-        mockMvc.perform(get("/posts/{id}/comments", postId))
+        mockMvc.perform(get("/api/v1/posts/{id}/comments", postId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].content").value("test comment"));
+                .andExpect(jsonPath("$[0].content").value("test comment"));
     }
 }

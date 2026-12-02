@@ -73,20 +73,19 @@ public class CommentControllerIT extends BaseIntegrationTest{
         post.setSubreddit(subreddit);
         post.setAuthor(account);
         postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
+        UUID postId = postRepository.findAll().get(0).getId();
 
         CreateCommentRequest request = new CreateCommentRequest(
                 "test comment",
                 null
         );
 
-        mockMvc.perform(MockMvcRequestBuilders.post("/posts/{id}/comments", postId)
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/posts/{id}/comments", postId)
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.content").value("test comment"));
+                .andExpect(jsonPath("$.content").value("test comment"));
 
         assertEquals("test comment", commentRepository.findAllByPostIdWithDetails(postId).get(0).getContent());
     }
@@ -119,7 +118,7 @@ public class CommentControllerIT extends BaseIntegrationTest{
         post.setSubreddit(subreddit);
         post.setAuthor(account);
         postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
+        UUID postId = postRepository.findAll().get(0).getId();
 
         Comment comment = new Comment();
         comment.setContent("test comment");
@@ -131,13 +130,12 @@ public class CommentControllerIT extends BaseIntegrationTest{
 
         UpdateCommentRequest request = new UpdateCommentRequest("new content");
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/comments/{id}", commentId)
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/comments/{id}", commentId)
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.content").value("new content"));
+                .andExpect(jsonPath("$.content").value("new content"));
 
         assertEquals("new content", commentRepository.findAllByPostIdWithDetails(postId).get(0).getContent());
     }
@@ -170,7 +168,7 @@ public class CommentControllerIT extends BaseIntegrationTest{
         post.setSubreddit(subreddit);
         post.setAuthor(account);
         postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
+        UUID postId = postRepository.findAll().get(0).getId();
 
         Comment comment = new Comment();
         comment.setContent("test comment");
@@ -180,11 +178,9 @@ public class CommentControllerIT extends BaseIntegrationTest{
         commentRepository.save(comment);
         UUID commentId = commentRepository.findAllByPostIdWithDetails(postId).get(0).getId();
 
-        mockMvc.perform(MockMvcRequestBuilders.delete("/comments/{id}", commentId)
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/comments/{id}", commentId)
                         .with(user(details)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.message").value("The comment was deleted successfully"));
+                .andExpect(status().isNoContent());
 
         assertTrue(commentRepository.findAllByPostIdWithDetails(postId).get(0).isDeleted());
     }
@@ -216,7 +212,7 @@ public class CommentControllerIT extends BaseIntegrationTest{
         post.setSubreddit(subreddit);
         post.setAuthor(account);
         postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
+        UUID postId = postRepository.findAll().get(0).getId();
 
         Comment comment = new Comment();
         comment.setContent("test comment");
@@ -225,10 +221,9 @@ public class CommentControllerIT extends BaseIntegrationTest{
         comment.setParentComment(null);
         commentRepository.save(comment);
 
-        mockMvc.perform(get("/posts/{id}/comments", postId))
+        mockMvc.perform(get("/api/v1/posts/{id}/comments", postId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].content").value("test comment"));
+                .andExpect(jsonPath("$[0].content").value("test comment"));
     }
 
     /**
@@ -259,7 +254,7 @@ public class CommentControllerIT extends BaseIntegrationTest{
         post.setSubreddit(subreddit);
         post.setAuthor(account);
         postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
+        UUID postId = postRepository.findAll().get(0).getId();
 
         Comment comment = new Comment();
         comment.setContent("test comment");
@@ -271,12 +266,11 @@ public class CommentControllerIT extends BaseIntegrationTest{
 
         VoteRequest request = new VoteRequest("up");
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/comments/{id}/vote", commentId)
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/comments/{id}/vote", commentId)
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.userVote").value("up"));
+                .andExpect(jsonPath("$.userVote").value("up"));
     }
 }

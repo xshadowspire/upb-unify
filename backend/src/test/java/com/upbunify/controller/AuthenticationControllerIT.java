@@ -5,6 +5,7 @@ import com.upbunify.model.Account;
 import com.upbunify.model.CustomUserDetails;
 import com.upbunify.repository.AccountRepository;
 import jakarta.persistence.EntityManager;
+import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -38,6 +39,8 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private StorageService storageService;
 
     /**
      * Register a valid account.
@@ -53,15 +56,39 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         request.setEmail("test@email.com");
 
 
-        mockMvc.perform(post("/auth/register")
+        mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.user.username").value("test_user"))
-                .andExpect(jsonPath("$.data.accessToken").exists());
+                .andExpect(jsonPath("$.user.username").value("test_user"))
+                .andExpect(jsonPath("$.accessToken").exists());
 
         assertTrue(accountRepository.existsByUsername("test_user"));
+    }
+
+    /**
+     * Register the same name or email again with other letter case.
+     * Expected result: 409 both times, so one student cannot hold two accounts.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testRegisterIgnoresLetterCase() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"Case_User\",\"email\":\"Case@Stud.Acs.Upb.Ro\",\"password\":\"test_password\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.email").value("case@stud.acs.upb.ro"));
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"case_user\",\"email\":\"other@stud.acs.upb.ro\",\"password\":\"test_password\"}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"other_user\",\"email\":\"CASE@stud.acs.upb.ro\",\"password\":\"test_password\"}"))
+                .andExpect(status().isConflict());
     }
 
     /**
@@ -83,13 +110,12 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
 
         accountRepository.save(account);
 
-        mockMvc.perform(post("/auth/login")
+        mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.user.username").value("test_user"))
-                .andExpect(jsonPath("$.data.accessToken").exists());
+                .andExpect(jsonPath("$.user.username").value("test_user"))
+                .andExpect(jsonPath("$.accessToken").exists());
     }
 
     /**
@@ -108,11 +134,10 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         accountRepository.save(account);
         UserDetails details = new CustomUserDetails(account);
 
-        mockMvc.perform(get("/auth/me")
+        mockMvc.perform(get("/api/v1/auth/me")
                         .with(user(details)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.username").value("test_user"));
+                .andExpect(jsonPath("$.username").value("test_user"));
     }
 
     /**
@@ -134,16 +159,15 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
 
         AccountDto.UpdateUserProfileRequest request = new AccountDto.UpdateUserProfileRequest();
         request.setDisplayName("New name");
-        request.setAvatarUrl("avatarurl.com");
+        request.setAvatarUrl(storageService.publicUrl("images/avatar.jpg"));
 
-        mockMvc.perform(put("/auth/me")
+        mockMvc.perform(put("/api/v1/auth/me")
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.displayName").value("New name"))
-                .andExpect(jsonPath("$.data.avatarUrl").value("avatarurl.com"));
+                .andExpect(jsonPath("$.displayName").value("New name"))
+                .andExpect(jsonPath("$.avatarUrl").value(storageService.publicUrl("images/avatar.jpg")));
 
         Account updatedAccount = accountRepository.findByUsername("test_user")
                 .orElseThrow(() -> new Exception());
@@ -171,13 +195,11 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         AccountDto.DeleteAccountRequest request = new AccountDto.DeleteAccountRequest();
         request.setPassword("test_password");
 
-        mockMvc.perform(delete("/auth/me")
+        mockMvc.perform(delete("/api/v1/auth/me")
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.message").value("Account deleted successfully"));
+                .andExpect(status().isNoContent());
 
         // Recitim rândul din baza de date, nu din cache-ul JPA.
         entityManager.flush();
@@ -212,13 +234,11 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         request.setCurrentPassword("test_password");
         request.setNewPassword("new_password");
 
-        mockMvc.perform(put("/auth/me/password")
+        mockMvc.perform(put("/api/v1/auth/me/password")
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").value("Password changed successfully"));
+                .andExpect(status().isNoContent());
 
         Account updatedAccount = accountRepository.findByUsername("test_user")
                 .orElseThrow(() -> new Exception());

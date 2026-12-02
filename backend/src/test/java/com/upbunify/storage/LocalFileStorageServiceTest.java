@@ -36,4 +36,14 @@ class LocalFileStorageServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(tempDir.resolve("escape.jpg")).doesNotExist();
     }
+
+    @Test
+    void isPublicUrlAcceptsOnlyFilesFromThisStorage() {
+        LocalFileStorageService storage = new LocalFileStorageService(tempDir, "http://localhost/files");
+
+        assertThat(storage.isPublicUrl(storage.publicUrl("images/a.jpg"))).isTrue();
+        assertThat(storage.isPublicUrl("https://tracker.example/pixel.png")).isFalse();
+        assertThat(storage.isPublicUrl("http://localhost/filesX/a.jpg")).isFalse();
+        assertThat(storage.isPublicUrl("http://localhost.tracker.example/files/a.jpg")).isFalse();
+    }
 }

@@ -9,6 +9,7 @@ import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -22,6 +23,9 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -70,16 +74,15 @@ public class PostControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(multipart("/posts")
+        mockMvc.perform(multipart("/api/v1/posts")
                         .with(user(details))
                         .param("title", "test post")
                         .param("content", "test content")
                         .param("subreddit", "test_sub"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.title").value("test post"));
+                .andExpect(jsonPath("$.title").value("test post"));
 
-        assertEquals("test post", postRepository.findAllWithAuthorAndSubreddit().get(0).getTitle());
+        assertEquals("test post", postRepository.findAll().get(0).getTitle());
     }
 
     /**
@@ -110,22 +113,21 @@ public class PostControllerIT extends BaseIntegrationTest {
         post.setSubreddit(subreddit);
         post.setAuthor(account);
         postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
+        UUID postId = postRepository.findAll().get(0).getId();
 
         UpdatePostRequest request = new UpdatePostRequest();
         request.setTitle("new_title");
         request.setContent("new_content");
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/posts/{id}", postId)
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/posts/{id}", postId)
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.title").value("new_title"))
-                .andExpect(jsonPath("$.data.content").value("new_content"));
+                .andExpect(jsonPath("$.title").value("new_title"))
+                .andExpect(jsonPath("$.content").value("new_content"));
 
-        assertEquals("new_title", postRepository.findAllWithAuthorAndSubreddit().get(0).getTitle());
+        assertEquals("new_title", postRepository.findAll().get(0).getTitle());
     }
 
     /**
@@ -156,15 +158,13 @@ public class PostControllerIT extends BaseIntegrationTest {
         post.setSubreddit(subreddit);
         post.setAuthor(account);
         postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
+        UUID postId = postRepository.findAll().get(0).getId();
 
-        mockMvc.perform(MockMvcRequestBuilders.delete("/posts/{id}", postId)
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/posts/{id}", postId)
                         .with(user(details)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").value("Postarea a fost stearsa cu succes"));
+                .andExpect(status().isNoContent());
 
-        assertTrue(postRepository.findAllWithAuthorAndSubreddit().get(0).isDeleted());
+        assertTrue(postRepository.findAll().get(0).isDeleted());
     }
 
     /**
@@ -195,10 +195,37 @@ public class PostControllerIT extends BaseIntegrationTest {
         post.setAuthor(account);
         postRepository.save(post);
 
-        mockMvc.perform(get("/posts"))
+        Post second = new Post();
+        second.setTitle("second_post");
+        second.setContent("test_content");
+        second.setSubreddit(subreddit);
+        second.setAuthor(account);
+        postRepository.save(second);
+
+        Post deleted = new Post();
+        deleted.setTitle("deleted_post");
+        deleted.setContent("test_content");
+        deleted.setSubreddit(subreddit);
+        deleted.setAuthor(account);
+        deleted.softDelete();
+        postRepository.save(deleted);
+
+        // Pagini de câte o postare: două postări vizibile = două pagini, iar cea ștearsă nu apare deloc.
+        String firstPage = mockMvc.perform(get("/api/v1/posts").param("limit", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].title").value("test_post"));
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.nextCursor").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String firstTitle = JsonPath.read(firstPage, "$.items[0].title");
+        String cursor = JsonPath.read(firstPage, "$.nextCursor");
+
+        mockMvc.perform(get("/api/v1/posts").param("limit", "1").param("cursor", cursor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].title").value(not(firstTitle)))
+                .andExpect(jsonPath("$.items[0].title").value(not("deleted_post")))
+                .andExpect(jsonPath("$.nextCursor").value(nullValue()));
+        assertNotEquals("deleted_post", firstTitle);
     }
 
     /**
@@ -229,10 +256,9 @@ public class PostControllerIT extends BaseIntegrationTest {
         post.setAuthor(account);
         postRepository.save(post);
 
-        mockMvc.perform(get("/subreddits/{name}/posts", "test_sub"))
+        mockMvc.perform(get("/api/v1/subreddits/{name}/posts", "test_sub"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].title").value("test_post"));
+                .andExpect(jsonPath("$.items[0].title").value("test_post"));
     }
 
     /**
@@ -262,12 +288,11 @@ public class PostControllerIT extends BaseIntegrationTest {
         post.setSubreddit(subreddit);
         post.setAuthor(account);
         postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
+        UUID postId = postRepository.findAll().get(0).getId();
 
-        mockMvc.perform(get("/posts/{id}", postId))
+        mockMvc.perform(get("/api/v1/posts/{id}", postId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.title").value("test_post"));
+                .andExpect(jsonPath("$.title").value("test_post"));
     }
 
     /**
@@ -298,16 +323,15 @@ public class PostControllerIT extends BaseIntegrationTest {
         post.setSubreddit(subreddit);
         post.setAuthor(account);
         postRepository.save(post);
-        UUID postId = postRepository.findAllWithAuthorAndSubreddit().get(0).getId();
+        UUID postId = postRepository.findAll().get(0).getId();
 
         VoteRequest request = new VoteRequest("up");
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/posts/{id}/vote", postId)
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/posts/{id}/vote", postId)
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.userVote").value("up"));
+                .andExpect(jsonPath("$.userVote").value("up"));
     }
 }

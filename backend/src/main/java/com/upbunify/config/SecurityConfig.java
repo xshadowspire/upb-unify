@@ -1,5 +1,6 @@
 package com.upbunify.config;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,9 +18,12 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.util.Arrays;
 import java.util.List;
+
+import static com.upbunify.config.ApiPathConfig.API_PREFIX;
 
 @Configuration
 @EnableWebSecurity
@@ -28,11 +32,14 @@ public class SecurityConfig {
     private static final int BCRYPT_STRENGTH = 12;
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final HandlerExceptionResolver exceptionResolver;
     private final List<String> allowedOrigins;
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
+                          @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver,
                           @Value("${app.cors.allowed-origins}") String allowedOrigins) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.exceptionResolver = exceptionResolver;
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())
@@ -47,17 +54,22 @@ public class SecurityConfig {
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
+            // 401/403 din lanțul de filtre ajung la GlobalExceptionHandler, ca să aibă și ele corp ProblemDetail.
+            .exceptionHandling(errors -> errors
+                .authenticationEntryPoint((request, response, e) -> exceptionResolver.resolveException(request, response, null, e))
+                .accessDeniedHandler((request, response, e) -> exceptionResolver.resolveException(request, response, null, e))
+            )
             .authorizeHttpRequests(auth -> auth
                 // Autentificare (/auth/me verifică singur tokenul și răspunde cu 401)
-                .requestMatchers("/auth/**").permitAll()
+                .requestMatchers(API_PREFIX + "/auth/**").permitAll()
                 // Citire publică (în Faza 2 devine doar pentru utilizatori logați)
-                .requestMatchers(HttpMethod.GET, "/posts", "/posts/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/subreddits", "/subreddits/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/filters").permitAll()
+                .requestMatchers(HttpMethod.GET, API_PREFIX + "/posts", API_PREFIX + "/posts/**").permitAll()
+                .requestMatchers(HttpMethod.GET, API_PREFIX + "/subreddits", API_PREFIX + "/subreddits/**").permitAll()
+                .requestMatchers(HttpMethod.GET, API_PREFIX + "/filters").permitAll()
                 // Fișiere urcate local (doar cu app.storage.provider=local)
                 .requestMatchers(HttpMethod.GET, "/files/**").permitAll()
                 // Infrastructură
-                .requestMatchers("/", "/error").permitAll()
+                .requestMatchers("/error").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .anyRequest().authenticated()
