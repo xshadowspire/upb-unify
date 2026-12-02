@@ -63,7 +63,11 @@ public class AccountDto {
 
     @Data
     public static class UpdateUserProfileRequest {
+        // Limitele urmează coloanele accounts.display_name (50) și accounts.avatar_url (255).
+        @Size(max = 50, message = "Display name must not exceed 50 characters")
         private String displayName;
+
+        @Size(max = 255, message = "Avatar URL must not exceed 255 characters")
         private String avatarUrl;
     }
 

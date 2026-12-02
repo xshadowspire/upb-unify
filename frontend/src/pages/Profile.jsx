@@ -64,11 +64,11 @@ export default function Profile() {
         <p className="muted">u/{user.username} · {user.email}</p>
         <div className="field">
           <label htmlFor="displayName">Display name</label>
-          <input id="displayName" name="displayName" defaultValue={user.displayName || ""} />
+          <input id="displayName" name="displayName" defaultValue={user.displayName || ""} maxLength={50} />
         </div>
         <div className="field">
           <label htmlFor="avatarUrl">Avatar URL</label>
-          <input id="avatarUrl" name="avatarUrl" defaultValue={user.avatarUrl || ""} />
+          <input id="avatarUrl" name="avatarUrl" defaultValue={user.avatarUrl || ""} maxLength={255} />
         </div>
         <div className="actions">
           <button className="btn" type="submit">

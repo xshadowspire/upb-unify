@@ -37,11 +37,14 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 public class CommentServiceTest {
     @InjectMocks
-    private CommentServiceImpl commentService;
+    private CommentService commentService;
 
     // AI dezactivat (app.ai.provider lipsește): textul trece neschimbat.
     @Spy
     private AiService aiService = new AiService();
+    // Serviciul real: citește utilizatorul din SecurityContextHolder, pe care testele îl setează.
+    @Spy
+    private AuthenticationService authenticationService = new AuthenticationService(null);
     @Mock
     private CommentRepository commentRepository;
     @Mock
@@ -59,41 +62,6 @@ public class CommentServiceTest {
     @AfterEach
     public void tearDown() {
         SecurityContextHolder.clearContext();
-    }
-
-    /**
-     * Get an existing comment by ID.
-     * Expected result: returns the CommentResponse with fields corresponding to mockComment
-     */
-    @Test
-    public void testGetComment() {
-        Account mockAccount = new Account();
-        mockAccount.setUsername("test_user");
-        mockAccount.setPassword("test_password");
-        mockAccount.setEmail("test@email.com");
-
-        Post mockPost = new Post();
-        mockPost.setId(UUID.randomUUID());
-        mockPost.setTitle("Test post");
-        mockPost.setAuthor(mockAccount);
-
-        Comment mockComment = new Comment();
-        mockComment.setId(UUID.randomUUID());
-        mockComment.setContent("Test comment");
-        mockComment.setPost(mockPost);
-        mockComment.setParentComment(null);
-        mockComment.setAuthor(mockAccount);
-
-        when(commentRepository.findByIdWithReplies(mockComment.getId())).thenReturn(Optional.of(mockComment));
-
-        CommentResponse response = commentService.getComment(mockComment.getId());
-
-        assertNotNull(response);
-        assertEquals(mockComment.getId(), response.id());
-        assertEquals("Test comment", response.content());
-        assertEquals(mockPost.getId(), response.postId());
-        assertNull(response.parentId());
-        assertEquals("test_user", response.author());
     }
 
     /**

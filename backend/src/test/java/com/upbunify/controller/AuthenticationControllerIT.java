@@ -4,6 +4,7 @@ import com.upbunify.dto.AccountDto;
 import com.upbunify.model.Account;
 import com.upbunify.model.CustomUserDetails;
 import com.upbunify.repository.AccountRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -34,6 +36,8 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     private AccountRepository accountRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private EntityManager entityManager;
 
     /**
      * Register a valid account.
@@ -175,10 +179,16 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.message").value("Account deleted successfully"));
 
-        Account deletedAccount = accountRepository.findByUsername("test_user")
+        // Recitim rândul din baza de date, nu din cache-ul JPA.
+        entityManager.flush();
+        entityManager.clear();
+        Account deletedAccount = accountRepository.findById(account.getId())
                 .orElseThrow(() -> new Exception());
 
         assertTrue(deletedAccount.isDeleted());
+        // Numele și emailul se eliberează, ca studentul să-și poată face din nou cont.
+        assertFalse(accountRepository.existsByUsername("test_user"));
+        assertFalse(accountRepository.existsByEmail("test@email.com"));
     }
 
     /**

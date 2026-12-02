@@ -52,7 +52,6 @@ public class SecurityConfig {
                 .requestMatchers("/auth/**").permitAll()
                 // Citire publică (în Faza 2 devine doar pentru utilizatori logați)
                 .requestMatchers(HttpMethod.GET, "/posts", "/posts/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/comments/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/subreddits", "/subreddits/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/filters").permitAll()
                 // Fișiere urcate local (doar cu app.storage.provider=local)
