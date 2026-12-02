@@ -1,5 +1,10 @@
 package com.upbunify.service;
 
+import java.util.Base64;
+import java.nio.charset.StandardCharsets;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import com.upbunify.dto.PageResponse;
 import com.upbunify.dto.OptimizedImageResult;
 import com.upbunify.dto.PostDto;
 import com.upbunify.dto.UpdatePostRequest;
@@ -42,6 +47,11 @@ public class PostService {
 
     /** Mărimea coloanei posts.title (V1__baseline_schema.sql). */
     static final int MAX_TITLE_LENGTH = 150;
+    /** Cea mai mare pagina de feed pe care o intoarce API-ul. */
+    static final int MAX_PAGE_SIZE = 50;
+    // Prima pagina porneste de dupa orice postare reala.
+    private static final Instant FEED_START = Instant.parse("9999-12-31T23:59:59Z");
+    private static final UUID FEED_START_ID = new UUID(-1L, -1L);
 
     private final PostRepository postRepository;
     private final SubredditRepository subredditRepository;
@@ -114,8 +124,6 @@ public class PostService {
         String censoredTitle = censorTitleFuture.join();
         String censoredContent = censorContentFuture.join();
 
-        validateAuthor(authorUsername);
-        validateSubreddit(subredditName);
         
         Account author = accountRepository.findByUsername(authorUsername)
                 .orElseThrow(() -> {
@@ -159,24 +167,41 @@ public class PostService {
                 .orElseThrow(() -> new IllegalArgumentException("Post not found"));
     }
 
+    /**
+     * O pagina din feed (toate comunitatile sau una), cele mai noi primele, fara postarile sterse.
+     * Cursorul e (createdAt, id) al ultimei postari primite: o postare noua aparuta intre doua pagini
+     * nu dubleaza si nu sare nimic.
+     */
     @Transactional(readOnly = true)
-    public List<Post> getAllPosts() {
-        return postRepository.findAllWithAuthorAndSubreddit();
-    }
-
-    @Transactional(readOnly = true)
-    public List<Post> getPostsBySubreddit(String subredditName) {
-        if (subredditName == null || subredditName.isBlank()) {
-            throw new IllegalArgumentException("Subreddit name cannot be blank");
+    public PageResponse<PostDto.PostResponse> getFeedPage(
+            String subredditName, String cursor, int limit, String currentUsername) {
+        int size = Math.clamp(limit, 1, MAX_PAGE_SIZE);
+        Instant before = FEED_START;
+        UUID beforeId = FEED_START_ID;
+        if (cursor != null && !cursor.isBlank()) {
+            try {
+                String[] parts = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|", 2);
+                before = Instant.parse(parts[0]);
+                beforeId = UUID.fromString(parts[1]);
+            } catch (RuntimeException exception) {
+                throw new IllegalArgumentException("Invalid cursor");
+            }
         }
-        return postRepository.findBySubredditNameWithAuthorAndSubreddit((subredditName));
-    }
 
-    @Transactional(readOnly = true)
-    public List<Post> getAllPostsOrBySubreddit(String subredditName) {
-        return (subredditName != null && !subredditName.isBlank())
-                ? this.getPostsBySubreddit(subredditName)
-                : this.getAllPosts();
+        // Cerem una in plus ca sa stim daca mai urmeaza o pagina.
+        Pageable page = PageRequest.of(0, size + 1);
+        List<Post> posts = subredditName == null || subredditName.isBlank()
+                ? postRepository.findFeedPage(before, beforeId, page)
+                : postRepository.findSubredditFeedPage(subredditName, before, beforeId, page);
+
+        String nextCursor = null;
+        if (posts.size() > size) {
+            posts = posts.subList(0, size);
+            Post last = posts.get(size - 1);
+            nextCursor = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                    (last.getCreatedAt() + "|" + last.getId()).getBytes(StandardCharsets.UTF_8));
+        }
+        return new PageResponse<>(toPostResponses(posts, currentUsername), nextCursor);
     }
 
     @Transactional
@@ -283,18 +308,6 @@ public class PostService {
     private void validateContent(String content) {
         if (content != null && content.length() > 10000) {
             throw new IllegalArgumentException("Content must not exceed 10000 characters");
-        }
-    }
-
-    private void validateAuthor(String authorUsername) {
-        if (authorUsername == null || authorUsername.isBlank()) {
-            throw new IllegalArgumentException("Author is required and cannot be blank");
-        }
-    }
-
-    private void validateSubreddit(String subredditName) {
-        if (subredditName == null || subredditName.isBlank()) {
-            throw new IllegalArgumentException("Subreddit is required and cannot be blank");
         }
     }
 

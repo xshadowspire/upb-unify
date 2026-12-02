@@ -40,7 +40,7 @@ Ce oferă celelalte unelte, și ce le lipsește:
 ## Operating Context
 
 - **Ritmul anului universitar:** an de studiu, semestru, sesiune, restanțe, orar, cazare, burse. Materialele se organizează pe materie, an și semestru.
-- **15 facultăți.** În interfață apar doar codurile scurte (ACS, ETTI, FILS, FAIMA…). Lista completă e în `docs/architecture.md` §5.3.
+- **15 facultăți.** În interfață apar doar codurile (ACS, ETTI, ILS, FAIMA…); când o facultate are două abrevieri, se folosește cea mai lungă. Lista completă e în `docs/architecture.md` §5.3.
 - **Dispozitive:** se folosește pe desktop și pe mobil. Ambele layout-uri sunt descrise în `docs/userflow.md` §2.
 - **Fără emailuri reale.** Codurile de verificare (6 cifre) și de resetare a parolei ajung într-un **Inbox demo** din aplicație, cu un banner care spune clar că e mod demo.
 - **Prezentarea** se face prin landing page, login demo cu alegerea personajului, Swagger UI și date seed.
@@ -114,5 +114,5 @@ Ce oferă celelalte unelte, și ce le lipsește:
 - **Standard:** WCAG 2.2 AA (`docs/DESIGN.md` §13).
 - **Folosire fără mouse:** totul merge și din tastatură și cu cititoare de ecran.
 - **Culoarea:** nu e niciodată singurul semnal.
-- **Limbă:** interfața e bilingvă RO/EN pentru studenții FILS și Erasmus.
+- **Limbă:** interfața e bilingvă RO/EN pentru studenții ILS și Erasmus.
 - **Lungimea textelor:** textele în română sunt cu circa 20–30% mai lungi, deci nicio etichetă nu are lățime fixă.

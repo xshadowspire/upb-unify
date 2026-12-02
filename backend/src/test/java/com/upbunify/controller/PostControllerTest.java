@@ -9,6 +9,7 @@ import com.upbunify.model.Post;
 import com.upbunify.service.AuthenticationService;
 import com.upbunify.service.PostService;
 import com.upbunify.service.PostVoteService;
+import com.upbunify.dto.PageResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -89,14 +90,14 @@ public class PostControllerTest {
         List<PostDto.PostResponse> mockResponseList = new ArrayList<>();
         mockResponseList.add(response);
 
-        when(postService.getAllPostsOrBySubreddit(null)).thenReturn(mockList);
         when(authenticationService.currentUsernameOrNull()).thenReturn("test_user");
-        when(postService.toPostResponses(mockList, "test_user")).thenReturn(mockResponseList);
+        when(postService.getFeedPage(null, null, 20, "test_user"))
+                .thenReturn(new PageResponse<>(mockResponseList, "next-page"));
 
-        mockMvc.perform(get("/posts"))
+        mockMvc.perform(get("/api/v1/posts"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].title").value("test post"));
+                .andExpect(jsonPath("$.items[0].title").value("test post"))
+                .andExpect(jsonPath("$.nextCursor").value("next-page"));
     }
 
     /**
@@ -136,14 +137,13 @@ public class PostControllerTest {
         List<PostDto.PostResponse> mockResponseList = new ArrayList<>();
         mockResponseList.add(response);
 
-        when(postService.getPostsBySubreddit("test_sub")).thenReturn(mockList);
         when(authenticationService.currentUsernameOrNull()).thenReturn("test_user");
-        when(postService.toPostResponses(mockList, "test_user")).thenReturn(mockResponseList);
+        when(postService.getFeedPage("test_sub", null, 20, "test_user"))
+                .thenReturn(new PageResponse<>(mockResponseList, null));
 
-        mockMvc.perform(get("/subreddits/{name}/posts", "test_sub"))
+        mockMvc.perform(get("/api/v1/subreddits/{name}/posts", "test_sub"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].title").value("test post"));
+                .andExpect(jsonPath("$.items[0].title").value("test post"));
     }
 
     /**
@@ -182,10 +182,9 @@ public class PostControllerTest {
         when(postService.resolveUserVote(mockPost, "test_user")).thenReturn("up");
         when(postService.toPostResponse(mockPost, "up")).thenReturn(response);
 
-        mockMvc.perform(get("/posts/{id}", postId))
+        mockMvc.perform(get("/api/v1/posts/{id}", postId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.title").value("test post"));
+                .andExpect(jsonPath("$.title").value("test post"));
     }
 
     /**
@@ -228,13 +227,12 @@ public class PostControllerTest {
                 null)).thenReturn(mockPost);
         when(postService.toPostResponse(mockPost, "up")).thenReturn(response).thenReturn(response);
 
-        mockMvc.perform(multipart("/posts")
+        mockMvc.perform(multipart("/api/v1/posts")
                 .param("title", "test post")
                 .param("content", "test content")
                 .param("subreddit", "test_sub"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.title").value("test post"));
+                .andExpect(jsonPath("$.title").value("test post"));
     }
 
     /**
@@ -277,12 +275,11 @@ public class PostControllerTest {
         when(postService.resolveUserVote(mockPost, "test_user")).thenReturn("up");
         when(postService.toPostResponse(mockPost, "up")).thenReturn(response).thenReturn(response);
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/posts/{id}", postId)
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/posts/{id}", postId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.title").value("test post"));
+                .andExpect(jsonPath("$.title").value("test post"));
     }
 
     /**
@@ -296,10 +293,8 @@ public class PostControllerTest {
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
 
-        mockMvc.perform(MockMvcRequestBuilders.delete("/posts/{id}", postId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").value("Postarea a fost stearsa cu succes"));
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/posts/{id}", postId))
+                .andExpect(status().isNoContent());
 
         verify(postService, times(1)).deletePost(postId, "test_user");
     }
@@ -323,11 +318,10 @@ public class PostControllerTest {
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
         when(postVoteService.voteOnPost(postId, "test_user", "up")).thenReturn(response);
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/posts/{id}/vote", postId)
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/posts/{id}/vote", postId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.userVote").value("up"));
+                .andExpect(jsonPath("$.userVote").value("up"));
     }
 }

@@ -162,7 +162,7 @@ Postările din feed sunt **rânduri într-un singur panou**, separate prin linii
 |---|---|
 | **AppShell** | TopBar + SideNav + `<main>` + RightRail; `BottomNav` pe mobil |
 | **TopBar** | Logo, „Explorează”, „+ Postează” (singurul buton plin), 🔔 cu contor, avatar cu meniu (Profil, Setări, Moderare, Admin, Ieși) |
-| **FacultyCode** | Chip cu chenar de 1 px, cod scris îngust și bold: `[ACS]`. Apare lângă autor peste tot, pentru că studenții citesc și în alte facultăți. Energetică și Transporturi apar cu numele întreg, în același stil |
+| **FacultyCode** | Chip cu chenar de 1 px, cod scris îngust și bold: `[ACS]`. Apare lângă autor peste tot, pentru că studenții citesc și în alte facultăți. Toate cele 15 facultăți au cod (`[ENERG]`, `[Tr]`…), în același stil |
 | **NoticeSheet** (foaie de avizier) | Bandă `primary` de 3 px sus, data în dreapta sus („22 nov.”), titlu `h3`, primele 2 rânduri din text, autorul cu rolul. Pe desktop 3 pe un rând; pe mobil derulare orizontală cu snap |
 | **PostRow** | Vot vertical în stânga; în dreapta tipul (icon + cuvânt), comunitatea, titlul, extras sau previzualizare, apoi autor, timp și comentarii |
 | **VoteControl** | ▲ scor ▼; `aria-pressed`; scor cu `tabular-nums`; dezactivat cu tooltip în alte facultăți |

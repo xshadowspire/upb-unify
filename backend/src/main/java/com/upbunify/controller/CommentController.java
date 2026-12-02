@@ -3,14 +3,12 @@ package com.upbunify.controller;
 import com.upbunify.annotation.RateLimit;
 import com.upbunify.dto.CommentResponse;
 import com.upbunify.dto.CreateCommentRequest;
-import com.upbunify.dto.DeleteCommentResponse;
 import com.upbunify.dto.UpdateCommentRequest;
 import com.upbunify.dto.VoteRequest;
 import com.upbunify.dto.VoteResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.service.CommentService;
-import com.upbunify.dto.ApiResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -32,7 +30,6 @@ import java.util.UUID;
 public class CommentController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CommentController.class);
-    private static final String DELETE_MESSAGE = "The comment was deleted successfully";
 
     private final CommentService commentService;
 
@@ -42,41 +39,41 @@ public class CommentController {
 
     @RateLimit(requests = 25)
     @PostMapping(value = "/posts/{postId}/comments", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<CommentResponse>> createComment(
+    public ResponseEntity<CommentResponse> createComment(
             @PathVariable UUID postId,
             @Valid @RequestBody CreateCommentRequest request) {
         LOGGER.info("Create comment request received for post: {}", postId);
         CommentResponse comment = commentService.createComment(postId, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(comment));
+        return ResponseEntity.status(HttpStatus.CREATED).body(comment);
     }
 
     @RateLimit(requests = 25)
     @PutMapping(value = "/comments/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<CommentResponse>> updateComment(
+    public ResponseEntity<CommentResponse> updateComment(
             @PathVariable UUID id,
             @Valid @RequestBody UpdateCommentRequest request) {
         LOGGER.info("Update comment request received for ID: {}", id);
-        return ResponseEntity.ok(ApiResponse.success(commentService.updateComment(id, request)));
+        return ResponseEntity.ok(commentService.updateComment(id, request));
     }
 
     @DeleteMapping("/comments/{id}")
-    public ResponseEntity<ApiResponse<DeleteCommentResponse>> deleteComment(@PathVariable UUID id) {
+    public ResponseEntity<Void> deleteComment(@PathVariable UUID id) {
         LOGGER.info("Delete comment request received for ID: {}", id);
         commentService.deleteComment(id);
-        return ResponseEntity.ok(ApiResponse.success(new DeleteCommentResponse(true, DELETE_MESSAGE)));
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping(value = "/comments/{id}/vote", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<VoteResponse>> vote(
+    public ResponseEntity<VoteResponse> vote(
             @PathVariable UUID id,
             @Valid @RequestBody VoteRequest request) {
         LOGGER.info("Vote request received for comment ID: {}", id);
-        return ResponseEntity.ok(ApiResponse.success(commentService.vote(id, request)));
+        return ResponseEntity.ok(commentService.vote(id, request));
     }
 
     @GetMapping(value = "/posts/{postId}/comments")
-    public ResponseEntity<ApiResponse<List<CommentResponse>>> getCommentsByPostId(@PathVariable UUID postId){
+    public ResponseEntity<List<CommentResponse>> getCommentsByPostId(@PathVariable UUID postId){
         LOGGER.info("Show comments request received for post: {}", postId);
-        return ResponseEntity.ok(ApiResponse.success(commentService.getCommentsByPostId(postId)));
+        return ResponseEntity.ok(commentService.getCommentsByPostId(postId));
     }
 }

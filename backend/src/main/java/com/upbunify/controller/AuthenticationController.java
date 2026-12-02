@@ -3,8 +3,6 @@ package com.upbunify.controller;
 import com.upbunify.annotation.RateLimit;
 import com.upbunify.config.JwtTokenProvider;
 import com.upbunify.dto.AccountDto;
-import com.upbunify.dto.ApiResponse;
-import com.upbunify.dto.DeleteAccountResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.mapper.AccountMapper;
@@ -33,9 +31,10 @@ public class AuthenticationController {
     private final AuthenticationService authenticationService;
     private static final Logger LOGGER = LoggerFactory.getLogger(AuthenticationController.class);
 
-    @RateLimit
+    // Limita e pe IP, iar într-un laborator toți studenții ies prin același IP (NAT): 60/min încap o sală întreagă.
+    @RateLimit(requests = 60)
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<AccountDto.AuthResponse>> login(
+    public ResponseEntity<AccountDto.AuthResponse> login(
             @Valid @RequestBody AccountDto.LoginRequest loginRequest, TimeZone timeZone) {
         LOGGER.info("Login attempt for username: {}", loginRequest.getUsername());
 
@@ -48,22 +47,22 @@ public class AuthenticationController {
         AccountDto.AuthResponse authResponse = accountMapper.toAuthResponse(account, jwt);
 
         LOGGER.info("Login successful for username: {}", loginRequest.getUsername());
-        return ResponseEntity.ok(ApiResponse.success(authResponse));
+        return ResponseEntity.ok(authResponse);
     }
 
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<AccountDto.UserProfile>> getCurrentUser() {
+    public ResponseEntity<AccountDto.UserProfile> getCurrentUser() {
         String username = authenticationService.requireAuthenticatedUsername();
         LOGGER.info("GET /auth/me request received for username: {}", username);
 
         AccountDto.UserProfile userProfile = accountService.getCurrentUserProfile(username);
 
         LOGGER.info("GET /auth/me request successful for username: {}", username);
-        return ResponseEntity.ok(ApiResponse.success(userProfile));
+        return ResponseEntity.ok(userProfile);
     }
 
     @PutMapping("/me")
-    public ResponseEntity<ApiResponse<AccountDto.UserProfile>> updateCurrentUser(
+    public ResponseEntity<AccountDto.UserProfile> updateCurrentUser(
             @Valid @RequestBody AccountDto.UpdateUserProfileRequest request) {
         String username = authenticationService.requireAuthenticatedUsername();
         LOGGER.info("PUT /auth/me request received for username: {} with request: {}", username, request);
@@ -71,21 +70,21 @@ public class AuthenticationController {
         AccountDto.UserProfile userProfile = accountService.updateUserProfile(username, request);
 
         LOGGER.info("PUT /auth/me request successful for username: {}", username);
-        return ResponseEntity.ok(ApiResponse.success(userProfile));
+        return ResponseEntity.ok(userProfile);
     }
 
     @DeleteMapping("/me")
-    public ResponseEntity<ApiResponse<DeleteAccountResponse>> deleteUser(
+    public ResponseEntity<Void> deleteUser(
             @Valid @RequestBody AccountDto.DeleteAccountRequest request) {
 
         String username = authenticationService.requireAuthenticatedUsername();
         accountService.deleteAccount(username, request.getPassword());
 
-        return ResponseEntity.ok(ApiResponse.success(new DeleteAccountResponse(true, "Account deleted successfully")));
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/me/password")
-    public ResponseEntity<ApiResponse<String>> changePassword(
+    public ResponseEntity<Void> changePassword(
             @Valid @RequestBody AccountDto.UpdatePasswordRequest request) {
         String username = authenticationService.requireAuthenticatedUsername();
         LOGGER.info("PUT /auth/me/password request received for username: {}", username);
@@ -93,12 +92,13 @@ public class AuthenticationController {
         accountService.changePassword(username, request);
 
         LOGGER.info("PUT /auth/me/password request successful for username: {}", username);
-        return ResponseEntity.ok(ApiResponse.success("Password changed successfully"));
+        return ResponseEntity.noContent().build();
     }
 
-    @RateLimit()
+    // Limita e pe IP, iar într-un laborator toți studenții ies prin același IP (NAT): 60/min încap o sală întreagă.
+    @RateLimit(requests = 60)
     @PostMapping("/register")
-    public ResponseEntity<ApiResponse<AccountDto.AuthResponse>> register(
+    public ResponseEntity<AccountDto.AuthResponse> register(
             @Valid @RequestBody AccountDto.RegistrationRequest registrationRequest) {
         LOGGER.info("Registration attempt for username: {}", registrationRequest.getUsername());
 
@@ -109,6 +109,6 @@ public class AuthenticationController {
         AccountDto.AuthResponse authResponse = accountMapper.toAuthResponse(account, jwt);
 
         LOGGER.info("Registration successful for username: {}", account.getUsername());
-        return ResponseEntity.ok(ApiResponse.success(authResponse));
+        return ResponseEntity.ok(authResponse);
     }
 }

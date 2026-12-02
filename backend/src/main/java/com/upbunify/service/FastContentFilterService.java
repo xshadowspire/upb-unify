@@ -11,13 +11,15 @@ public class FastContentFilterService {
 
     private static final String[] BLACKLIST = {
 
-            "prost", "anal", "hack", "spam", "retard",
+            // Fără "spam", "hack", "anal", "penis", "retard": apar în teme, cursuri și în franceză (ILS),
+            // iar filtrul rescrie textul definitiv, înainte de salvare.
+            "prost",
             "proasta", "pula", "pule", "pulii", "pizda", "pizde", "coaie", "coi",
             "muie", "muist", "futut", "futa", "futere", "sloboz", "cacat", "rahat",
             "jeg", "jegos", "curva", "curve", "bulangiu", "handicapat",
 
             "fuck", "fucking", "fucked", "fucker", "motherfucker", "bitch", "bitches",
-            "ass", "asshole", "dick", "dicks", "pussy", "penis", "pennis", "cunt",
+            "ass", "asshole", "dick", "dicks", "pussy", "cunt",
             "cock", "cocksucker", "bastard", "slut", "whore", "wanker"
     };
 

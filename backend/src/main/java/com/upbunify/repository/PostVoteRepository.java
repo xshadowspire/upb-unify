@@ -1,7 +1,5 @@
 package com.upbunify.repository;
 
-import com.upbunify.model.Account;
-import com.upbunify.model.Post;
 import com.upbunify.model.PostVote;
 import com.upbunify.model.PostVoteId;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,8 +15,6 @@ import java.util.UUID;
 
 @Repository
 public interface PostVoteRepository extends JpaRepository<PostVote, PostVoteId> {
-
-    Optional<PostVote> findByPostAndAccount(Post post, Account account);
 
     @Query("""
             SELECT v.voteType
@@ -37,8 +33,6 @@ public interface PostVoteRepository extends JpaRepository<PostVote, PostVoteId> 
     Optional<Short> findVoteTypeByPostIdAndAccountUsername(
             @Param("postId") UUID postId,
             @Param("username") String username);
-
-    long countByPostAndVoteType(Post post, short voteType);
 
     @Query("""
             SELECT v.voteType, COUNT(v)

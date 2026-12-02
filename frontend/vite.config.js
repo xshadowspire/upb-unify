@@ -6,11 +6,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/auth": "http://localhost:8080",
-      "/posts": "http://localhost:8080",
-      "/subreddits": "http://localhost:8080",
-      "/comments": "http://localhost:8080",
-      "/filters": "http://localhost:8080",
+      "/api": "http://localhost:8080",
+      "/files": "http://localhost:8080",
     },
   },
 });

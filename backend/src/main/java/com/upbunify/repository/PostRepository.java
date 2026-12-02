@@ -1,5 +1,7 @@
 package com.upbunify.repository;
 
+import java.time.Instant;
+import org.springframework.data.domain.Pageable;
 import com.upbunify.model.Post;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -13,22 +15,32 @@ import java.util.UUID;
 @Repository
 public interface PostRepository extends JpaRepository<Post, UUID> {
 
+    /**
+     * O pagina din feed: postarile nesterse mai vechi decat cursorul (createdAt, id), cele mai noi primele.
+     * Id-ul departajeaza postarile create in aceeasi microsecunda. Comparatia pe pereche (rand) lasa
+     * Postgres sa sara direct la cursor in idx_posts_feed, oricat de adanca e pagina.
+     */
     @Query("""
-            SELECT DISTINCT p FROM Post p
+            SELECT p FROM Post p
             LEFT JOIN FETCH p.author
             LEFT JOIN FETCH p.subreddit
-            ORDER BY p.createdAt DESC
+            WHERE p.deletedAt IS NULL
+              AND (p.createdAt, p.id) < (:before, :beforeId)
+            ORDER BY p.createdAt DESC, p.id DESC
             """)
-    List<Post> findAllWithAuthorAndSubreddit();
+    List<Post> findFeedPage(@Param("before") Instant before, @Param("beforeId") UUID beforeId, Pageable page);
 
     @Query("""
-            SELECT DISTINCT p FROM Post p
+            SELECT p FROM Post p
             LEFT JOIN FETCH p.author
-            LEFT JOIN FETCH p.subreddit
-            WHERE p.subreddit.name = :name
-            ORDER BY p.createdAt DESC
+            JOIN FETCH p.subreddit s
+            WHERE s.name = :name
+              AND p.deletedAt IS NULL
+              AND (p.createdAt, p.id) < (:before, :beforeId)
+            ORDER BY p.createdAt DESC, p.id DESC
             """)
-    List<Post> findBySubredditNameWithAuthorAndSubreddit(@Param("name") String name);
+    List<Post> findSubredditFeedPage(@Param("name") String name, @Param("before") Instant before,
+                                     @Param("beforeId") UUID beforeId, Pageable page);
 
     @Query("""
             SELECT p FROM Post p

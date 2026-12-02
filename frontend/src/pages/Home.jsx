@@ -10,6 +10,8 @@ export default function Home() {
   const [params] = useSearchParams();
   const query = (params.get("q") || "").trim().toLowerCase();
   const [posts, setPosts] = useState([]);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [communities, setCommunities] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -18,9 +20,10 @@ export default function Home() {
   useEffect(() => {
     let cancelled = false;
     Promise.all([postsApi.list(), communitiesApi.list()])
-      .then(([nextPosts, nextCommunities]) => {
+      .then(([page, nextCommunities]) => {
         if (cancelled) return;
-        setPosts(nextPosts || []);
+        setPosts(page.items);
+        setNextCursor(page.nextCursor);
         setCommunities(nextCommunities || []);
       })
       .catch((err) => {
@@ -49,6 +52,19 @@ export default function Home() {
         : new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
     );
   }, [posts, query, sort]);
+
+  async function loadMore() {
+    setLoadingMore(true);
+    try {
+      const page = await postsApi.list(nextCursor);
+      setPosts((current) => [...current, ...page.items]);
+      setNextCursor(page.nextCursor);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   async function vote(postId, voteType) {
     if (!user) return;
@@ -125,6 +141,11 @@ export default function Home() {
           {visible.map((post) => (
             <PostCard key={post.id} post={post} canVote={Boolean(user)} onVote={(type) => vote(post.id, type)} />
           ))}
+          {nextCursor && (
+            <button type="button" className="btn ghost" onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? "Loading…" : "Load more"}
+            </button>
+          )}
         </section>
         <aside className="stack" aria-label="Campus communities">
           <div className="card sidebar-card">

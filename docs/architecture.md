@@ -43,7 +43,7 @@ UPB Unify este o platformă de comunitate pentru studenții Universității Poli
 | D10 | Hosting frontend | **Netlify** (SPA static) | — | Configurația există deja |
 | D11 | Serviciul .NET de filtre | Păstrat ca serviciu separat, **opțional** (dacă e oprit, imaginea se publică fără filtru) | Integrat în Java · eliminat | Arată o arhitectură poliglotă fără să devină punct unic de eșec |
 | D12 | Design | Instituțional uniform (albastru UPB), temă light și dark | Accent per facultate · stil „social dark” | Vezi [DESIGN.md](DESIGN.md) |
-| D13 | Limbă | Română + engleză (i18n) | Doar RO · doar EN | Studenți FILS/Erasmus și recrutori |
+| D13 | Limbă | Română + engleză (i18n) | Doar RO · doar EN | Studenți ILS/Erasmus și recrutori |
 | D14 | AI | **Hibrid:** **Ollama local** pe VM-ul Oracle e furnizorul principal pentru cenzură și rezumate (cerința coordonatorului de licență); **Gemini** rămâne ca rezervă dacă modelul local e prea lent sau indisponibil. Ambele în spatele interfeței `AiProvider` | Doar Gemini API · doar Ollama | Ollama: 0 €, textele rămân pe server. Gemini acoperă riscul de viteză al unui model local pe CPU. Vezi §9 |
 | D15 | Limbaj frontend | **TypeScript** | JavaScript (cum e acum) | Tipuri pentru DTO-uri; migrarea se face odată cu redesign-ul |
 
@@ -222,30 +222,30 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 ### 5.3 Date inițiale (seed)
 
 - **15 facultăți**, fiecare cu comunitatea ei principală (`kind = FACULTY`).
-- **Domenii de email**: `stud.acs.upb.ro` (ACS) și `stud.etti.upb.ro` (ETTI) sunt confirmate. Pentru celelalte facultăți, domeniile se completează după verificare, din panoul de admin sau printr-o migrare nouă.
+- **Domenii de email**: `stud.acs.upb.ro` (ACS) și `stud.etti.upb.ro` (ETTI) sunt confirmate. Pentru celelalte facultăți, tabelul de mai jos dă domeniul propus după tiparul `stud.<cod>.upb.ro`. Fiecare se confirmă înainte de activare, din panoul de admin sau printr-o migrare nouă.
 - **Filtrele** existente (`None`, `Grayscale`, `Sepia`, `Invert`, `Sketch`, `Pixel`).
 - **Date demo** (doar cu profilul `demo`): conturile `student.acs`, `student.etti`, `mod.acs`, câteva sub-comunități (An 2, PL, LSAC) și postări de exemplu.
 
 | Cod (în interfață) | Slug | Facultatea de… | Domeniu email |
 |---|---|---|---|
-| FIIR | `fiir` | Inginerie Industrială și Robotică | ❓ de confirmat |
-| FIE | `fie` | Inginerie Electrică | ❓ |
-| Energetică | `energetica` | Energetică | ❓ |
+| IE | `ie` | Inginerie Electrică | `stud.ie.upb.ro` ❓ propus |
+| ENERG | `energ` | Energetică | `stud.energ.upb.ro` ❓ propus |
 | ACS | `acs` | Automatică și Calculatoare | `stud.acs.upb.ro` ✅ |
 | ETTI | `etti` | Electronică, Telecomunicații și Tehnologia Informației | `stud.etti.upb.ro` ✅ |
-| IMM | `imm` | Inginerie Mecanică și Mecatronică | ❓ |
-| ISB | `isb` | Ingineria Sistemelor Biotehnice | ❓ |
-| Transporturi | `transporturi` | Transporturi | ❓ |
-| FIA | `fia` | Inginerie Aerospațială | ❓ |
-| SIM | `sim` | Știința și Ingineria Materialelor | ❓ |
-| FICB | `ficb` | Inginerie Chimică și Biotehnologii | ❓ |
-| FILS | `fils` | Inginerie în Limbi Străine | ❓ |
-| FSA | `fsa` | Științe Aplicate | ❓ |
-| FIM | `fim` | Inginerie Medicală | ❓ |
-| FAIMA | `faima` | Antreprenoriat, Ingineria și Managementul Afacerilor | ❓ |
+| IMM | `imm` | Inginerie Mecanică și Mecatronică | `stud.imm.upb.ro` ❓ propus |
+| FIIR | `fiir` | Inginerie Industrială și Robotică | `stud.fiir.upb.ro` ❓ propus |
+| ISB | `isb` | Ingineria Sistemelor Biotehnice | `stud.isb.upb.ro` ❓ propus |
+| Tr | `tr` | Transporturi | `stud.tr.upb.ro` ❓ propus |
+| IA | `ia` | Inginerie Aerospațială | `stud.ia.upb.ro` ❓ propus |
+| SIM | `sim` | Știința și Ingineria Materialelor | `stud.sim.upb.ro` ❓ propus |
+| ICB | `icb` | Inginerie Chimică și Biotehnologii | `stud.icb.upb.ro` ❓ propus |
+| ILS | `ils` | Inginerie în Limbi Străine | `stud.ils.upb.ro` ❓ propus |
+| FSA | `fsa` | Științe Aplicate | `stud.fsa.upb.ro` ❓ propus |
+| IM | `im` | Inginerie Medicală | `stud.im.upb.ro` ❓ propus |
+| FAIMA | `faima` | Antreprenoriat, Ingineria și Managementul Afacerilor | `stud.faima.upb.ro` ❓ propus |
 
-- Interfața folosește doar codurile din prima coloană. Variantele alternative (IMST, CASM, EN, Tr, AIMA…) nu apar nicăieri.
-- FIIR și FICB au avut alte denumiri (IMST, CASM). Dacă unii studenți au încă adrese pe un domeniu vechi, se adaugă și acela în `faculty_email_domains`, pentru că tabelul permite mai multe domenii per facultate.
+- Interfața folosește doar codurile din prima coloană. Când o facultate are două abrevieri, se folosește cea mai lungă: ENERG (nu EN), ACS (nu AC), Tr (nu T), FSA (nu SA), FAIMA (nu AIMA). Variantele scurte nu apar nicăieri.
+- FIIR și ICB au avut alte denumiri (IMST, CASM). Dacă unii studenți au încă adrese pe un domeniu vechi, se adaugă și acela în `faculty_email_domains`, pentru că tabelul permite mai multe domenii per facultate.
 
 ---
 
