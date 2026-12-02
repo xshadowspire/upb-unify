@@ -15,16 +15,6 @@ import java.util.UUID;
 public interface CommentRepository extends JpaRepository<Comment, UUID> {
 
     @Query("""
-            SELECT DISTINCT comment FROM Comment comment
-            LEFT JOIN FETCH comment.author
-            LEFT JOIN FETCH comment.post
-            LEFT JOIN FETCH comment.replies reply
-            LEFT JOIN FETCH reply.author
-            WHERE comment.id = :id
-            """)
-    Optional<Comment> findByIdWithReplies(@Param("id") UUID id);
-
-    @Query("""
             SELECT DISTINCT c FROM Comment c
             LEFT JOIN FETCH c.author
             LEFT JOIN FETCH c.post

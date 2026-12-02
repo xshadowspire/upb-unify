@@ -44,38 +44,6 @@ public class CommentControllerTest {
     private static final String DELETE_MESSAGE = "The comment was deleted successfully";
 
     /**
-     * Get comment by ID.
-     * Expected result: returns the mocked CommentResponse with no errors.
-     * @throws Exception
-     */
-    @Test
-    public void testGetComment() throws Exception {
-        UUID postId = UUID.randomUUID();
-        UUID commentId = UUID.randomUUID();
-        CommentResponse response = new CommentResponse(
-                commentId,
-                postId,
-                null,
-                "test comment",
-                "test_user",
-                3L,
-                2L,
-                1L,
-                "up",
-                Instant.now(),
-                Instant.now(),
-                new ArrayList<CommentResponse>()
-        );
-
-        when(commentService.getComment(response.id())).thenReturn(response);
-
-        mockMvc.perform(get("/comments/{id}", commentId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.content").value("test comment"));
-    }
-
-    /**
      * Create a valid comment.
      * Expected result: returns the mocked CommentResponse with no errors.
      * @throws Exception

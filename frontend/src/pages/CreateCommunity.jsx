@@ -42,7 +42,7 @@ export default function CreateCommunity() {
         </div>
         <div className="field">
           <label htmlFor="displayName">Display name</label>
-          <input id="displayName" name="displayName" required minLength={3} maxLength={100} placeholder="Automatică și Calculatoare" />
+          <input id="displayName" name="displayName" required minLength={3} maxLength={50} placeholder="Automatică și Calculatoare" />
         </div>
         <div className="field">
           <label htmlFor="description">Description</label>
@@ -50,7 +50,7 @@ export default function CreateCommunity() {
         </div>
         <div className="field">
           <label htmlFor="iconUrl">Icon URL (optional)</label>
-          <input id="iconUrl" name="iconUrl" type="url" />
+          <input id="iconUrl" name="iconUrl" type="url" maxLength={255} />
         </div>
         <div className="actions">
           <button className="btn" disabled={pending} type="submit">
