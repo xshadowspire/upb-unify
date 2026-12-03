@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
@@ -19,35 +20,38 @@ export default function Login() {
       await login(form.get("username"), form.get("password"));
       navigate("/");
     } catch (err) {
-      setError(err.message || "Could not log in");
+      setError(err.message || "Could not log in. Check your username and password.");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <div className="auth-wrap">
-      <form className="card auth-card" onSubmit={onSubmit}>
-        <h1>Log in to UPB Unify</h1>
-        <p className="muted">Use your campus account to join the discussion.</p>
-        {error && <div className="alert">{error}</div>}
-        <div className="field">
-          <label htmlFor="username">Username</label>
-          <input id="username" name="username" required autoComplete="username" />
-        </div>
-        <div className="field">
-          <label htmlFor="password">Password</label>
-          <input id="password" name="password" type="password" required autoComplete="current-password" />
-        </div>
-        <div className="actions">
-          <button className="btn" disabled={pending} type="submit">
-            {pending ? "Signing in…" : "Log in"}
+    <main id="main" className="shell page">
+      <div className="mx-auto w-full max-w-[400px] md:pt-6">
+        <h1>Log in</h1>
+        <p className="mt-1 text-muted">Use the username and password of your UPB Unify account.</p>
+        <form className="panel panel-pad mt-6" onSubmit={onSubmit}>
+          {error && <Alert className="mb-5">{error}</Alert>}
+          <div className="field">
+            <label htmlFor="username">Username</label>
+            <input id="username" className="input" name="username" required autoComplete="username" />
+          </div>
+          <div className="field">
+            <label htmlFor="password">Password</label>
+            <input id="password" className="input" name="password" type="password" required autoComplete="current-password" />
+          </div>
+          <button className="btn btn-primary btn-block mt-6" disabled={pending} type="submit">
+            {pending ? "Logging in…" : "Log in"}
           </button>
-        </div>
-        <p className="muted">
-          New here? <Link to="/register">Create an account</Link>
+        </form>
+        <p className="mt-4 text-[15px] text-muted">
+          New to UPB Unify?{" "}
+          <Link className="text-link" to="/register">
+            Create an account
+          </Link>
         </p>
-      </form>
-    </div>
+      </div>
+    </main>
   );
 }

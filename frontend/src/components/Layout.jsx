@@ -1,66 +1,196 @@
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useNavigate, useSearchParams } from "react-router-dom";
+import { ChevronDown, House, LogIn, LogOut, Plus, Search, User, UserPlus, Users } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { initials } from "../utils/format";
+import ThemeToggle from "./ThemeToggle";
+import { Avatar } from "./ui";
+
+const icon = { size: 22, strokeWidth: 1.75, "aria-hidden": true };
 
 export default function Layout() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user, loading } = useAuth();
 
   return (
     <>
-      <header className="navbar">
-        <div className="navbar-inner">
-          <Link className="brand shrink-0" to="/" aria-label="UPB Unify home">
-            <span className="brand-mark shadow-sm">UH</span>
-            <span>UPB <span className="text-blue-700">Unify</span></span>
+      <a href="#main" className="btn btn-secondary sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50">
+        Skip to content
+      </a>
+      <header className="topbar">
+        <div className="shell topbar-inner">
+          <Link to="/" className="wordmark" aria-label="UPB Unify, feed">
+            <span className="wordmark-code" aria-hidden="true">UPB</span>
+            <span aria-hidden="true">Unify</span>
           </Link>
-          <form
-            className="search relative"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = new FormData(e.currentTarget).get("q");
-              navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
-            }}
-          >
-            <svg className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-4-4" />
-            </svg>
-            <input name="q" aria-label="Search campus discussions" placeholder="Search campus discussions" className="!pl-10" />
-          </form>
-          <nav className="nav-actions" aria-label="Main navigation">
-            <NavLink className={({ isActive }) => `btn ghost ${isActive ? "border-blue-200 bg-blue-50 text-blue-800" : ""}`} to="/communities">
+          <SearchForm />
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
+            <NavLink to="/" end className="nav-link">
+              Feed
+            </NavLink>
+            <NavLink to="/communities" className="nav-link">
               Communities
             </NavLink>
-            {user ? (
+          </nav>
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+            {/* Show no auth controls until the saved session loads, so a logged-in reload never flashes "Log in". */}
+            {loading ? null : user ? (
               <>
-                <Link className="btn" to="/submit">
+                <Link to="/submit" className="btn btn-primary hidden md:inline-flex">
+                  <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
                   New post
                 </Link>
-                <Link className="user-chip" to="/profile">
-                  <span className="avatar">
-                    {user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user.displayName || user.username)}
-                  </span>
-                  <span className="hidden sm:inline">{user.displayName || user.username}</span>
-                </Link>
-                <button className="btn ghost" type="button" onClick={logout}>
-                  Log out
-                </button>
+                <AccountMenu user={user} />
               </>
             ) : (
               <>
-                <Link className="btn ghost" to="/login">
+                <Link to="/login" className="btn btn-ghost hidden md:inline-flex">
                   Log in
                 </Link>
-                <Link className="btn" to="/register">
-                  Join
+                <Link to="/register" className="btn btn-primary hidden md:inline-flex">
+                  Create account
                 </Link>
               </>
             )}
-          </nav>
+          </div>
         </div>
       </header>
+
       <Outlet />
+
+      <footer className="shell site-footer">
+        <p className="disclaimer">Student project, not officially affiliated with Universitatea Politehnica din București.</p>
+      </footer>
+
+      <nav className="bottom-nav" aria-label="Main">
+        <NavLink to="/" end>
+          <House {...icon} />
+          Feed
+        </NavLink>
+        <NavLink to="/communities">
+          <Users {...icon} />
+          Communities
+        </NavLink>
+        {loading ? null : user ? (
+          <>
+            <NavLink to="/submit">
+              <Plus {...icon} />
+              New post
+            </NavLink>
+            <NavLink to="/profile">
+              <User {...icon} />
+              Profile
+            </NavLink>
+          </>
+        ) : (
+          <>
+            <NavLink to="/login">
+              <LogIn {...icon} />
+              Log in
+            </NavLink>
+            <NavLink to="/register">
+              <UserPlus {...icon} />
+              Create account
+            </NavLink>
+          </>
+        )}
+      </nav>
     </>
+  );
+}
+
+function SearchForm() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const current = params.get("q") || "";
+
+  return (
+    <form
+      className="search"
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const q = String(new FormData(e.currentTarget).get("q") || "").trim();
+        navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
+      }}
+    >
+      <Search size={17} strokeWidth={1.75} aria-hidden="true" />
+      <input key={current} name="q" type="search" defaultValue={current} placeholder="Search posts" aria-label="Search posts" />
+    </form>
+  );
+}
+
+function AccountMenu({ user }) {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const button = useRef(null);
+
+  // A disclosure, not an ARIA menu: Tab walks the links, and the panel closes when a click or focus leaves it.
+  useEffect(() => {
+    if (!open) return undefined;
+    function onPointer(e) {
+      if (!root.current?.contains(e.target)) setOpen(false);
+    }
+    function onKey(e) {
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div
+      className="relative hidden md:block"
+      ref={root}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className="flex h-[38px] items-center gap-1.5 rounded-md px-1 text-muted hover:bg-surface-muted"
+        aria-expanded={open}
+        aria-controls="account-menu"
+        aria-label={`Account menu for ${user.displayName || user.username}`}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Avatar user={user} />
+        <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      {open && (
+        // tabIndex -1: a click on the name inside the panel keeps focus within it, so onBlur does not close it.
+        <div className="menu" id="account-menu" tabIndex={-1}>
+          <div className="px-2.5 pb-2 pt-1.5">
+            <div className="truncate font-semibold">{user.displayName || user.username}</div>
+            <div className="truncate text-sm text-muted">{user.username}</div>
+          </div>
+          <Link className="menu-item" to="/profile" onClick={() => setOpen(false)}>
+            <User size={18} strokeWidth={1.75} aria-hidden="true" />
+            Profile
+          </Link>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setOpen(false);
+              logout();
+              navigate("/");
+            }}
+          >
+            <LogOut size={18} strokeWidth={1.75} aria-hidden="true" />
+            Log out
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
