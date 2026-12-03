@@ -28,8 +28,9 @@ export class ApiError extends Error {
 function errorMessage(payload, fallback) {
   if (!payload) return fallback;
   if (payload.errors?.length) return payload.errors.map((error) => error.message).join(". ");
-  if (typeof payload.detail === "string") return payload.detail;
-  if (typeof payload.message === "string") return payload.message;
+  // An empty body (a proxy's bare 500 or 502) must still produce a message, or the failure is silent.
+  if (typeof payload.detail === "string" && payload.detail.trim()) return payload.detail;
+  if (typeof payload.message === "string" && payload.message.trim()) return payload.message;
   return fallback;
 }
 
@@ -89,7 +90,12 @@ export async function api(path, { method = "GET", body, headers = {}, isForm } =
       }
 
       throw new ApiError(
-        errorMessage(payload, `Request failed (${error.response.status})`),
+        errorMessage(
+          payload,
+          error.response.status >= 500
+            ? "The UPB Unify server ran into a problem. Try again in a moment."
+            : `Request failed (${error.response.status})`
+        ),
         error.response.status,
         payload
       );

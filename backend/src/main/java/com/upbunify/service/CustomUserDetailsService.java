@@ -22,7 +22,9 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        Account account = accountRepository.findByUsername(username)
+        // Înregistrarea tratează Ana_Pop și ana_pop ca același nume (V3), deci și login-ul:
+        // tastatura telefonului face des prima literă mare.
+        Account account = accountRepository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> {
                     LOGGER.warn(
                             "User not found with username: {}", username);

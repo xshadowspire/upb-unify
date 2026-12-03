@@ -13,6 +13,11 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     Optional<Account> findByUsername(String username);
 
+    // lower(), nu IgnoreCase-ul derivat (upper): așa folosește indexul accounts_username_lower_key (V3),
+    // iar filtrul JWT face căutarea la fiecare cerere.
+    @Query("SELECT a FROM Account a WHERE lower(a.username) = lower(:username)")
+    Optional<Account> findByUsernameIgnoreCase(@Param("username") String username);
+
     @Query("SELECT a.id FROM Account a WHERE a.username = :username")
     Optional<Long> findIdByUsername(@Param("username") String username);
 

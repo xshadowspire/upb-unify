@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
 export default function Register() {
@@ -15,7 +16,7 @@ export default function Register() {
     const form = new FormData(event.currentTarget);
     const password = String(form.get("password") || "");
     if (password.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError("The password needs at least 8 characters.");
       return;
     }
     setPending(true);
@@ -24,39 +25,67 @@ export default function Register() {
       await register(form.get("username"), form.get("email"), password);
       navigate("/");
     } catch (err) {
-      setError(err.message || "Could not create account");
+      setError(err.message || "Could not create the account. Try again.");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <div className="auth-wrap">
-      <form className="card auth-card" onSubmit={onSubmit}>
-        <h1>Join UPB Unify</h1>
-        <p className="muted">A simple place for Politehnica students to share and discuss.</p>
-        {error && <div className="alert">{error}</div>}
-        <div className="field">
-          <label htmlFor="username">Username</label>
-          <input id="username" name="username" required minLength={3} maxLength={20} pattern="[a-zA-Z0-9_]+" />
-        </div>
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input id="email" name="email" type="email" required />
-        </div>
-        <div className="field">
-          <label htmlFor="password">Password</label>
-          <input id="password" name="password" type="password" required minLength={8} />
-        </div>
-        <div className="actions">
-          <button className="btn" disabled={pending} type="submit">
-            {pending ? "Creating…" : "Create account"}
+    <main id="main" className="shell page">
+      <div className="mx-auto w-full max-w-[400px] md:pt-6">
+        <h1>Create your account</h1>
+        <p className="mt-1 text-muted">You need an account to post, comment and vote.</p>
+        <form className="panel panel-pad mt-6" onSubmit={onSubmit}>
+          {error && <Alert className="mb-5">{error}</Alert>}
+          <div className="field">
+            <label htmlFor="username">Username</label>
+            <input
+              id="username"
+              className="input"
+              name="username"
+              required
+              minLength={3}
+              maxLength={20}
+              pattern="[a-zA-Z0-9_]+"
+              autoComplete="username"
+              aria-describedby="username-hint"
+            />
+            <span id="username-hint" className="hint">
+              3 to 20 letters, numbers or underscores.
+            </span>
+          </div>
+          <div className="field">
+            <label htmlFor="email">Email</label>
+            <input id="email" className="input" name="email" type="email" required autoComplete="email" />
+          </div>
+          <div className="field">
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              className="input"
+              name="password"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              aria-describedby="password-hint"
+            />
+            <span id="password-hint" className="hint">
+              At least 8 characters.
+            </span>
+          </div>
+          <button className="btn btn-primary btn-block mt-6" disabled={pending} type="submit">
+            {pending ? "Creating account…" : "Create account"}
           </button>
-        </div>
-        <p className="muted">
-          Already have an account? <Link to="/login">Log in</Link>
+        </form>
+        <p className="mt-4 text-[15px] text-muted">
+          Already have an account?{" "}
+          <Link className="text-link" to="/login">
+            Log in
+          </Link>
         </p>
-      </form>
-    </div>
+      </div>
+    </main>
   );
 }

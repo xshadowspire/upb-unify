@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { communitiesApi, filtersApi, postsApi } from "../api/client";
+import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
 export default function CreatePost() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [communities, setCommunities] = useState([]);
@@ -17,12 +18,12 @@ export default function CreatePost() {
     filtersApi.list().then(setFilters).catch(() => setFilters([]));
   }, []);
 
-  if (!user) return <Navigate to="/login" replace />;
+  // Wait for the saved session to load, or a page refresh would bounce a logged-in user to /login.
+  if (!user) return loading ? null : <Navigate to="/login" replace />;
 
   async function onSubmit(event) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
+    const data = new FormData(event.currentTarget);
     const image = data.get("image");
     if (!image || image.size === 0) data.delete("image");
     if (!data.get("filter")) data.delete("filter");
@@ -39,40 +40,43 @@ export default function CreatePost() {
   }
 
   return (
-    <main className="page">
-      <form className="card sidebar-card" onSubmit={onSubmit} style={{ maxWidth: 720 }}>
-        <h1>Create a post</h1>
-        {error && <div className="alert">{error}</div>}
+    <main id="main" className="shell page page-narrow">
+      <h1>New post</h1>
+      <form className="panel panel-pad mt-6" onSubmit={onSubmit}>
+        {error && <Alert className="mb-5">{error}</Alert>}
         <div className="field">
           <label htmlFor="subreddit">Community</label>
-          <select id="subreddit" name="subreddit" required defaultValue={params.get("community") || ""}>
+          <select id="subreddit" className="input" name="subreddit" required defaultValue={params.get("community") || ""}>
             <option value="" disabled>
               Choose a community
             </option>
             {communities.map((community) => (
               <option key={community.name} value={community.name}>
-                c/{community.name}
+                {community.displayName ? `${community.displayName} (${community.name})` : community.name}
               </option>
             ))}
           </select>
         </div>
         <div className="field">
           <label htmlFor="title">Title</label>
-          <input id="title" name="title" required minLength={3} maxLength={150} />
+          <input id="title" className="input" name="title" required minLength={3} maxLength={150} />
         </div>
         <div className="field">
           <label htmlFor="content">Text</label>
-          <textarea id="content" name="content" maxLength={10000} />
+          <textarea id="content" className="input min-h-[180px]" name="content" maxLength={10000} />
         </div>
         <div className="field">
-          <label htmlFor="image">Image (optional, max 5MB)</label>
-          <input id="image" name="image" type="file" accept="image/*" />
+          <label htmlFor="image">Image</label>
+          <input id="image" className="input" name="image" type="file" accept="image/*" aria-describedby="image-hint" />
+          <span id="image-hint" className="hint">
+            Optional, up to 5 MB.
+          </span>
         </div>
         {filters?.length > 0 && (
           <div className="field">
             <label htmlFor="filter">Image filter</label>
-            <select id="filter" name="filter" defaultValue="">
-              <option value="">None</option>
+            <select id="filter" className="input" name="filter" defaultValue="">
+              <option value="">No filter</option>
               {filters.map((filter) => (
                 <option key={filter.id} value={filter.id}>
                   {filter.label || filter.name}
@@ -81,9 +85,12 @@ export default function CreatePost() {
             </select>
           </div>
         )}
-        <div className="actions">
-          <button className="btn" disabled={pending} type="submit">
+        <div className="form-actions">
+          <button className="btn btn-primary" disabled={pending} type="submit">
             {pending ? "Publishing…" : "Publish"}
+          </button>
+          <button className="btn btn-ghost" type="button" onClick={() => navigate(-1)}>
+            Cancel
           </button>
         </div>
       </form>

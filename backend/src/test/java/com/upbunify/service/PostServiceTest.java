@@ -3,6 +3,7 @@ package com.upbunify.service;
 import com.upbunify.dto.OptimizedImageResult;
 import com.upbunify.dto.PostDto;
 import com.upbunify.dto.UpdatePostRequest;
+import com.upbunify.exception.ForbiddenException;
 import com.upbunify.model.Account;
 import com.upbunify.model.ImageStatus;
 import com.upbunify.model.Post;
@@ -21,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.*;
 import java.util.concurrent.Executor;
@@ -30,6 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -65,6 +68,9 @@ public class PostServiceTest {
     private ImageEditService imageEditService;
     @Mock
     private Executor imageThreadPool;
+    // Un mock ajunge: TransactionTemplate rulează callback-ul, iar commit-ul nu face nimic.
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void runImageCompressionInline() {
@@ -98,6 +104,7 @@ public class PostServiceTest {
         mockPost.setSubreddit(mockSubreddit);
 
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
+        when(subredditRepository.existsByName("test_sub")).thenReturn(true);
         when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(mockSubreddit));
         when(postRepository.save(any(Post.class))).thenReturn(mockPost);
 
@@ -139,6 +146,7 @@ public class PostServiceTest {
         String imageUrl = "https://bucket.s3.eu-central-1.amazonaws.com/images/photo.jpg";
 
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
+        when(subredditRepository.existsByName("test_sub")).thenReturn(true);
         when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(mockSubreddit));
         when(imageOptimizationService.downscaleForFiltering(image)).thenReturn(imageBytes);
         when(imageEditService.applyFilter(imageBytes, 2)).thenReturn(imageBytes);
@@ -174,19 +182,13 @@ public class PostServiceTest {
      */
     @Test
     public void testCreatePost_ImageUploadFailureDoesNotPersistPost() {
-        Account mockAccount = new Account();
-        mockAccount.setUsername("test_user");
-
-        Subreddit mockSubreddit = new Subreddit();
-        mockSubreddit.setName("test_sub");
-
         byte[] imageBytes = new byte[]{1, 2, 3, 4};
         MockMultipartFile image = new MockMultipartFile(
                 "image", "photo.jpg", "image/jpeg", imageBytes);
         OptimizedImageResult optimizedImage = new OptimizedImageResult(imageBytes, imageBytes.length, "image/jpeg");
 
-        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
-        when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(mockSubreddit));
+        // Contul și comunitatea se încarcă abia după upload, deci aici nu se ajunge la ele.
+        when(subredditRepository.existsByName("test_sub")).thenReturn(true);
         when(imageOptimizationService.downscaleForFiltering(image)).thenReturn(imageBytes);
         when(imageOptimizationService.optimize(imageBytes, "image/jpeg", imageBytes.length)).thenReturn(optimizedImage);
         when(imageUploadService.upload(any(), eq((long) imageBytes.length), eq("image/jpeg"), eq(".jpg")))
@@ -204,6 +206,19 @@ public class PostServiceTest {
 
         assertEquals("Image upload failed. Please try again.", exception.getMessage());
         verifyNoInteractions(postRepository);
+    }
+
+    /**
+     * Create a post with an image in a community that does not exist.
+     * Expected result: rejected before the image is processed or stored, so no orphan file is left in storage.
+     */
+    @Test
+    public void testCreatePost_UnknownCommunityStopsBeforeTheImage() {
+        MockMultipartFile image = new MockMultipartFile("image", "photo.jpg", "image/jpeg", new byte[]{1, 2, 3, 4});
+
+        assertThrows(IllegalArgumentException.class,
+                () -> postService.createPost("Test post", "content", "test_user", "missing_sub", image, null));
+        verifyNoInteractions(imageOptimizationService, imageUploadService, transactionManager);
     }
 
     /**
@@ -302,7 +317,7 @@ public class PostServiceTest {
         mockPost.setAuthor(mockAccount);
         mockPost.setSubreddit(mockSubreddit);
 
-        when(postRepository.findById(mockPost.getId())).thenReturn(Optional.of(mockPost));
+        when(postRepository.findByIdWithAuthorAndSubreddit(mockPost.getId())).thenReturn(Optional.of(mockPost));
         when(postRepository.save(any(Post.class))).thenReturn(mockPost);
         when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -328,7 +343,7 @@ public class PostServiceTest {
         UpdatePostRequest request = new UpdatePostRequest();
         request.setContent("New content");
 
-        when(postRepository.findById(post.getId())).thenReturn(Optional.of(post));
+        when(postRepository.findByIdWithAuthorAndSubreddit(post.getId())).thenReturn(Optional.of(post));
         when(postRepository.save(any(Post.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -336,6 +351,27 @@ public class PostServiceTest {
 
         assertEquals("Original title", editedPost.getTitle());
         assertEquals("New content", editedPost.getContent());
+    }
+
+    /**
+     * Someone else tries to edit a post.
+     * Expected result: 403 before any AI call or database transaction, so a stranger cannot spend AI calls.
+     */
+    @Test
+    public void testUpdatePost_strangerIsRejectedBeforeTheAi() {
+        Account author = new Account();
+        author.setUsername("test_user");
+        Post post = new Post();
+        post.setId(UUID.randomUUID());
+        post.setAuthor(author);
+        UpdatePostRequest request = new UpdatePostRequest();
+        request.setTitle("Hijacked title");
+
+        when(postRepository.findByIdWithAuthorAndSubreddit(post.getId())).thenReturn(Optional.of(post));
+
+        assertThrows(ForbiddenException.class, () -> postService.updatePost(post.getId(), request, "intruder"));
+        verify(aiService, never()).censorText(anyString());
+        verifyNoInteractions(transactionManager);
     }
 
     /**

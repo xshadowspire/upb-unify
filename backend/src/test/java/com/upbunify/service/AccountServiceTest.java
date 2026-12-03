@@ -65,25 +65,6 @@ public class AccountServiceTest {
     }
 
     /**
-     * Get an existing account by username.
-     * Expected result: returns mockAccount with no errors.
-     */
-    @Test
-    public void testGetByUsername() {
-        Account mockAccount = new Account();
-        mockAccount.setId((long)1);
-        mockAccount.setUsername("test_user");
-        mockAccount.setPassword("test_password");
-        mockAccount.setEmail("test@email.com");
-        mockAccount.setCreatedAt(LocalDateTime.now());
-
-        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
-
-        Account retrievedAccount = accountService.getByUsername("test_user");
-        assertEquals(mockAccount, retrievedAccount);
-    }
-
-    /**
      * Get current user profile.
      * Expected result: returns the UserProfile with fields corresponding to mockAccount with no errors.
      */

@@ -1,5 +1,6 @@
 package com.upbunify.controller;
 
+import com.jayway.jsonpath.JsonPath;
 import com.upbunify.dto.AccountDto;
 import com.upbunify.model.Account;
 import com.upbunify.model.CustomUserDetails;
@@ -92,15 +93,15 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     }
 
     /**
-     * Login into an existent account.
-     * Expected result: returns an AuthResponse object with no errors.
+     * Login into an existent account, typing the name with other letter case (a phone capitalizes the first letter).
+     * Expected result: returns an AuthResponse object with the stored name.
      * @throws Exception
      */
     @Test
     @Transactional
     public void testLogin() throws Exception {
         AccountDto.LoginRequest request = new AccountDto.LoginRequest();
-        request.setUsername("test_user");
+        request.setUsername("Test_user");
         request.setPassword("test_password");
 
         Account account = new Account();
@@ -211,6 +212,36 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         // Numele și emailul se eliberează, ca studentul să-și poată face din nou cont.
         assertFalse(accountRepository.existsByUsername("test_user"));
         assertFalse(accountRepository.existsByEmail("test@email.com"));
+    }
+
+    /**
+     * Delete an account, then let someone else register the freed name.
+     * Expected result: the deleted account's token does not log anyone into the new account.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testOldTokenDoesNotOpenNewAccountWithSameName() throws Exception {
+        String registration = "{\"username\":\"reused_name\",\"email\":\"%s@stud.acs.upb.ro\",\"password\":\"test_password\"}";
+        String oldToken = JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registration.formatted("first")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        mockMvc.perform(delete("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + oldToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"test_password\"}"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registration.formatted("second")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + oldToken))
+                .andExpect(status().isUnauthorized());
     }
 
     /**

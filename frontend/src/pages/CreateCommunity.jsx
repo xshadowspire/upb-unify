@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { communitiesApi } from "../api/client";
+import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
 export default function CreateCommunity() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return loading ? null : <Navigate to="/login" replace />;
 
   async function onSubmit(event) {
     event.preventDefault();
@@ -32,29 +33,38 @@ export default function CreateCommunity() {
   }
 
   return (
-    <main className="page">
-      <form className="card sidebar-card" onSubmit={onSubmit} style={{ maxWidth: 640 }}>
-        <h1>Create a community</h1>
-        {error && <div className="alert">{error}</div>}
+    <main id="main" className="shell page page-narrow">
+      <h1>New community</h1>
+      <form className="panel panel-pad mt-6" onSubmit={onSubmit}>
+        {error && <Alert className="mb-5">{error}</Alert>}
         <div className="field">
           <label htmlFor="name">Short name</label>
-          <input id="name" name="name" required minLength={3} maxLength={50} pattern="[a-zA-Z0-9_]+" placeholder="acs" />
+          <input id="name" className="input" name="name" required minLength={3} maxLength={50} pattern="[a-zA-Z0-9_]+" placeholder="acs" aria-describedby="name-hint" />
+          <span id="name-hint" className="hint">
+            Letters, numbers and underscores. It becomes the link, for example /c/acs, and cannot be changed later.
+          </span>
         </div>
         <div className="field">
           <label htmlFor="displayName">Display name</label>
-          <input id="displayName" name="displayName" required minLength={3} maxLength={50} placeholder="Automatică și Calculatoare" />
+          <input id="displayName" className="input" name="displayName" required minLength={3} maxLength={50} placeholder="Automatică și Calculatoare" />
         </div>
         <div className="field">
           <label htmlFor="description">Description</label>
-          <textarea id="description" name="description" required maxLength={500} />
+          <textarea id="description" className="input" name="description" required maxLength={500} />
         </div>
         <div className="field">
-          <label htmlFor="iconUrl">Icon URL (optional)</label>
-          <input id="iconUrl" name="iconUrl" type="url" maxLength={255} />
+          <label htmlFor="iconUrl">Icon URL</label>
+          <input id="iconUrl" className="input" name="iconUrl" type="url" maxLength={255} aria-describedby="icon-hint" />
+          <span id="icon-hint" className="hint">
+            Optional. A square image works best.
+          </span>
         </div>
-        <div className="actions">
-          <button className="btn" disabled={pending} type="submit">
+        <div className="form-actions">
+          <button className="btn btn-primary" disabled={pending} type="submit">
             {pending ? "Creating…" : "Create community"}
+          </button>
+          <button className="btn btn-ghost" type="button" onClick={() => navigate(-1)}>
+            Cancel
           </button>
         </div>
       </form>

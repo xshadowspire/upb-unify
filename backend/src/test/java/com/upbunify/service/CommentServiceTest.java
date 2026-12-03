@@ -12,6 +12,7 @@ import com.upbunify.repository.VoteRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -19,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +30,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +62,9 @@ public class CommentServiceTest {
     private SecurityContext securityContext;
     @Mock
     private Authentication authentication;
+    // Un mock ajunge: TransactionTemplate rulează callback-ul, iar commit-ul nu face nimic.
+    @Mock
+    private PlatformTransactionManager transactionManager;
     @AfterEach
     public void tearDown() {
         SecurityContextHolder.clearContext();
@@ -361,12 +367,33 @@ public class CommentServiceTest {
      */
     @Test
     public void testCreateComment_tooLongAfterFormattingIsRejected() {
-        Post post = authenticatedUserAndPost();
         when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThrows(IllegalArgumentException.class, () -> commentService.createComment(
-                post.getId(), new CreateCommentRequest("/s{" + "a".repeat(990) + "}", null)));
-        verifyNoInteractions(commentRepository);
+                UUID.randomUUID(), new CreateCommentRequest("/s{" + "a".repeat(990) + "}", null)));
+        // Lungimea se verifică înaintea oricărui acces la baza de date.
+        verifyNoInteractions(commentRepository, transactionManager);
+    }
+
+    /**
+     * Create a comment while the AI censor may be slow.
+     * Expected result: the AI runs before the database transaction opens, so it never holds a connection.
+     */
+    @Test
+    public void testCreateComment_aiRunsBeforeTheTransaction() {
+        Post post = authenticatedUserAndPost();
+        when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(commentRepository.save(any(Comment.class))).thenAnswer(invocation -> {
+            Comment comment = invocation.getArgument(0);
+            comment.setId(UUID.randomUUID());
+            return comment;
+        });
+
+        commentService.createComment(post.getId(), new CreateCommentRequest("Test comment", null));
+
+        InOrder order = inOrder(aiService, transactionManager);
+        order.verify(aiService).censorText("Test comment");
+        order.verify(transactionManager).getTransaction(any());
     }
 
     private Post authenticatedUserAndPost() {

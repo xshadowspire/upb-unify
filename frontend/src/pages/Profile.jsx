@@ -1,41 +1,49 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
+import { LogOut } from "lucide-react";
 import { authApi } from "../api/client";
+import { Alert, Avatar } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
 export default function Profile() {
-  const { user, setUser, logout } = useAuth();
+  const { user, loading, setUser, logout } = useAuth();
   const navigate = useNavigate();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return loading ? null : <Navigate to="/login" replace />;
+
+  function report(text) {
+    setError("");
+    setMessage(text);
+  }
 
   async function saveProfile(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setError("");
     try {
       const updated = await authApi.updateMe({
         displayName: String(form.get("displayName") || "").trim(),
         avatarUrl: String(form.get("avatarUrl") || "").trim(),
       });
       setUser(updated);
-      setMessage("Profile updated.");
+      report("Profile saved.");
     } catch (err) {
+      setMessage("");
       setError(err.message);
     }
   }
 
   async function changePassword(event) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setError("");
+    const formElement = event.currentTarget; // read before await: React clears currentTarget afterwards
+    const form = new FormData(formElement);
     try {
       await authApi.changePassword(form.get("currentPassword"), form.get("newPassword"));
-      setMessage("Password changed.");
-      event.currentTarget.reset();
+      formElement.reset();
+      report("Password changed.");
     } catch (err) {
+      setMessage("");
       setError(err.message);
     }
   }
@@ -43,65 +51,103 @@ export default function Profile() {
   async function deleteAccount(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (!window.confirm("Delete your account and all of your content?")) return;
+    if (!window.confirm("Delete your account and everything you posted? This cannot be undone.")) return;
     try {
       await authApi.deleteMe(form.get("password"));
       logout();
       navigate("/");
     } catch (err) {
+      setMessage("");
       setError(err.message);
     }
   }
 
   return (
-    <main className="page" style={{ maxWidth: 640 }}>
-      <h1>Your profile</h1>
-      {message && <p className="muted">{message}</p>}
-      {error && <div className="alert">{error}</div>}
+    <main id="main" className="shell page page-narrow">
+      <div className="flex flex-wrap items-center gap-4">
+        <Avatar user={user} size={56} />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate">{user.displayName || user.username}</h1>
+          <div className="meta mt-1">
+            <span>{user.username}</span>
+            <span>{user.email}</span>
+          </div>
+        </div>
+        <button
+          className="btn btn-secondary"
+          type="button"
+          onClick={() => {
+            logout();
+            navigate("/");
+          }}
+        >
+          <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
+          Log out
+        </button>
+      </div>
 
-      <form className="card sidebar-card" onSubmit={saveProfile} style={{ marginTop: 16 }}>
-        <h3>Account</h3>
-        <p className="muted">u/{user.username} · {user.email}</p>
+      {message && (
+        <Alert tone="success" className="mt-6">
+          {message}
+        </Alert>
+      )}
+      {error && <Alert className="mt-6">{error}</Alert>}
+
+      <form className="panel panel-pad mt-6" onSubmit={saveProfile}>
+        <h2 className="mb-5">Profile</h2>
         <div className="field">
           <label htmlFor="displayName">Display name</label>
-          <input id="displayName" name="displayName" defaultValue={user.displayName || ""} maxLength={50} />
+          <input id="displayName" className="input" name="displayName" defaultValue={user.displayName || ""} maxLength={50} />
         </div>
         <div className="field">
           <label htmlFor="avatarUrl">Avatar URL</label>
-          <input id="avatarUrl" name="avatarUrl" defaultValue={user.avatarUrl || ""} maxLength={255} />
+          <input id="avatarUrl" className="input" name="avatarUrl" type="url" defaultValue={user.avatarUrl || ""} maxLength={255} />
         </div>
-        <div className="actions">
-          <button className="btn" type="submit">
+        <div className="form-actions">
+          <button className="btn btn-primary" type="submit">
             Save profile
           </button>
         </div>
       </form>
 
-      <form className="card sidebar-card" onSubmit={changePassword} style={{ marginTop: 16 }}>
-        <h3>Password</h3>
+      <form className="panel panel-pad mt-4" onSubmit={changePassword}>
+        <h2 className="mb-5">Password</h2>
         <div className="field">
           <label htmlFor="currentPassword">Current password</label>
-          <input id="currentPassword" name="currentPassword" type="password" required />
+          <input id="currentPassword" className="input" name="currentPassword" type="password" required autoComplete="current-password" />
         </div>
         <div className="field">
           <label htmlFor="newPassword">New password</label>
-          <input id="newPassword" name="newPassword" type="password" required minLength={8} />
+          <input
+            id="newPassword"
+            className="input"
+            name="newPassword"
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            aria-describedby="new-password-hint"
+          />
+          <span id="new-password-hint" className="hint">
+            At least 8 characters.
+          </span>
         </div>
-        <div className="actions">
-          <button className="btn ghost" type="submit">
+        <div className="form-actions">
+          <button className="btn btn-secondary" type="submit">
             Change password
           </button>
         </div>
       </form>
 
-      <form className="card sidebar-card" onSubmit={deleteAccount} style={{ marginTop: 16 }}>
-        <h3>Delete account</h3>
+      <form className="panel panel-pad mt-4" onSubmit={deleteAccount}>
+        <h2>Delete account</h2>
+        <p className="mb-5 mt-1 text-[15px] text-muted">This removes your account and everything you posted. It cannot be undone.</p>
         <div className="field">
-          <label htmlFor="password">Confirm with password</label>
-          <input id="password" name="password" type="password" required />
+          <label htmlFor="password">Confirm with your password</label>
+          <input id="password" className="input" name="password" type="password" required autoComplete="current-password" />
         </div>
-        <div className="actions">
-          <button className="btn danger" type="submit">
+        <div className="form-actions">
+          <button className="btn btn-danger" type="submit">
             Delete account
           </button>
         </div>

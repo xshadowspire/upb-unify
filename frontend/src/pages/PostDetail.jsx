@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, MessageCircle, Pencil, Trash2 } from "lucide-react";
 import { commentsApi, postsApi } from "../api/client";
-import CommentThread from "../components/CommentThread";
+import CommentThread, { countComments } from "../components/CommentThread";
+import { PostImage } from "../components/PostCard";
 import VoteBar from "../components/VoteBar";
+import { Alert, CommunityCode, TimeAgo, commentsLabel } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-import { formatRelative } from "../utils/format";
+
+const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
 
 export default function PostDetail() {
   const { id } = useParams();
@@ -15,6 +19,7 @@ export default function PostDetail() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [commentText, setCommentText] = useState("");
+  const [freshId, setFreshId] = useState(null);
 
   async function load() {
     const [nextPost, nextComments] = await Promise.all([postsApi.get(id), commentsApi.list(id)]);
@@ -26,12 +31,25 @@ export default function PostDetail() {
     load().catch((err) => setError(err.message));
   }, [id]);
 
-  async function votePost(voteType) {
+  // Every action reports its failure in the page instead of failing silently, and tells the caller
+  // whether it worked, so a form clears only after its text was saved.
+  const act = (fn) => async (...args) => {
+    setError("");
+    try {
+      await fn(...args);
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    }
+  };
+
+  const votePost = act(async (voteType) => {
     const result = await postsApi.vote(id, voteType);
     setPost((current) => ({ ...current, ...result }));
-  }
+  });
 
-  async function savePost(event) {
+  const savePost = act(async (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const updated = await postsApi.update(id, {
@@ -40,85 +58,95 @@ export default function PostDetail() {
     });
     setPost(updated);
     setEditing(false);
-  }
+  });
 
-  async function removePost() {
-    if (!window.confirm("Delete this post?")) return;
+  const removePost = act(async () => {
+    if (!window.confirm("Delete this post and its comments? This cannot be undone.")) return;
     await postsApi.remove(id);
     navigate("/");
-  }
+  });
 
-  async function addComment(parentId, content) {
-    await commentsApi.create(id, content, parentId);
+  const addComment = act(async (parentId, content) => {
+    const created = await commentsApi.create(id, content, parentId);
     await load();
-  }
-
-  if (error && !post) {
-    return (
-      <main className="page">
-        <div className="alert">{error}</div>
-      </main>
-    );
-  }
+    setFreshId(created?.id ?? null);
+    if (!parentId) setCommentText("");
+  });
 
   if (!post) {
     return (
-      <main className="page">
-        <div className="card empty">Loading post…</div>
+      <main id="main" className="shell page page-narrow">
+        {error ? (
+          <Alert>{error}</Alert>
+        ) : (
+          <div className="panel panel-pad" aria-busy="true" aria-label="Loading post">
+            <span className="skeleton h-4 w-48" />
+            <span className="skeleton mt-4 h-8 w-4/5" />
+            <span className="skeleton mt-4 h-4 w-full" />
+            <span className="skeleton mt-2 h-4 w-3/4" />
+          </div>
+        )}
       </main>
     );
   }
 
   const mine = user?.username === post.author;
+  const total = countComments(comments);
 
   return (
-    <main className="page" style={{ maxWidth: 820 }}>
-      <article className="card post-card">
-        <VoteBar score={post.score} userVote={post.userVote} disabled={!user} onVote={votePost} />
-        <div className="post-body">
-          <div className="meta">
-            <Link to={`/c/${post.subreddit}`}>c/{post.subreddit}</Link>
-            <span>· u/{post.author} · {formatRelative(post.createdAt)}</span>
-          </div>
-          {editing ? (
-            <form onSubmit={savePost}>
-              <div className="field">
-                <input name="title" defaultValue={post.title} required minLength={3} maxLength={150} />
-              </div>
-              <div className="field">
-                <textarea name="content" defaultValue={post.content || ""} maxLength={10000} />
-              </div>
-              <div className="actions">
-                <button className="btn small" type="submit">
-                  Save
-                </button>
-                <button className="btn ghost small" type="button" onClick={() => setEditing(false)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <h1 className="post-title">{post.title}</h1>
-              {post.content ? <p className="post-content">{post.content}</p> : null}
-            </>
-          )}
-          {post.imageStatus === "PENDING" && (
-            <div className="post-image">
-              <div className="image-pending">Image is processing…</div>
+    <main id="main" className="shell page page-narrow">
+      <Link to={`/c/${post.subreddit}`} className="mb-4 inline-flex min-h-6 items-center gap-1.5 text-sm text-muted hover:text-fg">
+        <ArrowLeft {...small} />
+        Back to {post.subreddit}
+      </Link>
+      {error && <Alert className="mb-4">{error}</Alert>}
+
+      <article className="panel panel-pad">
+        <div className="meta">
+          <CommunityCode name={post.subreddit} />
+          <span className="author">{post.author}</span>
+          <TimeAgo value={post.createdAt} />
+        </div>
+        {editing ? (
+          <form className="reveal mt-5" onSubmit={savePost}>
+            <div className="field">
+              <label htmlFor="title">Title</label>
+              <input id="title" className="input" name="title" defaultValue={post.title} required minLength={3} maxLength={150} />
             </div>
-          )}
-          {post.imageUrl && post.imageStatus !== "FAILED" && post.imageStatus !== "PENDING" && (
-            <div className="post-image">
-              <img src={post.imageUrl} alt="" />
+            <div className="field">
+              <label htmlFor="content">Text</label>
+              <textarea id="content" className="input" name="content" defaultValue={post.content || ""} maxLength={10000} />
             </div>
-          )}
+            <div className="form-actions">
+              <button className="btn btn-primary" type="submit">
+                Save changes
+              </button>
+              <button className="btn btn-ghost" type="button" onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <h1 className="mt-3">{post.title}</h1>
+            {post.content ? <p className="prose-body mt-4">{post.content}</p> : null}
+          </>
+        )}
+        <PostImage post={post} />
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          <VoteBar layout="row" score={post.score} userVote={post.userVote} disabled={!user} onVote={votePost} />
+          <a href="#comments" className="btn btn-ghost btn-sm">
+            <MessageCircle {...small} />
+            {commentsLabel(total)}
+          </a>
           {mine && !editing && (
-            <div className="actions">
-              <button className="btn ghost small" type="button" onClick={() => setEditing(true)}>
+            <div className="ml-auto flex gap-1">
+              <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
+                <Pencil {...small} />
                 Edit
               </button>
-              <button className="btn danger small" type="button" onClick={removePost}>
+              <button className="btn btn-ghost btn-sm" type="button" onClick={removePost}>
+                <Trash2 {...small} />
                 Delete
               </button>
             </div>
@@ -126,49 +154,61 @@ export default function PostDetail() {
         </div>
       </article>
 
-      <section className="card sidebar-card" style={{ marginTop: 16 }}>
-        <h3>Comments</h3>
+      <section id="comments" className="panel panel-pad mt-6 scroll-mt-20" aria-labelledby="comments-title">
+        <h2 id="comments-title">
+          Comments <span className="num font-normal text-muted">{total}</span>
+        </h2>
         {user ? (
           <form
+            className="mt-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!commentText.trim()) return;
-              addComment(null, commentText.trim()).then(() => setCommentText(""));
+              if (commentText.trim()) addComment(null, commentText.trim());
             }}
           >
-            <div className="field">
-              <textarea
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                placeholder="Share a thought"
-                maxLength={1000}
-              />
+            <label className="sr-only" htmlFor="new-comment">
+              Write a comment
+            </label>
+            <textarea
+              id="new-comment"
+              className="input"
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Write a comment"
+              maxLength={1000}
+            />
+            <div className="mt-3 flex justify-end">
+              <button className="btn btn-primary" type="submit" disabled={!commentText.trim()}>
+                Comment
+              </button>
             </div>
-            <button className="btn small" type="submit">
-              Comment
-            </button>
           </form>
         ) : (
-          <p className="muted">
-            <Link to="/login">Log in</Link> to comment.
+          <p className="mt-3 text-muted">
+            <Link className="text-link" to="/login">
+              Log in
+            </Link>{" "}
+            to comment.
           </p>
         )}
         <CommentThread
           comments={comments}
           user={user}
-          onVote={async (commentId, voteType) => {
+          freshId={freshId}
+          onVote={act(async (commentId, voteType) => {
             await commentsApi.vote(commentId, voteType);
             await load();
-          }}
+          })}
           onReply={(parentId, content) => addComment(parentId, content)}
-          onEdit={async (commentId, content) => {
+          onEdit={act(async (commentId, content) => {
             await commentsApi.update(commentId, content);
             await load();
-          }}
-          onDelete={async (commentId) => {
+          })}
+          onDelete={act(async (commentId) => {
+            if (!window.confirm("Delete this comment?")) return;
             await commentsApi.remove(commentId);
             await load();
-          }}
+          })}
         />
       </section>
     </main>

@@ -1,0 +1,2 @@
+# Scripturile bash trebuie să aibă LF: cu CRLF (core.autocrlf pe Windows) bash pică la "\r".
+*.sh text eol=lf

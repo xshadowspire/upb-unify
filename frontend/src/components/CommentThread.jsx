@@ -1,121 +1,143 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Pencil, Reply, Trash2 } from "lucide-react";
 import VoteBar from "./VoteBar";
-import { formatRelative } from "../utils/format";
+import { TimeAgo } from "./ui";
 
-function CommentItem({ comment, user, onVote, onReply, onEdit, onDelete }) {
+const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
+
+function CommentItem({ comment, user, freshId, onVote, onReply, onEdit, onDelete }) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(comment.content);
   const mine = user?.username === comment.author;
+  const fresh = comment.id === freshId;
+  const self = useRef(null);
+
+  // A comment you just posted is brought into view, then its wash (CSS .is-fresh) fades out.
+  useEffect(() => {
+    if (!fresh) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    self.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [fresh]);
 
   return (
-    <div className="comment">
-      <div style={{ display: "grid", gridTemplateColumns: "44px minmax(0, 1fr)" }}>
-        <VoteBar
-          score={comment.score}
-          userVote={comment.userVote}
-          disabled={!user}
-          onVote={(type) => onVote(comment.id, type)}
-        />
-        <div>
-          <div className="comment-head">
-            <strong>u/{comment.author}</strong>
-            <span className="muted">{formatRelative(comment.createdAt)}</span>
-          </div>
-          {editing ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                onEdit(comment.id, draft);
-                setEditing(false);
-              }}
-            >
-              <div className="field">
-                <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} />
-              </div>
-              <div className="actions">
-                <button className="btn small" type="submit">
-                  Save
-                </button>
-                <button className="btn ghost small" type="button" onClick={() => setEditing(false)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : (
-            <p className="post-content">{comment.content}</p>
-          )}
-          <div className="actions">
-            {user && (
-              <button className="btn ghost small" type="button" onClick={() => setReplyOpen((v) => !v)}>
-                Reply
-              </button>
-            )}
-            {mine && (
-              <>
-                <button className="btn ghost small" type="button" onClick={() => setEditing(true)}>
-                  Edit
-                </button>
-                <button className="btn ghost small" type="button" onClick={() => onDelete(comment.id)}>
-                  Delete
-                </button>
-              </>
-            )}
-          </div>
-          {replyOpen && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!reply.trim()) return;
-                onReply(comment.id, reply.trim());
-                setReply("");
-                setReplyOpen(false);
-              }}
-            >
-              <div className="field">
-                <textarea
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                  placeholder="Write a reply"
-                  maxLength={1000}
-                />
-              </div>
-              <button className="btn small" type="submit">
-                Post reply
-              </button>
-            </form>
-          )}
-        </div>
+    <li ref={self} className={`comment${fresh ? " is-fresh" : ""}`}>
+      <div className="meta">
+        <span className="author">{comment.author}</span>
+        <TimeAgo value={comment.createdAt} />
       </div>
+      {editing ? (
+        <form
+          className="reveal mt-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await onEdit(comment.id, draft)) setEditing(false); // on failure the form stays open with the text
+          }}
+        >
+          <label className="sr-only" htmlFor={`edit-${comment.id}`}>
+            Edit comment
+          </label>
+          <textarea id={`edit-${comment.id}`} className="input" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} />
+          <div className="mt-2 flex gap-2">
+            <button className="btn btn-primary btn-sm" type="submit">
+              Save
+            </button>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p className="prose-body mt-1">{comment.content}</p>
+      )}
+      <div className="comment-actions">
+        <VoteBar layout="inline" score={comment.score} userVote={comment.userVote} disabled={!user} onVote={(type) => onVote(comment.id, type)} />
+        {user && (
+          <button className="btn btn-ghost btn-sm" type="button" aria-expanded={replyOpen} onClick={() => setReplyOpen((v) => !v)}>
+            <Reply {...small} />
+            Reply
+          </button>
+        )}
+        {mine && !editing && (
+          <>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
+              <Pencil {...small} />
+              Edit
+            </button>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => onDelete(comment.id)}>
+              <Trash2 {...small} />
+              Delete
+            </button>
+          </>
+        )}
+      </div>
+      {replyOpen && (
+        <form
+          className="reveal mt-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!reply.trim()) return;
+            if (await onReply(comment.id, reply.trim())) {
+              setReply("");
+              setReplyOpen(false);
+            }
+          }}
+        >
+          <label className="sr-only" htmlFor={`reply-${comment.id}`}>
+            Reply to {comment.author}
+          </label>
+          <textarea
+            id={`reply-${comment.id}`}
+            className="input"
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+            placeholder={`Reply to ${comment.author}`}
+            maxLength={1000}
+          />
+          <div className="mt-2 flex gap-2">
+            <button className="btn btn-primary btn-sm" type="submit">
+              Post reply
+            </button>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setReplyOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
       {comment.replies?.length > 0 && (
-        <div className="replies">
+        <ul className="comment-list mt-1">
           {comment.replies.map((child) => (
             <CommentItem
               key={child.id}
               comment={child}
               user={user}
+              freshId={freshId}
               onVote={onVote}
               onReply={onReply}
               onEdit={onEdit}
               onDelete={onDelete}
             />
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </li>
   );
 }
 
 export default function CommentThread(props) {
   if (!props.comments?.length) {
-    return <div className="empty">No comments yet. Start the discussion.</div>;
+    return <p className="mt-4 text-muted">No comments yet. Start the discussion.</p>;
   }
   return (
-    <div>
+    <ul className="comment-list">
       {props.comments.map((comment) => (
         <CommentItem key={comment.id} comment={comment} {...props} />
       ))}
-    </div>
+    </ul>
   );
+}
+
+export function countComments(list = []) {
+  return list.reduce((sum, c) => sum + 1 + countComments(c.replies), 0);
 }

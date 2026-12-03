@@ -10,8 +10,6 @@ import org.aspectj.lang.Signature;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import java.util.TimeZone;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -25,7 +23,7 @@ public class RateLimitAspectTest {
     @Test
     public void loginLimitFitsALabBehindOneIpAndIsPerIp() throws Throwable {
         RateLimit loginLimit = AuthenticationController.class
-                .getMethod("login", AccountDto.LoginRequest.class, TimeZone.class)
+                .getMethod("login", AccountDto.LoginRequest.class)
                 .getAnnotation(RateLimit.class);
         MockHttpServletRequest request = new MockHttpServletRequest();
         RateLimitAspect aspect = new RateLimitAspect(request, new AuthenticationService(null));

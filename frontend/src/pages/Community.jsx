@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, MessagesSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { communitiesApi, postsApi } from "../api/client";
-import PostCard from "../components/PostCard";
+import PostList from "../components/PostList";
+import { Alert, CommunityCode, EmptyState } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-import { initials } from "../utils/format";
+
+const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
 
 export default function Community() {
   const { name } = useParams();
@@ -20,6 +23,7 @@ export default function Community() {
   useEffect(() => {
     let cancelled = false;
     setError("");
+    setCommunity(null);
     Promise.all([
       communitiesApi.get(name),
       postsApi.byCommunity(name),
@@ -55,8 +59,12 @@ export default function Community() {
 
   async function vote(postId, voteType) {
     if (!user) return;
-    const result = await postsApi.vote(postId, voteType);
-    setPosts((current) => current.map((post) => (post.id === postId ? { ...post, ...result } : post)));
+    try {
+      const result = await postsApi.vote(postId, voteType);
+      setPosts((current) => current.map((post) => (post.id === postId ? { ...post, ...result } : post)));
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   async function saveCommunity(event) {
@@ -76,89 +84,129 @@ export default function Community() {
   }
 
   async function removeCommunity() {
-    if (!window.confirm("Delete this community?")) return;
-    await communitiesApi.remove(name);
-    navigate("/communities");
+    if (!window.confirm(`Delete the community ${name} and all of its posts? This cannot be undone.`)) return;
+    try {
+      await communitiesApi.remove(name);
+      navigate("/communities");
+    } catch (err) {
+      setError(err.message);
+    }
   }
+
+  const back = (
+    <Link to="/communities" className="mb-4 inline-flex min-h-6 items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <ArrowLeft {...small} />
+      Communities
+    </Link>
+  );
 
   if (error && !community) {
     return (
-      <main className="page">
-        <div className="alert">{error}</div>
-      </main>
-    );
-  }
-
-  if (!community) {
-    return (
-      <main className="page">
-        <div className="card empty">Loading community…</div>
+      <main id="main" className="shell page page-narrow">
+        {back}
+        <Alert>{error}</Alert>
       </main>
     );
   }
 
   return (
-    <main className="page">
-      <section className="card sidebar-card" style={{ marginBottom: 20 }}>
-        <div className="community-header">
-          <span className="icon-circle" style={{ width: 56, height: 56, fontSize: "1rem" }}>
-            {community.iconUrl ? <img src={community.iconUrl} alt="" /> : initials(community.displayName || community.name)}
-          </span>
-          <div style={{ flex: 1 }}>
-            <h1>{community.displayName || community.name}</h1>
-            <div className="muted">c/{community.name}</div>
-            <p>{community.description}</p>
-            <div className="actions">
+    <main id="main" className="shell page page-narrow">
+      {back}
+      <header className="panel panel-pad mb-6">
+        {community ? (
+          <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+                {community.iconUrl && <img src={community.iconUrl} alt="" className="h-14 w-14 rounded-md object-cover" />}
+                <CommunityCode name={community.name} large link={false} />
+                <span className="num text-sm text-muted">
+                  {community.postCount || 0} {community.postCount === 1 ? "post" : "posts"}
+                </span>
+              </div>
+              <h1 className="mt-4">{community.displayName || community.name}</h1>
+              {community.description && <p className="prose-body mt-2 text-muted">{community.description}</p>}
+            </div>
+            <div className="flex flex-wrap gap-2">
               {user && (
-                <Link className="btn small" to={`/submit?community=${encodeURIComponent(community.name)}`}>
-                  New post
+                <Link className="btn btn-secondary" to={`/submit?community=${encodeURIComponent(community.name)}`}>
+                  <Plus {...small} />
+                  Post here
                 </Link>
               )}
               {owned && (
                 <>
-                  <button className="btn ghost small" type="button" onClick={() => setEditing((v) => !v)}>
+                  <button className="btn btn-ghost" type="button" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+                    <Pencil {...small} />
                     Edit
                   </button>
-                  <button className="btn danger small" type="button" onClick={removeCommunity}>
+                  <button className="btn btn-danger" type="button" onClick={removeCommunity}>
+                    <Trash2 {...small} />
                     Delete
                   </button>
                 </>
               )}
             </div>
           </div>
-        </div>
-        {editing && (
-          <form onSubmit={saveCommunity}>
+        ) : (
+          <div aria-busy="true" aria-label="Loading community">
+            <span className="skeleton h-14 w-32" />
+            <span className="skeleton mt-4 h-7 w-2/3" />
+            <span className="skeleton mt-3 h-4 w-full max-w-md" />
+          </div>
+        )}
+        {editing && community && (
+          <form className="reveal mt-6 border-t border-line pt-6" onSubmit={saveCommunity}>
+            {error && <Alert className="mb-5">{error}</Alert>}
             <div className="field">
-              <label>Display name</label>
-              <input name="displayName" defaultValue={community.displayName} required minLength={3} maxLength={50} />
+              <label htmlFor="displayName">Display name</label>
+              <input id="displayName" className="input" name="displayName" defaultValue={community.displayName} required minLength={3} maxLength={50} />
             </div>
             <div className="field">
-              <label>Description</label>
-              <textarea name="description" defaultValue={community.description} maxLength={500} />
+              <label htmlFor="description">Description</label>
+              <textarea id="description" className="input" name="description" defaultValue={community.description} maxLength={500} />
             </div>
             <div className="field">
-              <label>Icon URL</label>
-              <input name="iconUrl" defaultValue={community.iconUrl || ""} maxLength={255} />
+              <label htmlFor="iconUrl">Icon URL</label>
+              <input id="iconUrl" className="input" name="iconUrl" type="url" defaultValue={community.iconUrl || ""} maxLength={255} />
+              <span className="hint">Optional. A square image works best.</span>
             </div>
-            <div className="actions">
-              <button className="btn small" type="submit">
-                Save
+            <div className="form-actions">
+              <button className="btn btn-primary" type="submit">
+                Save changes
+              </button>
+              <button className="btn btn-ghost" type="button" onClick={() => setEditing(false)}>
+                Cancel
               </button>
             </div>
           </form>
         )}
-      </section>
-      <div className="stack">
-        {posts.map((post) => (
-          <PostCard key={post.id} post={post} canVote={Boolean(user)} onVote={(type) => vote(post.id, type)} />
-        ))}
-        {!posts.length && <div className="card empty">No posts in this community yet.</div>}
-        {nextCursor && (
-          <button type="button" className="btn ghost" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? "Loading…" : "Load more"}
-          </button>
-        )}
+      </header>
+
+      <div>
+        {error && community && !editing && <Alert className="mb-4">{error}</Alert>}
+        <PostList
+          posts={posts}
+          loading={!community}
+          canVote={Boolean(user)}
+          onVote={vote}
+          empty={
+            <EmptyState
+              icon={MessagesSquare}
+              action={
+                user && (
+                  <Link className="btn btn-secondary" to={`/submit?community=${encodeURIComponent(name)}`}>
+                    Write the first post
+                  </Link>
+                )
+              }
+            >
+              No posts in {name} yet.
+            </EmptyState>
+          }
+          nextCursor={nextCursor}
+          loadingMore={loadingMore}
+          onLoadMore={loadMore}
+        />
       </div>
     </main>
   );

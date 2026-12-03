@@ -4,6 +4,7 @@ import com.upbunify.config.JwtTokenProvider;
 import com.upbunify.dto.AccountDto;
 import com.upbunify.mapper.AccountMapper;
 import com.upbunify.model.Account;
+import com.upbunify.model.CustomUserDetails;
 import com.upbunify.service.AccountService;
 import com.upbunify.service.AuthenticationService;
 import org.junit.jupiter.api.Test;
@@ -12,7 +13,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -20,7 +20,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -58,15 +57,12 @@ public class AuthenticationControllerTest {
         request.setUsername("test_user");
         request.setPassword("test_password");
 
-        UserDetails mockUserDetails = User.withUsername("test_user")
-                .password("test_password")
-                .authorities("USER")
-                .build();
-
-        Authentication mockAuthentication = mock(Authentication.class);
-
         Account mockAccount = new Account();
         mockAccount.setUsername("test_user");
+        mockAccount.setPassword("test_password");
+        CustomUserDetails mockUserDetails = new CustomUserDetails(mockAccount);
+
+        Authentication mockAuthentication = mock(Authentication.class);
 
         AccountDto.UserInfo mockUser = new AccountDto.UserInfo();
         mockUser.setUsername("test_user");
@@ -80,8 +76,7 @@ public class AuthenticationControllerTest {
                 .thenReturn(mockAuthentication);
         when(mockAuthentication.getPrincipal()).thenReturn(mockUserDetails);
         when(jwtTokenProvider.generateToken(mockUserDetails)).thenReturn("mock_token");
-        when(accountService.getByUsername("test_user")).thenReturn(mockAccount);
-        when(accountMapper.toAuthResponse(any(Account.class), eq("mock_token"))).thenReturn(response);
+        when(accountMapper.toAuthResponse(mockAccount, "mock_token")).thenReturn(response);
 
         mockMvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)

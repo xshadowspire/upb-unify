@@ -1,50 +1,94 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Plus, Users } from "lucide-react";
 import { communitiesApi } from "../api/client";
+import { Alert, CommunityCode, EmptyState } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-import { initials } from "../utils/format";
 
 export default function Communities() {
   const { user } = useAuth();
-  const [communities, setCommunities] = useState([]);
+  const [communities, setCommunities] = useState(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     communitiesApi
       .list()
       .then(setCommunities)
-      .catch((err) => setError(err.message));
+      .catch((err) => {
+        setError(err.message);
+        setCommunities([]);
+      });
   }, []);
 
   return (
-    <main className="page">
-      <div className="community-header">
+    <main id="main" className="shell page page-narrow">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1>Communities</h1>
-          <p className="muted">Faculty groups, courses, and campus topics.</p>
+          <p className="mt-1 text-muted">Faculties, years, courses and clubs. Anyone can read every community.</p>
         </div>
         {user && (
-          <Link className="btn" to="/communities/new">
+          <Link className="btn btn-secondary" to="/communities/new">
+            <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
             New community
           </Link>
         )}
       </div>
-      {error && <div className="alert">{error}</div>}
-      <div className="stack" style={{ marginTop: 20 }}>
-        {communities.map((community) => (
-          <Link className="card sidebar-card community-row" key={community.id || community.name} to={`/c/${community.name}`}>
-            <span className="icon-circle">
-              {community.iconUrl ? <img src={community.iconUrl} alt="" /> : initials(community.displayName || community.name)}
-            </span>
-            <span>
-              <strong>{community.displayName || community.name}</strong>
-              <div className="muted">{community.description}</div>
-              <div className="muted">c/{community.name} · {community.postCount || 0} posts</div>
-            </span>
-          </Link>
-        ))}
-        {!communities.length && <div className="card empty">No communities yet.</div>}
-      </div>
+      {error && <Alert className="mb-4">{error}</Alert>}
+      {communities === null ? (
+        <div className="panel rows" aria-busy="true" aria-label="Loading communities">
+          {[0, 1, 2, 3].map((i) => (
+            <div className="flex gap-4 px-5 py-4" key={i}>
+              <span className="skeleton h-5 w-14" />
+              <div className="flex-1">
+                <span className="skeleton h-4 w-1/2" />
+                <span className="skeleton mt-2 h-4 w-4/5" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : communities.length === 0 ? (
+        // After a failed load the alert above speaks; "no communities yet" would be false.
+        !error && (
+          <div className="panel">
+            <EmptyState
+              icon={Users}
+              action={
+                user && (
+                  <Link className="btn btn-secondary" to="/communities/new">
+                    Create the first community
+                  </Link>
+                )
+              }
+            >
+              There are no communities yet.
+            </EmptyState>
+          </div>
+        )
+      ) : (
+        <ul className="panel rows overflow-hidden">
+          {communities.map((community) => (
+            <li key={community.id || community.name}>
+              {/* Phones: code and count share the first line and the text gets the full width; wider: three columns. */}
+              <Link
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1.5 px-5 py-4 hover:bg-surface-muted sm:grid-cols-[72px_minmax(0,1fr)_auto]"
+                to={`/c/${community.name}`}
+              >
+                <span className="flex min-w-0 sm:mt-0.5">
+                  <CommunityCode name={community.name} link={false} />
+                </span>
+                <span className="num whitespace-nowrap text-sm text-muted sm:order-last">
+                  {community.postCount || 0} {community.postCount === 1 ? "post" : "posts"}
+                </span>
+                <span className="col-span-2 min-w-0 sm:col-span-1">
+                  <span className="block font-semibold">{community.displayName || community.name}</span>
+                  {community.description && <span className="mt-0.5 line-clamp-2 block text-[15px] text-muted">{community.description}</span>}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </main>
   );
 }

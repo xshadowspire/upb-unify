@@ -80,6 +80,7 @@ Versiunile exacte și limitele free tier sunt în [docs/techstack.md](docs/techs
 | `frontend/` | SPA-ul React + Vite (se publică pe Netlify) |
 | `imageProcessor/` | Serviciul .NET care aplică filtre pe imagini |
 | `imageProcessor.Tests/` | Testele xUnit ale serviciului de filtre |
+| `scripts/` | Smoke testul end-to-end al API-ului pornit local |
 | `docs/` | Arhitectură, fluxuri, design, tehnologii |
 | `docker-compose.yml` | Baza de date și serviciile pentru dezvoltare locală |
 | `Dockerfile` | Imaginea backend-ului (și pentru arm64) |
@@ -143,6 +144,11 @@ Rulează în plus testele de integrare (`*IT`), care pornesc un Postgres în Doc
 dotnet test imageProcessor.Tests
 ```
 Testele serviciului de filtre (.NET 10 SDK). Fără SDK instalat local, le poți rula în containerul `mcr.microsoft.com/dotnet/sdk:10.0`.
+
+```powershell
+bash scripts/smoke-test.sh
+```
+Smoke testul trece prin tot API-ul pornit local (vezi [Rulare locală](#rulare-locală), pașii 1 și 2): conturi, comunități, postări cu imagine și filtru, comentarii, voturi, paginare, cereri simultane. Prinde ce testele de integrare nu pot: ele rulează fiecare test într-o tranzacție, așa că o asociere lazy citită în controller merge acolo și pică doar pe serverul real (`open-in-view` e oprit). Creează conturi de test în baza de date locală.
 
 ## Configurare pentru producție
 

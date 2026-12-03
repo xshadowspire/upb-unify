@@ -186,10 +186,10 @@ Detalii: [architecture.md §9](architecture.md#9-stratul-ai-ollama).
 ## 10. Probleme găsite în configurația actuală
 
 **Stare după Faza 0:**
-- **Rezolvate:** 1, 3, 4, 5, 6, 8, 10, 11.
+- **Rezolvate:** 1, 3, 4, 5, 6, 7, 8, 10, 11.
 - **9 (.NET 10):** verificat: imaginea se construiește și toate filtrele merg. ImageSharp rămâne pe 3.1.12 (vezi §4).
 - **2 (jjwt):** versiunile sunt aliniate la 0.12.6. Trecerea pe oauth2-resource-server se face în Faza 2, odată cu noul sistem de autentificare.
-- **7:** `JWT_SECRET` vine din env, dar `open-in-view` a rămas `true` până verificăm, cu testele de integrare, că nimic nu depinde de el.
+- **7:** `JWT_SECRET` vine din env, iar `open-in-view` e `false`. Testele de integrare rulează fiecare test într-o tranzacție, deci nu prind lazy loading în controllere; verificarea s-a făcut cu smoke testul pe backend-ul pornit local.
 
 Lista inițială:
 
