@@ -27,7 +27,9 @@ import com.upbunify.repository.SubredditRepository;
 import com.upbunify.util.TextFormatterUtil;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
@@ -65,7 +67,7 @@ public class PostService {
     private final Executor imageThreadPool;
     private final FastContentFilterService contentFilterService;
     private final AiService aiService;
-
+    private final TransactionTemplate transactionTemplate;
 
     public PostService(PostRepository postRepository,
                        SubredditRepository subredditRepository,
@@ -76,7 +78,8 @@ public class PostService {
                        ImageOptimizationService imageOptimizationService,
                        ImageEditService imageEditService,
                        @Qualifier("imageThreadPool") Executor imageThreadPool,
-                       FastContentFilterService contentFilterService, AiService aiService) {
+                       FastContentFilterService contentFilterService, AiService aiService,
+                       PlatformTransactionManager transactionManager) {
         this.postRepository = postRepository;
         this.subredditRepository = subredditRepository;
         this.accountRepository = accountRepository;
@@ -88,17 +91,23 @@ public class PostService {
         this.imageThreadPool = imageThreadPool;
         this.contentFilterService = contentFilterService;
         this.aiService = aiService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    @Transactional
+    // Fără @Transactional: AI-ul și imaginea durează secunde și n-au voie să țină ocupată o conexiune la baza de date.
+    // Scrierea de la final are tranzacția ei scurtă.
     public Post createPost(String title, String content, String authorUsername, String subredditName,
                           MultipartFile image, Integer filter) {
         validatePostTitle(title);
         validateContent(content);
-        // Verificat înainte de upload, ca un titlu prea lung să nu lase o imagine orfană în storage.
+        // Verificate înainte de upload, ca un titlu prea lung sau o comunitate inexistentă să nu lase o imagine orfană.
         String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(title));
         TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
         String formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(content));
+        if (!subredditRepository.existsByName(subredditName)) {
+            LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
+            throw new IllegalArgumentException("Subreddit not found");
+        }
 
         CompletableFuture<OptimizedImageResult> compressionFuture = null;
         if (image != null && !image.isEmpty()) {
@@ -109,7 +118,7 @@ public class PostService {
         }
 
         if(formattedContent != null && !formattedContent.isBlank() && formattedContent.length() > 100){
-            String aiSummary = aiService.generateSummary(title, content).join();
+            String aiSummary = aiService.generateSummary(title, content);
             // Rezumatul lipsește când AI-ul e dezactivat sau nu a răspuns.
             if (aiSummary != null && !aiSummary.isBlank()) {
                 String rawAIText = "/b{[AI Summary]:} " + "  \n\n" + aiSummary + "\r\n\r\n ──────────────────────── \r\n\r\n" + formattedContent;
@@ -117,42 +126,34 @@ public class PostService {
             }
         }
 
-        // Censor title and content asynchronously using the AI service
-        CompletableFuture<String> censorTitleFuture = aiService.censorText(formattedTitle);
-        CompletableFuture<String> censorContentFuture = aiService.censorText(formattedContent);
-        
-        String censoredTitle = censorTitleFuture.join();
-        String censoredContent = censorContentFuture.join();
+        String censoredTitle = aiService.censorText(formattedTitle);
+        String censoredContent = aiService.censorText(formattedContent);
 
-        
-        Account author = accountRepository.findByUsername(authorUsername)
-                .orElseThrow(() -> {
-                    LOGGER.warn("Create post failed: author not found with username: {}", authorUsername);
-                    return new IllegalArgumentException("Author not found");
-                });
+        OptimizedImageResult optimizedImage = compressionFuture == null ? null : awaitImageCompression(compressionFuture);
+        String imageUrl = optimizedImage == null ? null : uploadOptimizedImage(optimizedImage);
+        String postContent = optimizedImage == null
+                ? censoredContent
+                : appendImageOptimizationBadge(censoredContent, optimizedImage);
 
-        Subreddit subreddit = subredditRepository.findByName(subredditName)
-                .orElseThrow(() -> {
-                    LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
-                    return new IllegalArgumentException("Subreddit not found");
-                });
+        Post savedPost = transactionTemplate.execute(status -> {
+            Account author = accountRepository.findByUsername(authorUsername)
+                    .orElseThrow(() -> {
+                        LOGGER.warn("Create post failed: author not found with username: {}", authorUsername);
+                        return new IllegalArgumentException("Author not found");
+                    });
+            Subreddit subreddit = subredditRepository.findByName(subredditName)
+                    .orElseThrow(() -> {
+                        LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
+                        return new IllegalArgumentException("Subreddit not found");
+                    });
 
-        String imageUrl = null;
-        ImageStatus imageStatus = null;
-        if (compressionFuture != null) {
-            OptimizedImageResult optimizedImage = awaitImageCompression(compressionFuture);
-            imageUrl = uploadOptimizedImage(optimizedImage);
-            censoredContent = appendImageOptimizationBadge(censoredContent, optimizedImage);
-            imageStatus = ImageStatus.COMPLETED;
-        }
-
-        Post post = new Post(censoredTitle, censoredContent, author, subreddit, imageUrl, filter);
-        post.setImageStatus(imageStatus);
-        Post savedPost = postRepository.save(post);
-
-        PostVote upvote = new PostVote(author, savedPost, PostVote.UPVOTE);
-        postVoteRepository.save(upvote);
-        subredditRepository.changePostCount(subreddit.getId(), 1);
+            Post post = new Post(censoredTitle, postContent, author, subreddit, imageUrl, filter);
+            post.setImageStatus(imageUrl == null ? null : ImageStatus.COMPLETED);
+            Post saved = postRepository.save(post);
+            postVoteRepository.save(new PostVote(author, saved, PostVote.UPVOTE));
+            subredditRepository.changePostCount(subreddit.getId(), 1);
+            return saved;
+        });
 
         LOGGER.info("Post created successfully with ID: {} in subreddit: {} by author: {}", savedPost.getId(), subredditName, authorUsername);
         return savedPost;
@@ -204,7 +205,8 @@ public class PostService {
         return new PageResponse<>(toPostResponses(posts, currentUsername), nextCursor);
     }
 
-    @Transactional
+    // Fără @Transactional, ca createPost: autorul se verifică într-o citire scurtă (înaintea AI-ului, ca un străin
+    // să nu consume apeluri AI), cenzura rulează fără conexiune ocupată, iar scrierea are tranzacția ei.
     public Post updatePost(UUID id, UpdatePostRequest request, String currentUsername) {
         if (id == null) {
             LOGGER.warn("Update post failed: post ID is null");
@@ -219,7 +221,30 @@ public class PostService {
             throw new IllegalArgumentException("Request body cannot be null");
         }
 
-        Post post = postRepository.findById(id)
+        findOwnPost(id, currentUsername);
+        String newTitle = request.getTitle() == null ? null : censoredTitle(request.getTitle());
+        String newContent = request.getContent() == null ? null : censoredContent(request.getContent());
+
+        // Recitită în tranzacție: entitatea de dinaintea AI-ului e detașată.
+        Post savedPost = transactionTemplate.execute(status -> {
+            Post post = findOwnPost(id, currentUsername);
+            if (newTitle != null) {
+                post.setTitle(newTitle);
+            }
+            if (newContent != null) {
+                post.setContent(newContent);
+            }
+            post.setUpdatedAt(Instant.now());
+            return postRepository.save(post);
+        });
+        LOGGER.info(
+                "Post updated successfully with ID: {} by author: {}", id, currentUsername);
+        return savedPost;
+    }
+
+    /** Postarea cu autorul și comunitatea încărcate: controllerul le citește după ce tranzacția s-a închis. */
+    private Post findOwnPost(UUID id, String currentUsername) {
+        Post post = postRepository.findByIdWithAuthorAndSubreddit(id)
                 .orElseThrow(() -> {
                     LOGGER.warn(
                             "Update post failed: post not found with ID: {}", id);
@@ -231,24 +256,19 @@ public class PostService {
                     "Update post failed: user '{}' is not the author of post ID: {}", currentUsername, id);
             throw new ForbiddenException("Only the post author can update it");
         }
+        return post;
+    }
 
-        if (request.getTitle() != null) {
-            validatePostTitle(request.getTitle());
-            String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(request.getTitle().trim()));
-            TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
-            post.setTitle(aiService.censorText(formattedTitle).join());
-        }
-        if (request.getContent() != null) {
-            validateContent(request.getContent());
-            String formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(request.getContent()));
-            post.setContent(aiService.censorText(formattedContent).join());
-        }
+    private String censoredTitle(String title) {
+        validatePostTitle(title);
+        String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(title.trim()));
+        TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
+        return aiService.censorText(formattedTitle);
+    }
 
-        post.setUpdatedAt(Instant.now());
-        Post savedPost = postRepository.save(post);
-        LOGGER.info(
-                "Post updated successfully with ID: {} by author: {}", id, currentUsername);
-        return savedPost;
+    private String censoredContent(String content) {
+        validateContent(content);
+        return aiService.censorText(contentFilterService.sanitize(TextFormatterUtil.formatText(content)));
     }
 
     @Transactional(readOnly = true)

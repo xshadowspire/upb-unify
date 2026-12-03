@@ -12,14 +12,14 @@ import tools.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Rezumate și cenzurare cu un model AI.
  * <p>
  * Implicit e dezactivat ({@code app.ai.provider=none}): rezumatul lipsește, iar textul rămâne
  * neschimbat (filtrul regex din {@link FastContentFilterService} rulează oricum).
- * Integrarea cu Gemini rămâne doar până la Faza 6, când e înlocuită de Ollama.
+ * În Faza 6 Ollama devine modelul principal, iar Gemini rămâne ca rezervă (decizia D14).
+ * Apelurile sunt sincrone: fiecare așteaptă răspunsul, cel mult timeout-ul de mai jos.
  */
 @Service
 public class AiService {
@@ -46,9 +46,9 @@ public class AiService {
     /**
      * @return rezumatul într-o propoziție, sau {@code null} dacă AI-ul e dezactivat ori a eșuat
      */
-    public CompletableFuture<String> generateSummary(String title, String content) {
+    public String generateSummary(String title, String content) {
         if (!isEnabled()) {
-            return CompletableFuture.completedFuture(null);
+            return null;
         }
         try {
             String prompt = "Summarize the following forum post in one single, short sentence. " +
@@ -60,19 +60,19 @@ public class AiService {
             if (summary == null) {
                 LOGGER.warn("AI summary not available");
             }
-            return CompletableFuture.completedFuture(summary);
+            return summary;
         } catch (Exception e) {
             LOGGER.error("Error generating AI summary: {}", e.getMessage());
-            return CompletableFuture.completedFuture(null);
+            return null;
         }
     }
 
     /**
      * @return textul cenzurat, sau textul original dacă AI-ul e dezactivat ori a eșuat
      */
-    public CompletableFuture<String> censorText(String text) {
+    public String censorText(String text) {
         if (text == null || text.isBlank() || !isEnabled()) {
-            return CompletableFuture.completedFuture(text);
+            return text;
         }
 
         try {
@@ -103,12 +103,12 @@ public class AiService {
 
             if (censoredText == null) {
                 LOGGER.warn("Text censorship returned an empty response; keeping the original text");
-                return CompletableFuture.completedFuture(text);
+                return text;
             }
-            return CompletableFuture.completedFuture(censoredText);
+            return censoredText;
         } catch (Exception e) {
             LOGGER.error("Error censoring text: {}", e.getMessage());
-            return CompletableFuture.completedFuture(text);
+            return text;
         }
     }
 

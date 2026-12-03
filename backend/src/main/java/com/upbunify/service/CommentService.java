@@ -23,7 +23,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -47,6 +49,7 @@ public class CommentService {
     private final FastContentFilterService contentFilterService;
     private final AiService aiService;
     private final AuthenticationService authenticationService;
+    private final TransactionTemplate transactionTemplate;
 
     public CommentService(CommentRepository commentRepository,
                           VoteRepository voteRepository,
@@ -54,7 +57,8 @@ public class CommentService {
                           AccountRepository accountRepository,
                           FastContentFilterService contentFilterService,
                           AiService aiService,
-                          AuthenticationService authenticationService) {
+                          AuthenticationService authenticationService,
+                          PlatformTransactionManager transactionManager) {
         this.commentRepository = commentRepository;
         this.voteRepository = voteRepository;
         this.postRepository = postRepository;
@@ -62,67 +66,76 @@ public class CommentService {
         this.contentFilterService = contentFilterService;
         this.aiService = aiService;
         this.authenticationService = authenticationService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    @Transactional
+    // Fără @Transactional: cenzura AI poate dura secunde, deci rulează înainte de orice acces la baza de date
+    // și nu ține ocupată o conexiune.
     public CommentResponse createComment(UUID postId, CreateCommentRequest request) {
-        Account author = requireCurrentAccount();
-        Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new ResourceNotFoundException("Post not found: " + postId));
-        if (post.isDeleted()) {
-            throw new IllegalArgumentException("Comments cannot be added to a deleted post");
-        }
+        String censoredContent = censoredComment(request.content());
 
-        String formattedContent = contentFilterService.sanitize(
-                TextFormatterUtil.formatText(request.content().trim()));
-        TextFormatterUtil.requireMaxLength(formattedContent, MAX_COMMENT_LENGTH, "Comment");
-
-        String censoredContent = aiService.censorText(formattedContent).join();
-
-        Comment comment = new Comment(censoredContent, author, post);
-        if (request.parentId() == null) {
-            post.addComment(comment);
-        } else {
-            Comment parent = commentRepository.findByIdAndPost_Id(request.parentId(), postId)
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Parent comment not found on post: " + request.parentId()));
-            if (parent.isDeleted()) {
-                throw new IllegalArgumentException("Replies cannot be added to a deleted comment");
+        return transactionTemplate.execute(status -> {
+            Account author = requireCurrentAccount();
+            Post post = postRepository.findById(postId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Post not found: " + postId));
+            if (post.isDeleted()) {
+                throw new IllegalArgumentException("Comments cannot be added to a deleted post");
             }
-            parent.addReply(comment);
-        }
 
-        Comment saved = commentRepository.save(comment);
-        voteRepository.save(new CommentVote(saved, author, CommentVote.UPVOTE));
-        LOGGER.info("Comment created with ID: {} on post: {} by: {}",
-                saved.getId(), postId, author.getUsername());
-        return toResponse(saved, author);
+            Comment comment = new Comment(censoredContent, author, post);
+            if (request.parentId() == null) {
+                post.addComment(comment);
+            } else {
+                Comment parent = commentRepository.findByIdAndPost_Id(request.parentId(), postId)
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Parent comment not found on post: " + request.parentId()));
+                if (parent.isDeleted()) {
+                    throw new IllegalArgumentException("Replies cannot be added to a deleted comment");
+                }
+                parent.addReply(comment);
+            }
+
+            Comment saved = commentRepository.save(comment);
+            voteRepository.save(new CommentVote(saved, author, CommentVote.UPVOTE));
+            LOGGER.info("Comment created with ID: {} on post: {} by: {}",
+                    saved.getId(), postId, author.getUsername());
+            return toResponse(saved, author);
+        });
     }
 
-    @Transactional
+    // Fără @Transactional: autorul se verifică înaintea AI-ului (un străin nu consumă apeluri AI), iar
+    // comentariul se recitește în tranzacția de scriere, după cenzură.
     public CommentResponse updateComment(UUID commentId, UpdateCommentRequest request) {
-        Account currentAccount = requireCurrentAccount();
-        Comment comment = findComment(commentId);
+        transactionTemplate.executeWithoutResult(status -> findOwnComment(commentId, requireCurrentAccount()));
+        String censoredContent = censoredComment(request.content());
 
+        return transactionTemplate.execute(status -> {
+            Account currentAccount = requireCurrentAccount();
+            Comment comment = findOwnComment(commentId, currentAccount);
+            comment.editContent(censoredContent);
+            Comment saved = commentRepository.save(comment);
+            LOGGER.info("Comment updated with ID: {}", saved.getId());
+            return toResponse(saved, currentAccount);
+        });
+    }
+
+    private String censoredComment(String content) {
+        String formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(content.trim()));
+        TextFormatterUtil.requireMaxLength(formattedContent, MAX_COMMENT_LENGTH, "Comment");
+        return aiService.censorText(formattedContent);
+    }
+
+    private Comment findOwnComment(UUID commentId, Account account) {
+        Comment comment = findComment(commentId);
         if (comment.isDeleted()) {
             throw new IllegalArgumentException("Cannot update a deleted comment");
         }
-        if (!comment.isAuthoredBy(currentAccount)) {
+        if (!comment.isAuthoredBy(account)) {
             LOGGER.warn("Unauthorized comment update for ID: {} by account ID: {}",
-                    commentId, currentAccount.getId());
+                    commentId, account.getId());
             throw new AccessDeniedException("Only the comment author can update it");
         }
-
-        String formattedContent = contentFilterService.sanitize(
-                TextFormatterUtil.formatText(request.content().trim()));
-        TextFormatterUtil.requireMaxLength(formattedContent, MAX_COMMENT_LENGTH, "Comment");
-
-        String censoredContent = aiService.censorText(formattedContent).join();
-
-        comment.editContent(censoredContent);
-        Comment saved = commentRepository.save(comment);
-        LOGGER.info("Comment updated with ID: {}", saved.getId());
-        return toResponse(saved, currentAccount);
+        return comment;
     }
 
     @Transactional
