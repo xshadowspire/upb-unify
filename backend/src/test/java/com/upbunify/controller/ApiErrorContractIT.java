@@ -57,4 +57,12 @@ public class ApiErrorContractIT extends BaseIntegrationTest {
         mockMvc.perform(get("/posts").with(user("someone")))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    public void apiDocsStayAtTheRootAndListThePrefixedRoutes() throws Exception {
+        // Swagger UI citește descrierea de aici, fără login.
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/posts']").exists());
+    }
 }
