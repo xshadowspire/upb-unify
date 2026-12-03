@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Smoke test end-to-end pe API-ul pornit local: conturi, comunități, postări cu imagine și filtru,
+# comentarii, voturi, paginare, ștergeri, cereri simultane.
+#
+#   docker compose up -d db image-processor
+#   cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+#   bash scripts/smoke-test.sh            (din rădăcina repo-ului, cu Git Bash)
+#
+# Prinde ce testele de integrare nu pot: acolo fiecare test rulează într-o tranzacție, deci o asociere
+# lazy încărcată în controller (open-in-view e oprit) merge în teste și pică doar pe serverul real.
+# Merge doar pe localhost: creează conturi de test în baza de date locală. Fiecare cerere are alt
+# X-Forwarded-For, ca limita pe IP să nu se declanșeze (Tomcat crede header-ul doar de la 127.0.0.1).
+# Supabase Storage și AI-ul nu sunt atinse. Codul de ieșire e 1 dacă a picat vreo verificare.
+# Poza se dă lui curl relativ la folderul scriptului: Git Bash nu traduce o cale /c/... aflată în "-F image=@...".
+cd "$(dirname "$0")" || exit 1
+B=http://localhost:8080/api/v1
+IMG=smoke-photo.jpg
+W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
+pass=0; fail=0
+
+if ! curl -sf -o /dev/null http://localhost:8080/actuator/health; then
+  echo "Backend-ul nu răspunde la http://localhost:8080. Pornește-l cu profilul local (vezi sus)." >&2
+  exit 1
+fi
+
+ip()    { echo "10.$((RANDOM % 250)).$((RANDOM % 250)).$((RANDOM % 250))"; }
+# req METHOD PATH TOKEN [JSON] -> sets CODE, body in $W/b.json (distinct X-Forwarded-For per call)
+req() {
+  local args=(-s -o "$W/b.json" -w '%{http_code}' -X "$1" "$B$2" -H "X-Forwarded-For: $(ip)")
+  [ -n "$3" ] && args+=(-H "Authorization: Bearer $3")
+  [ -n "${4:-}" ] && args+=(-H 'Content-Type: application/json' -d "$4")
+  CODE=$(curl "${args[@]}")
+}
+check() {
+  if [ "$CODE" = "$2" ]; then pass=$((pass + 1)); printf 'ok    %-58s %s\n' "$1" "$CODE"
+  else fail=$((fail + 1)); printf 'FAIL  %-58s got %s, want %s: %s\n' "$1" "$CODE" "$2" "$(head -c 180 "$W/b.json")"; fi
+}
+expect() { # NAME ACTUAL WANTED
+  if [ "$2" = "$3" ]; then pass=$((pass + 1)); printf 'ok    %-58s %s\n' "$1" "$2"
+  else fail=$((fail + 1)); printf 'FAIL  %-58s got [%s], want [%s]\n' "$1" "$2" "$3"; fi
+}
+first() { grep -o "\"$1\":\"[^\"]*\"" "$W/b.json" | head -1 | cut -d'"' -f4; }
+num()   { grep -o "\"$1\":[0-9-]*" "$W/b.json" | head -1 | cut -d: -f2; }
+pw()    { echo "Aa1!$(head -c 10 /dev/urandom | od -An -tx1 | tr -d ' \n')"; }
+postcount() { req GET /subreddits ""; tr '}' '\n' < "$W/b.json" | grep "\"name\":\"$1\"" | grep -o '"postCount":[0-9]*' | cut -d: -f2; }
+
+U="smoke$RANDOM$RANDOM"; P=$(pw); P2=$(pw); C="${U}c"
+echo "== Accounts"
+req POST /auth/register "" "{\"username\":\"$U\",\"email\":\"$U@stud.acs.upb.ro\",\"password\":\"$P\"}"; check "register" 200
+req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login" 200; T=$(first accessToken)
+req POST /auth/login "" "{\"username\":\"${U^^}\",\"password\":\"$P\"}"; check "login with the name in capitals" 200
+expect "  stored name returned" "$(first username)" "$U"
+req GET /auth/me "$T"; check "GET /auth/me" 200
+req PUT /auth/me "$T" '{"displayName":"Smoke Test"}'; check "update profile" 200
+expect "  display name saved" "$(first displayName)" "Smoke Test"
+req PUT /auth/me "$T" "{\"displayName\":\"$(printf 'x%.0s' $(seq 1 51))\"}"; check "profile name 51 chars rejected" 400
+req PUT /auth/me/password "$T" "{\"currentPassword\":\"$P\",\"newPassword\":\"$P2\"}"; check "change password" 204
+req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login with old password" 401
+req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P2\"}"; check "login with new password" 200; T=$(first accessToken)
+V="smoke$RANDOM$RANDOM"; VP=$(pw)
+req POST /auth/register "" "{\"username\":\"$V\",\"email\":\"$V@stud.etti.upb.ro\",\"password\":\"$VP\"}"; check "register second user" 200; TV=$(first accessToken)
+req POST /auth/register "" "{\"username\":\"${U^^}\",\"email\":\"x$U@stud.acs.upb.ro\",\"password\":\"$VP\"}"; check "same username in capitals" 409
+req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"${U^^}@STUD.ACS.UPB.RO\",\"password\":\"$VP\"}"; check "same email in capitals" 409
+req PUT /auth/me "$T" '{"avatarUrl":"https://tracker.example/pixel.png"}'; check "avatar link to another server" 400
+
+echo "== API v1 contract (ProblemDetail errors, no envelope)"
+req GET /posts ""; expect "  feed is a page { items, nextCursor }" "$(head -c 9 "$W/b.json")" '{"items":'
+CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -H "Authorization: Bearer $T" http://localhost:8080/posts); check "old unprefixed /posts is gone" 404
+req POST /subreddits "" '{"name":"x"}'; check "write without token" 401
+expect "  401 has code UNAUTHORIZED" "$(first code)" "UNAUTHORIZED"
+req GET /no-such-route "$T"; check "unknown route" 404
+expect "  404 has code NOT_FOUND" "$(first code)" "NOT_FOUND"
+req DELETE /filters "$T"; check "wrong method" 405
+CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorization: Bearer $T" -H "X-Forwarded-For: $(ip)" --form-string "content=no title"); check "missing required form field" 400
+req POST /auth/register "" '{"username":"ab","email":"bad","password":"x"}'; check "invalid registration" 400
+expect "  400 has code VALIDATION_ERROR" "$(first code)" "VALIDATION_ERROR"
+expect "  400 lists the email field" "$(grep -o '"field":"email"' "$W/b.json" | head -1)" '"field":"email"'
+
+echo "== Communities"
+req POST /subreddits "$T" "{\"name\":\"$C\",\"displayName\":\"Smoke C\",\"description\":\"smoke\"}"; check "create community" 201
+req POST /subreddits "$T" "{\"name\":\"${U}x\",\"displayName\":\"$(printf 'x%.0s' $(seq 1 51))\",\"description\":\"d\"}"; check "community name 51 chars rejected" 400
+req GET /subreddits ""; check "list communities" 200
+req GET "/subreddits/$C" ""; check "get community" 200
+req PUT "/subreddits/$C" "$T" '{"description":"edited"}'; check "creator edits community" 200
+req PUT "/subreddits/$C" "$TV" '{"description":"hijack"}'; check "other user edits community" 403
+req DELETE "/subreddits/$C" "$TV"; check "other user deletes community" 403
+req PUT "/subreddits/$C" "$T" '{"iconUrl":"https://tracker.example/pixel.png"}'; check "icon link to another server" 400
+
+echo "== Posts"
+req GET /filters ""; check "list filters" 200
+CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorization: Bearer $T" \
+  --form-string "title=Smoke photo post" --form-string "content=Post with a sepia photo" \
+  --form-string "subreddit=$C" --form-string "filter=2" -F "image=@$IMG;type=image/jpeg")
+check "create post with image + sepia filter" 201
+P1=$(first id); IMGURL=$(first imageUrl)
+expect "  image status" "$(first imageStatus)" "COMPLETED"
+expect "  stored image served as JPEG" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$IMGURL")" "200 image/jpeg"
+CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorization: Bearer $T" \
+  --form-string "title=Smoke text post" --form-string "subreddit=$C")
+check "create post without content" 201; P2ID=$(first id)
+expect "  post count after 2 posts" "$(postcount "$C")" "2"
+req GET /posts ""; check "feed" 200
+req GET "/subreddits/$C/posts" ""; check "community feed" 200
+req GET "/posts/$P1" "$T"; check "get post" 200
+req PUT "/posts/$P1" "$T" '{"title":"Smoke photo post (edited)"}'; check "edit title only" 200
+expect "  content kept" "$(first content | head -c 23)" "Post with a sepia photo"
+req PUT "/posts/$P1" "$T" '{"content":"New content"}'; check "edit content only" 200
+expect "  title kept" "$(first title)" "Smoke photo post (edited)"
+req PUT "/posts/$P1" "$TV" '{"title":"hijack"}'; check "other user edits post" 403
+req PUT "/posts/$P1/vote" "$TV" '{"voteType":"up"}'; check "vote up" 200
+expect "  score after two upvotes" "$(num score)" "2"
+req PUT "/posts/$P1/vote" "$TV" '{"voteType":"down"}'; check "change to down" 200
+req PUT "/posts/$P1/vote" "$TV" '{"voteType":"none"}'; check "remove vote" 200
+expect "  score back to 1" "$(num score)" "1"
+
+echo "== Comments"
+req POST "/posts/$P1/comments" "$TV" '{"content":"First comment"}'; check "comment" 201; C1=$(first id)
+req POST "/posts/$P1/comments" "$T" "{\"content\":\"A reply\",\"parentId\":\"$C1\"}"; check "reply" 201; C2=$(first id)
+req PUT "/comments/$C1" "$TV" '{"content":"First comment (edited)"}'; check "edit own comment" 200
+req PUT "/comments/$C1" "$T" '{"content":"hijack"}'; check "edit someone else's comment" 403
+req PUT "/comments/$C2/vote" "$TV" '{"voteType":"up"}'; check "vote on comment" 200
+req GET "/posts/$P1/comments" ""; check "list comments" 200
+expect "  reply nested under comment" "$(grep -o "\"parentId\":\"$C1\"" "$W/b.json" | head -1)" "\"parentId\":\"$C1\""
+req DELETE "/comments/$C2" "$T"; check "delete own comment" 204
+req GET "/comments/$C1" ""; [ "$CODE" != 200 ] && CODE=gone; check "GET /comments/{id} no longer exists" gone
+
+echo "== Deleting"
+req DELETE "/posts/$P2ID" "$T"; check "delete post" 204
+req GET "/subreddits/$C/posts" ""; expect "  deleted post left the community feed" "$(grep -c "$P2ID" "$W/b.json")" "0"
+req GET "/subreddits/$C/posts?limit=1" ""; check "community feed, page of 1" 200
+expect "  last page has no nextCursor" "$(grep -o '"nextCursor":null' "$W/b.json")" '"nextCursor":null'
+req GET "/posts?limit=1" ""; NC=$(first nextCursor); expect "  global feed page of 1 has a cursor" "$([ -n "$NC" ] && echo yes)" "yes"
+req GET "/posts?limit=1&cursor=$NC" ""; check "next page via cursor" 200
+expect "  next page is a different post" "$([ "$(first id)" != "" ] && ! grep -q "$NC" "$W/b.json" && echo yes)" "yes"
+req GET "/posts?cursor=broken" ""; check "broken cursor" 400
+expect "  post count after delete" "$(postcount "$C")" "1"
+req POST "/posts/$P2ID/comments" "$T" '{"content":"late"}'; check "comment on deleted post" 400
+req DELETE "/subreddits/$C" "$T"; check "delete community that has posts" 400
+req POST /subreddits "$T" "{\"name\":\"${U}e\",\"displayName\":\"Smoke empty\",\"description\":\"d\"}"; check "create empty community" 201
+req DELETE "/subreddits/${U}e" "$T"; check "delete empty community" 204
+
+echo "== Races (5 requests at the same moment)"
+# One result file per request: parallel appends to a single file overwrite each other in Git Bash.
+tally() { cat "$W"/race_*.txt | fold -w3 | sort | uniq -c | tr -s ' ' | tr '\n' ';'; }
+R="race$RANDOM$RANDOM"; RP=$(pw); rm -f "$W"/race_*.txt
+for i in 1 2 3 4 5; do
+  curl -s -o /dev/null -w '%{http_code}' -X POST $B/auth/register -H "X-Forwarded-For: $(ip)" \
+    -H 'Content-Type: application/json' -d "{\"username\":\"$R\",\"email\":\"$R@stud.acs.upb.ro\",\"password\":\"$RP\"}" > "$W/race_$i.txt" &
+done; wait
+expect "same username: one 200, four 409, no 500" "$(tally)" " 1 200; 4 409;"
+rm -f "$W"/race_*.txt
+for i in 1 2 3 4 5; do
+  curl -s -o /dev/null -w '%{http_code}' -X POST $B/subreddits -H "Authorization: Bearer $T" \
+    -H 'Content-Type: application/json' -d "{\"name\":\"${U}r\",\"displayName\":\"Race\",\"description\":\"d\"}" > "$W/race_$i.txt" &
+done; wait
+expect "same community name: one 201, four 409, no 500" "$(tally)" " 1 201; 4 409;"
+
+echo "== Account deletion"
+req DELETE /auth/me "$TV" "{\"password\":\"wrong-$VP\"}"; check "delete account with wrong password" 400
+req DELETE /auth/me "$TV" "{\"password\":\"$VP\"}"; check "delete account" 204
+req GET /auth/me "$TV"; check "old token stops working" 401
+req GET "/posts/$P1/comments" ""; expect "  deleted user's comment shows [deleted]" "$(grep -o '"author":"\[deleted\]"' "$W/b.json" | head -1)" '"author":"[deleted]"'
+req POST /auth/register "" "{\"username\":\"$V\",\"email\":\"$V@stud.etti.upb.ro\",\"password\":\"$VP\"}"; check "sign up again with same name and email" 200
+req GET /auth/me "$TV"; check "old token does not open the new account" 401
+
+echo
+echo "RESULT: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]
