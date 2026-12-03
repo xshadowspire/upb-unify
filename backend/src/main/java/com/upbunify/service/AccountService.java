@@ -54,10 +54,6 @@ public class AccountService {
         return saved;
     }
 
-    public Account getByUsername(String username) {
-        return findAccount(username);
-    }
-
     public AccountDto.UserProfile getCurrentUserProfile(String username) {
         AccountDto.UserProfile userProfile = toProfile(findAccount(username));
         LOGGER.info("User profile retrieved successfully for username: {}", username);

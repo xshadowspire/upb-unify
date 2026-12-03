@@ -37,7 +37,7 @@ public class CustomUserDetailsServiceTest {
         mockAccount.setPassword("test_password");
         mockAccount.setEmail("test@email.com");
 
-        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
+        when(accountRepository.findByUsernameIgnoreCase("test_user")).thenReturn(Optional.of(mockAccount));
 
         UserDetails userDetails = customUserDetailsService.loadUserByUsername("test_user");
 

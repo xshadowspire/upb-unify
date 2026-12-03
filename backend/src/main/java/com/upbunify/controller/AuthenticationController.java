@@ -17,9 +17,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.TimeZone;
-import java.util.concurrent.TimeUnit;
-
 @RestController
 @RequestMapping("/auth")
 @RequiredArgsConstructor
@@ -35,16 +32,15 @@ public class AuthenticationController {
     @RateLimit(requests = 60)
     @PostMapping("/login")
     public ResponseEntity<AccountDto.AuthResponse> login(
-            @Valid @RequestBody AccountDto.LoginRequest loginRequest, TimeZone timeZone) {
+            @Valid @RequestBody AccountDto.LoginRequest loginRequest) {
         LOGGER.info("Login attempt for username: {}", loginRequest.getUsername());
 
         Authentication authentication = authenticationService.getAuthentication(loginRequest);
 
-        UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+        // Contul vine din autentificare: numele tastat poate avea alte litere mari decât cel salvat.
+        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
         String jwt = jwtTokenProvider.generateToken(userDetails);
-
-        Account account = accountService.getByUsername(loginRequest.getUsername());
-        AccountDto.AuthResponse authResponse = accountMapper.toAuthResponse(account, jwt);
+        AccountDto.AuthResponse authResponse = accountMapper.toAuthResponse(userDetails.getAccount(), jwt);
 
         LOGGER.info("Login successful for username: {}", loginRequest.getUsername());
         return ResponseEntity.ok(authResponse);
