@@ -12,15 +12,15 @@
 | Strat | Tehnologie | Găzduire | Cost |
 |---|---|---|---|
 | Frontend | React 19 + TypeScript + Vite + Tailwind CSS 4 + shadcn/ui | Netlify | 0 € |
-| API | Java 25 LTS + Spring Boot 4.1 | VM Oracle Cloud (Docker) | 0 € |
-| Procesare imagini | .NET 10 LTS + ImageSharp | VM Oracle Cloud (Docker) | 0 € |
+| API | Java 25 LTS + Spring Boot 4.1 | VM Azure (Docker) | 0 € |
+| Procesare imagini | .NET 10 LTS + ImageSharp | VM Azure (Docker) | 0 € |
 | Bază de date | PostgreSQL (Supabase) + Flyway | Supabase | 0 € |
 | Fișiere | Supabase Storage (API S3) | Supabase | 0 € |
-| Reverse proxy / HTTPS | Caddy 2 + Let's Encrypt | VM Oracle Cloud | 0 € |
+| Reverse proxy / HTTPS | Caddy 2 + Let's Encrypt | VM Azure | 0 € |
 | DNS | DuckDNS (sau domeniu din GitHub Student Pack) | — | 0 € |
 | CI/CD | GitHub Actions + GHCR | GitHub | 0 € |
 | Monitorizare | Spring Actuator + UptimeRobot | — | 0 € |
-| AI | **Ollama** + model mic multilingv (3–4B, cuantizat Q4) | VM Oracle Cloud (Docker) | 0 € |
+| AI | **Ollama** + model mic multilingv (3–4B, cuantizat Q4) | VM Azure de 8 GB (Docker), doar în perioada prezentării | credit Azure |
 
 ---
 
@@ -122,16 +122,16 @@ frontend/src/
 
 | Componentă | Alegere | Note |
 |---|---|---|
-| Server | **Oracle Cloud Always Free**: `VM.Standard.A1.Flex`, 4 OCPU, 24 GB RAM, Ubuntu 24.04 arm64, regiunea Frankfurt | Toate imaginile Docker trebuie să aibă variantă **arm64** |
+| Server | **Azure for Students**: `Standard_B2ats_v2` (2 vCPU, 1 GB RAM), Ubuntu 24.04 x64, Belgium Central, disc P6 de 64 GB | Gratuit 12 luni; swap de 2 GB. Detalii în [architecture.md §12.2](architecture.md#122-vm-ul-azure-for-students) |
 | Containere | Docker Engine + Docker Compose | `deploy/docker-compose.prod.yml` |
-| Proxy / HTTPS | **Caddy 2** | Certificate automate, `request_body max_size 30MB` |
-| DNS | **DuckDNS** (`upb-unify-api.duckdns.org`) | Alternativ: domeniu gratuit din GitHub Student Pack |
+| Proxy / HTTPS | **Caddy 2** | Certificate automate; cereri de maximum 6 MB; doar rutele aplicației ajung la backend (`deploy/Caddyfile`) |
+| DNS | **DuckDNS** (`upb-unify.duckdns.org`) | Alternativ: domeniu gratuit din GitHub Student Pack |
 | Registry | **GitHub Container Registry** (GHCR) | `ghcr.io/<user>/upb-unify-backend`, `…-image-processor` |
 | CI | **GitHub Actions**: `mvn verify`, `npm ci && npm run lint && npm test && npm run build`, `dotnet build` | Pe fiecare PR |
-| CD backend | Build imagini arm64 → push GHCR → SSH pe VM → `docker compose pull && up -d` | Runner-e ARM gratuite pentru repo-uri publice; altfel buildx/QEMU sau build pe VM |
+| CD backend | Build imagini → push GHCR → SSH pe VM → `docker compose pull && up -d` | Până atunci: build local și `docker save \| ssh … docker load` ([architecture.md §12.2](architecture.md#122-vm-ul-azure-for-students)) |
 | CD frontend | Netlify, build automat din GitHub + Deploy Previews pe PR | `NODE_VERSION = "24"` |
 | Monitorizare | Actuator + **UptimeRobot** (verificare la 5 min) | Ține și proiectul Supabase activ |
-| Backup | `pg_dump` săptămânal (cron pe VM) → Oracle Object Storage | Supabase Free nu oferă backup-uri descărcabile |
+| Backup | `pg_dump` săptămânal (cron pe VM), cu o copie descărcată local | Supabase Free nu oferă backup-uri descărcabile |
 
 ---
 
@@ -173,7 +173,7 @@ Detalii: [architecture.md §9](architecture.md#9-stratul-ai-ollama).
 | Schemă DB | `ddl-auto=update` | Flyway + `validate` |
 | DB | Neon / Postgres local | Supabase Postgres |
 | Fișiere | AWS S3 `packet-of-bugs-eu` | Supabase Storage (`media`, `materials`) |
-| Hosting API | AWS | Oracle Cloud VM + Caddy |
+| Hosting API | AWS | VM Azure + Caddy |
 | Comunități | Subreddit-uri create de oricine | Facultăți + sub-comunități |
 | Postări | Text + o imagine | Discuție / Material / Anunț, cu mai multe atașamente |
 | Erori | `ApiResponse` propriu | `ProblemDetail` (RFC 9457) + `code` |
@@ -216,10 +216,10 @@ Valori aproximative; verifică paginile de pricing înainte de lansare.
 | Serviciu | Limite relevante | Impact pentru noi |
 |---|---|---|
 | **Supabase Free** | ~500 MB DB, ~1 GB Storage, max. 50 MB per fișier, 2 proiecte active, **pauză după 7 zile de inactivitate** | Limităm materialele la 25 MB; UptimeRobot ține proiectul activ |
-| **Oracle Always Free** | 4 OCPU + 24 GB RAM (A1, total), 200 GB block storage, 10 TB trafic/lună | Suficient pentru API + .NET + un model Ollama mic. Risc: VM-urile foarte puțin folosite pot fi recuperate de Oracle |
+| **Azure for Students** | 100 $ credit pe 12 luni, fără card. Gratuit: 750 h/lună de VM B2ats_v2 (sau B1s, B2pts_v2) și 2 discuri P6 de 64 GB. Doar 5 regiuni permise | VM-ul de 1 GB ajunge pentru API + .NET + Caddy. Ollama cere un VM de 8 GB, plătit din credit |
 | **Netlify Free** | Limite lunare de build și trafic | Suficient pentru un SPA de demo |
 | **GitHub Actions** | Nelimitat pe repo public; ~2000 min/lună pe privat | — |
-| **Ollama pe VM** | Model 3–4B Q4: ~3–5 GB RAM și 2 din cele 4 OCPU | O cerere pe rând; totul rulează în fundal |
+| **Ollama pe VM** | Model 3–4B Q4: ~3–5 GB RAM, deci VM-ul de 8 GB | O cerere pe rând; totul rulează în fundal |
 | **DuckDNS** | Gratuit, max. 5 subdomenii | — |
 
 ---
@@ -236,8 +236,8 @@ Notează cheile și parolele în fișierul `.env` (deja în `.gitignore`) și î
 |---|---|---|---|---|---|
 | 1 | **GitHub** · github.com | Cod, CI (Actions), imagini Docker (GHCR); login în serviciile de mai jos | Acum | — | Probabil îl ai deja. Opțional: **GitHub Student Developer Pack**, cu emailul de student, pentru un domeniu gratuit și alte beneficii |
 | 2 | **Supabase** · supabase.com | Baza de date Postgres + Storage pentru fișiere | Faza 1 (la deploy) | Parola DB, *project ref*, connection string-ul de tip **Session pooler**, cheile S3 (Storage → S3) | Login cu GitHub. Proiectul `unify-prod` (opțional și `unify-dev`), regiunea **Central EU (Frankfurt)** |
-| 3 | **Oracle Cloud** · cloud.oracle.com | VM-ul gratuit pe care rulează API-ul, serviciul .NET și Ollama | Faza 1 | IP-ul public al VM-ului; cheia SSH (o generezi local cu `ssh-keygen`) | Cere un card pentru verificarea identității (cardurile virtuale sau prepaid sunt des respinse). **Regiunea aleasă la înregistrare (home region) e definitivă**, iar resursele Always Free există doar acolo. Frankfurt e cel mai aproape de Supabase, dar e des „out of capacity” pentru VM-urile A1 |
-| 4 | **DuckDNS** · duckdns.org | Adresa publică a API-ului, ex. `upb-unify-api.duckdns.org` | Faza 1 | Token-ul DuckDNS | Login cu GitHub; subdomeniul se leagă de IP-ul VM-ului |
+| 3 | **Azure for Students** · portal.azure.com | VM-ul pe care rulează API-ul, serviciul .NET și Caddy | Faza 1 | IP-ul public al VM-ului; cheia SSH | Se activează cu emailul de student, fără card. Abonamentul permite doar Italy North, Switzerland North, Belgium Central, Sweden Central și Germany West Central, iar mărimile gratuite există doar în Belgium Central și Sweden Central |
+| 4 | **DuckDNS** · duckdns.org | Adresa publică a API-ului, `upb-unify.duckdns.org` | Faza 1 | Token-ul DuckDNS | Login cu GitHub; subdomeniul se leagă de IP-ul VM-ului |
 | 5 | **Netlify** · netlify.com | Găzduirea frontend-ului | Faza 1 | URL-ul site-ului (pentru `CORS_ALLOWED_ORIGINS`) | Login cu GitHub, apoi importi repo-ul |
 | 6 | **UptimeRobot** · uptimerobot.com | Monitorizare + ține proiectul Supabase activ | După primul deploy | — | Plan Free, un monitor pe `/actuator/health` |
 

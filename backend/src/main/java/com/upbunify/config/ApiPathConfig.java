@@ -1,7 +1,6 @@
 package com.upbunify.config;
 
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.HandlerTypePredicate;
 import org.springframework.web.servlet.config.annotation.PathMatchConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -14,6 +13,7 @@ public class ApiPathConfig implements WebMvcConfigurer {
 
     @Override
     public void configurePathMatch(PathMatchConfigurer configurer) {
-        configurer.addPathPrefix(API_PREFIX, HandlerTypePredicate.forAnnotation(RestController.class));
+        // Doar controllerele noastre: și springdoc are un @RestController, iar /v3/api-docs trebuie să rămână la rădăcină.
+        configurer.addPathPrefix(API_PREFIX, HandlerTypePredicate.forBasePackage("com.upbunify"));
     }
 }

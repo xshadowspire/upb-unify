@@ -18,7 +18,7 @@ UPB Unify este o platformă de comunitate pentru studenții Universității Poli
 | Obiectiv | Ce înseamnă concret |
 |---|---|
 | Proiect de portofoliu / licență | Arhitectură curată și explicabilă; fiecare decizie e documentată (§2) |
-| Cost de rulare 0 € | Oracle Cloud Always Free + Supabase Free + Netlify Free |
+| Cost de rulare 0 € | VM-ul gratuit din Azure for Students + Supabase Free + Netlify Free |
 | Doar studenți UPB | Validare pe domeniul emailului; facultatea se deduce din subdomeniu |
 | Fără emailuri reale | Verificarea folosește un „Inbox demo” în aplicație, înlocuibil ulterior cu SMTP |
 | Ușor de prezentat | Conturi demo cu login dintr-un click, Swagger UI, date seed |
@@ -39,12 +39,12 @@ UPB Unify este o platformă de comunitate pentru studenții Universității Poli
 | D6 | Autentificare | JWT emis de Spring (BCrypt + access/refresh token) | Supabase Auth | Se potrivește cu D3 și cu regulile pe domeniu; mai mult cod propriu în portofoliu |
 | D7 | Bază de date | Supabase Postgres, schemă gestionată cu **Flyway** | `ddl-auto=update` | Migrări versionate și reproductibile |
 | D8 | Fișiere | **Supabase Storage** prin API-ul compatibil S3 (AWS SDK păstrat, se schimbă doar endpoint-ul) | Cloudflare R2 · AWS S3 | Un singur furnizor pentru DB și fișiere; cod existent refolosit |
-| D9 | Hosting backend | **Oracle Cloud Always Free** (VM Ampere A1) cu Docker Compose și Caddy | Render · Cloud Run · credite de student | Fără cold start; RAM suficient (24 GB) și pentru un model Ollama |
+| D9 | Hosting backend | **Azure for Students**: VM `Standard_B2ats_v2`, gratuit 12 luni, cu Docker Compose și Caddy | Oracle Cloud Always Free (VM-ul A1 nu s-a putut crea: „Out of host capacity” în Frankfurt) · Render · Cloud Run | Fără cold start și fără card. Are doar 1 GB RAM, deci Ollama va rula pe un VM mai mare, plătit din credit, doar în perioada prezentării (§12.2) |
 | D10 | Hosting frontend | **Netlify** (SPA static) | — | Configurația există deja |
 | D11 | Serviciul .NET de filtre | Păstrat ca serviciu separat, **opțional** (dacă e oprit, imaginea se publică fără filtru) | Integrat în Java · eliminat | Arată o arhitectură poliglotă fără să devină punct unic de eșec |
 | D12 | Design | Instituțional uniform (albastru UPB), temă light și dark | Accent per facultate · stil „social dark” | Vezi [DESIGN.md](DESIGN.md) |
 | D13 | Limbă | Română + engleză (i18n) | Doar RO · doar EN | Studenți ILS/Erasmus și recrutori |
-| D14 | AI | **Hibrid:** **Ollama local** pe VM-ul Oracle e furnizorul principal pentru cenzură și rezumate (cerința coordonatorului de licență); **Gemini** rămâne ca rezervă dacă modelul local e prea lent sau indisponibil. Ambele în spatele interfeței `AiProvider` | Doar Gemini API · doar Ollama | Ollama: 0 €, textele rămân pe server. Gemini acoperă riscul de viteză al unui model local pe CPU. Vezi §9 |
+| D14 | AI | **Hibrid:** **Ollama local** pe serverul propriu e furnizorul principal pentru cenzură și rezumate (cerința coordonatorului de licență); **Gemini** rămâne ca rezervă dacă modelul local e prea lent sau indisponibil. Ambele în spatele interfeței `AiProvider` | Doar Gemini API · doar Ollama | Ollama: 0 €, textele rămân pe server. Gemini acoperă riscul de viteză al unui model local pe CPU. Vezi §9 |
 | D15 | Limbaj frontend | **TypeScript** | JavaScript (cum e acum) | Tipuri pentru DTO-uri; migrarea se face odată cu redesign-ul |
 
 ---
@@ -59,7 +59,7 @@ flowchart LR
         spa["SPA React<br/>upb-unify.netlify.app"]
     end
 
-    subgraph OCI["Oracle Cloud VM · Ampere A1 · Docker Compose"]
+    subgraph VM["VM Azure · Belgium Central · Docker Compose"]
         caddy["Caddy<br/>HTTPS + reverse proxy"]
         api["Spring Boot API<br/>:8080"]
         img[".NET Image Processor<br/>:5000 (intern)"]
@@ -83,17 +83,17 @@ flowchart LR
 | Componentă | Responsabilitate | Unde rulează |
 |---|---|---|
 | **SPA React** | Interfața, rutare, cache de date, i18n, temă | Netlify (CDN) |
-| **Caddy** | Certificat HTTPS automat (Let's Encrypt), reverse proxy, compresie, limită de mărime a request-ului | VM Oracle |
-| **Spring Boot API** | Toată logica de business: auth, permisiuni, comunități, postări, upload, notificări, moderare | VM Oracle |
-| **Image Processor (.NET)** | Aplică filtre pe imagini (grayscale, sepia, invert, sketch, pixel). Nu e expus public | VM Oracle |
-| **Ollama** | Model AI local pentru moderare și rezumate (§9). Nu e expus public | VM Oracle |
+| **Caddy** | Certificat HTTPS automat (Let's Encrypt), reverse proxy, compresie, limită de mărime a request-ului | VM Azure |
+| **Spring Boot API** | Toată logica de business: auth, permisiuni, comunități, postări, upload, notificări, moderare | VM Azure |
+| **Image Processor (.NET)** | Aplică filtre pe imagini (grayscale, sepia, invert, sketch, pixel). Nu e expus public | VM Azure |
+| **Ollama** | Model AI local pentru moderare și rezumate (§9). Nu e expus public | VM Azure de 8 GB, în perioada prezentării (§12.2) |
 | **Supabase Postgres** | Sursa de adevăr pentru toate datele | Supabase (eu-central-1) |
 | **Supabase Storage** | Imagini (bucket public) și materiale (bucket privat) | Supabase |
 
-**Domenii (propunere):**
+**Domenii:**
 
 - Frontend: `https://upb-unify.netlify.app`
-- API: `https://upb-unify-api.duckdns.org` (DuckDNS e gratuit; Caddy obține singur certificatul). Poate fi înlocuit cu un domeniu din GitHub Student Pack.
+- API: `https://upb-unify.duckdns.org` (DuckDNS e gratuit; Caddy obține singur certificatul, iar adresa goală duce la site). Poate fi înlocuit cu un domeniu din GitHub Student Pack.
 - Imagini publice: `https://<project-ref>.supabase.co/storage/v1/object/public/media/...`
 
 ---
@@ -435,7 +435,7 @@ Postările fixate și anunțurile recente (sub 7 zile) apar mereu primele în co
 
 ## 9. Stratul AI (Ollama)
 
-> **Decizie:** **Ollama**, rulat local pe VM-ul Oracle, e furnizorul principal pentru cenzură și rezumate, cum a cerut coordonatorul de licență. **Gemini** rămâne ca rezervă (variantă hibridă), pentru cazul în care modelul local e prea lent sau cade. Ambii furnizori stau în spatele interfeței `AiProvider`. Codul Gemini actual din `AiService` rămâne în proiect până devine `GeminiProvider`. Doar când se folosește rezerva, textul pleacă la un furnizor extern.
+> **Decizie:** **Ollama**, rulat local pe serverul propriu, e furnizorul principal pentru cenzură și rezumate, cum a cerut coordonatorul de licență. **Gemini** rămâne ca rezervă (variantă hibridă), pentru cazul în care modelul local e prea lent sau cade. Ambii furnizori stau în spatele interfeței `AiProvider`. Codul Gemini actual din `AiService` rămâne în proiect până devine `GeminiProvider`. Doar când se folosește rezerva, textul pleacă la un furnizor extern.
 
 ### 9.1 Situația actuală
 
@@ -533,7 +533,7 @@ public interface AiProvider {
 |---|---|---|---|
 | **Local** | `npm run dev` (proxy Vite către `:8080`) | `mvnw spring-boot:run` (profilul `local`) | Postgres 17 în Docker · fișiere pe disc (`LocalFileStorageService`, folderul `./data/uploads`) · Ollama în Docker, opțional |
 | **Teste** | Vitest | JUnit + Testcontainers (Postgres local) | container efemer |
-| **Producție (demo)** | Netlify | VM Oracle | Supabase `unify-prod` (Postgres + Storage) |
+| **Producție (demo)** | Netlify | VM Azure | Supabase `unify-prod` (Postgres + Storage) |
 
 **Dezvoltarea locală nu are nevoie de niciun cont**: totul rulează în Docker pe calculatorul tău.
 
@@ -541,49 +541,30 @@ public interface AiProvider {
 - `StorageService` are două implementări: `LocalFileStorageService` (local) și `S3StorageService` (Supabase). Calea S3 se testează când conectăm Supabase.
 - Un proiect Supabase `unify-dev` rămâne opțional, dacă vrei să încerci Storage-ul real înainte de deploy.
 
-### 12.2 VM-ul Oracle
+### 12.2 VM-ul (Azure for Students)
 
-- **Shape:** `VM.Standard.A1.Flex`, 4 OCPU, 24 GB RAM, Ubuntu 24.04 (arm64), regiunea Frankfurt.
-- **Rețea:** în Security List se deschid porturile 80 și 443. Imaginile Ubuntu de la Oracle au reguli `iptables` proprii, deci porturile trebuie deschise **și** acolo.
-- **Doar Caddy e expus public.** Backend-ul, procesorul de imagini și Ollama comunică doar prin rețeaua internă Docker.
+- **Mărime:** `Standard_B2ats_v2` (2 vCPU, 1 GB RAM, x64), Ubuntu 24.04, disc Premium SSD P6 de 64 GB, regiunea **Belgium Central**. Mărimea și discul intră în serviciile gratuite ale contului de student (750 de ore pe lună, 12 luni); IP-ul public, ~3,65 $ pe lună, se plătește din credit.
+- **De ce Azure:** VM-ul Oracle A1 nu s-a putut crea („Out of host capacity” în Frankfurt). Abonamentul de student permite doar 5 regiuni, iar mărimile gratuite există doar în Belgium Central și Sweden Central. Belgium e mai aproape de Supabase (Frankfurt).
+- **Memorie:** 1 GB RAM plus un fișier swap de 2 GB. Backend-ul rulează cu `-Xmx384m`, serviciul .NET cu o limită de 384 MB.
+- **Rețea:** grupul de securitate `upb-unify-nsg` lasă deschise doar porturile 22 (SSH, doar cu cheie), 80 și 443.
+- **Doar Caddy e expus public.** Backend-ul și procesorul de imagini comunică prin rețeaua internă Docker.
+- **Ollama** nu încape în 1 GB. În ultimele săptămâni dinaintea prezentării, VM-ul trece pe `Standard_B2s_v2` (8 GB, ~70 $ pe lună din credit), sau modelul rulează pe un VM Oracle A1, dacă se eliberează capacitate.
 
-```yaml
-# deploy/docker-compose.prod.yml (schiță)
-services:
-  caddy:
-    image: caddy:2
-    ports: ["80:80", "443:443"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data"]
-    environment: { API_DOMAIN: "${API_DOMAIN}" }
-    depends_on: [backend]
-  backend:
-    image: ghcr.io/<user>/upb-unify-backend:latest
-    env_file: .env
-    mem_limit: 1g
-    healthcheck: { test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"] }
-  image-processor:
-    image: ghcr.io/<user>/upb-unify-image-processor:latest
-    mem_limit: 512m
-  ollama:                     # model AI local (§9), fără port public
-    image: ollama/ollama
-    environment: { OLLAMA_NUM_PARALLEL: "1", OLLAMA_KEEP_ALIVE: "-1" }
-    volumes: ["ollama:/root/.ollama"]
-    cpus: 2
-    mem_limit: 8g
-volumes: { caddy_data: {}, ollama: {} }
-```
+Fișierele de producție sunt în `deploy/`: `docker-compose.prod.yml` (Caddy, backend, procesorul de imagini) și `Caddyfile` (HTTPS automat; cereri de maximum 6 MB; doar rutele aplicației ajung la backend, iar adresa goală duce la site). Pe server stau în `~/upb-unify`, lângă `.env` (§12.3).
 
-Modelul se descarcă o singură dată, după primul `up`: `docker compose exec ollama ollama pull <model>`. Rămâne în volumul `ollama`.
+**Deploy**, până există CI (§12.4):
 
-```caddyfile
-# deploy/Caddyfile
-{$API_DOMAIN} {
-    encode zstd gzip
-    request_body {
-        max_size 30MB
-    }
-    reverse_proxy backend:8080
-}
+```bash
+# Pe calculatorul tău, din rădăcina repo-ului
+docker build -t upb-unify-backend .
+docker build -t upb-unify-image-processor imageProcessor
+docker save upb-unify-backend upb-unify-image-processor | gzip | ssh azureuser@upb-unify.duckdns.org 'gunzip | docker load'
+scp deploy/docker-compose.prod.yml azureuser@upb-unify.duckdns.org:upb-unify/docker-compose.yml
+scp deploy/Caddyfile azureuser@upb-unify.duckdns.org:upb-unify/Caddyfile
+
+# Pe server
+cd ~/upb-unify && docker compose up -d
+docker compose restart caddy   # doar dacă s-a schimbat Caddyfile: Compose nu vede modificările din fișierele montate
 ```
 
 ### 12.3 Variabile de mediu (backend)
@@ -614,12 +595,12 @@ Spring se conectează prin **session pooler-ul** Supabase (Supavisor, port 5432)
 ```mermaid
 flowchart LR
     pr[Pull request] --> ci["CI: mvn verify (Testcontainers)<br/>npm ci, lint, test, build<br/>dotnet build"]
-    main[Push pe main] --> img["Build imagini Docker arm64<br/>push în GHCR"] --> deploy["SSH pe VM:<br/>docker compose pull && up -d"]
+    main[Push pe main] --> img["Build imagini Docker<br/>push în GHCR"] --> deploy["SSH pe VM:<br/>docker compose pull && up -d"]
     main --> netlify["Netlify build automat"]
     pr --> preview["Netlify Deploy Preview"]
 ```
 
-- Imaginile `arm64` se construiesc pe runner-ele ARM gratuite ale GitHub dacă repo-ul e public. Altfel, cu QEMU/buildx sau direct pe VM (`docker compose up -d --build`).
+- Până atunci, imaginile se construiesc local și se copiază pe VM (§12.2).
 - Flyway aplică migrările la pornirea backend-ului.
 
 ### 12.5 Monitorizare, backup, limitări
@@ -628,9 +609,9 @@ flowchart LR
 |---|---|
 | Uptime | UptimeRobot (gratuit) verifică `/actuator/health` la 5 min. Health check-ul atinge DB-ul, așa că **ține și proiectul Supabase activ** (pe Free se pune pe pauză după 7 zile fără activitate) |
 | Loguri | `docker compose logs`, cu rotație în configurația daemon-ului Docker |
-| Backup DB | Free Supabase nu oferă backup-uri descărcabile, deci un `pg_dump` săptămânal prin cron pe VM, păstrat local + Oracle Object Storage (gratuit) |
-| VM inactiv | Oracle poate recupera VM-urile Always Free cu utilizare foarte mică (CPU, rețea, memorie) timp de 7 zile. Trecerea contului pe Pay-As-You-Go (rămâne gratuit în limite) elimină riscul |
-| Lipsă de capacitate | La crearea VM-ului A1 poate apărea „Out of capacity”; se reîncearcă sau se folosesc mai puține OCPU inițial |
+| Backup DB | Free Supabase nu oferă backup-uri descărcabile, deci un `pg_dump` săptămânal prin cron pe VM, cu o copie descărcată local |
+| Credit Azure | VM-ul și discul sunt gratuite 12 luni. Lunar se verifică în portal, la „Free services” și „Cost analysis”, că nu apar costuri neașteptate |
+| Regiuni | Abonamentul de student permite doar 5 regiuni. Dacă Belgium Central nu mai are mărimea, Sweden Central e rezerva |
 
 ---
 
@@ -639,7 +620,7 @@ flowchart LR
 | Fază | Conținut | Rezultat |
 |---|---|---|
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
-| **1. Infra și conturi** | Conturile (Supabase, Oracle, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL` | Aplicația online. **Se poate face oricând**, în paralel cu fazele 2–5; până atunci totul rulează local |
+| **1. Infra și conturi** | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL` | Aplicația online. **Se poate face oricând**, în paralel cu fazele 2–5; până atunci totul rulează local |
 | **2. Identitate** | API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă; facultăți și domenii, înregistrare cu verificare + Inbox demo, refresh tokens, login demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
 | **3. Comunități și postări** | Ierarhia de comunități, urmăriri, cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |

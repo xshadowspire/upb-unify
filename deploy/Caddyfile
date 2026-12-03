@@ -1,0 +1,21 @@
+# HTTPS automat (Let's Encrypt) pentru API, în fața backend-ului.
+upb-unify.duckdns.org {
+	encode zstd gzip
+	# Spring limitează doar upload-urile (5 MB); fără limita asta, un JSON uriaș ar umple memoria backend-ului.
+	request_body {
+		max_size 6MB
+	}
+
+	# Doar rutele aplicației ajung la backend; scanările boților (/.env, /.git/...) se opresc aici.
+	@app path /api/* /actuator/health /swagger-ui.html /swagger-ui/* /v3/api-docs /v3/api-docs/*
+	handle @app {
+		reverse_proxy backend:8080
+	}
+	# Adresa goală duce la site, nu la o eroare.
+	handle / {
+		redir https://upb-unify.netlify.app 302
+	}
+	handle {
+		respond 404
+	}
+}

@@ -1,0 +1,45 @@
+# Producție pe VM-ul Azure (upb-unify.duckdns.org). Doar Caddy e expus public;
+# backend-ul și filtrele de imagini comunică prin rețeaua internă Docker.
+#
+# Pe server, în ~/upb-unify: acest fișier (ca docker-compose.yml), Caddyfile și .env (vezi .env.example).
+#   docker compose up -d
+#   docker compose logs -f backend
+
+name: upb-unify
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificatele HTTPS: fără volum, Caddy le cere din nou la fiecare repornire.
+      - caddy_data:/data
+    depends_on:
+      - backend
+
+  backend:
+    # shortcut: imaginile se construiesc local și se copiază cu `docker save | ssh ... docker load`;
+    # cu GitHub Actions vor veni din GHCR.
+    image: upb-unify-backend
+    pull_policy: never
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # VM-ul are 1 GB RAM: heap-ul fix lasă loc pentru restul JVM-ului, .NET, Caddy și sistem.
+      JAVA_TOOL_OPTIONS: -Xmx384m
+    depends_on:
+      - image-processor
+
+  image-processor:
+    image: upb-unify-image-processor
+    pull_policy: never
+    restart: unless-stopped
+    # .NET își potrivește heap-ul după limita containerului.
+    mem_limit: 384m
+
+volumes:
+  caddy_data:
