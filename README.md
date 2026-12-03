@@ -21,7 +21,7 @@ Proiectul pornește de la o clonă de Reddit (Spring Boot + React) și o transfo
 | Fază | Conținut | Stare |
 |---|---|---|
 | 0. Fundație | Flyway, BCrypt, secrete în variabile de mediu, stocare pe disc sau S3, Docker Compose local | ✅ Gata |
-| 1. Infra și conturi | Oracle Cloud, Supabase, Netlify, Caddy, GitHub Actions | Se poate face oricând |
+| 1. Infra și conturi | Azure for Students, Supabase, Netlify, Caddy, DuckDNS, GitHub Actions | Online; CI cu GitHub Actions urmează |
 | 2. Identitate | Facultăți și domenii de email, înregistrare cu verificare în Inbox demo, login demo, permisiuni | Urmează |
 | 3. Comunități și postări | Sub-comunități, cele trei tipuri de postare, biblioteca de materiale, feed cu sortări | Planificat |
 | 4. Social și moderare | Notificări, rapoarte, coadă de moderare, panou de admin | Planificat |
@@ -68,7 +68,7 @@ Deciziile de arhitectură, fiecare cu motivul ei, sunt în [docs/architecture.md
 | Filtre pe imagini | .NET 10, SixLabors.ImageSharp 3.1 |
 | Frontend | React 19, Vite 6, React Router 7, Tailwind CSS 3, Axios |
 | Teste | JUnit 5, Mockito, Testcontainers, xUnit |
-| Producție (plan) | Oracle Cloud Always Free cu Docker Compose și Caddy, Netlify, GitHub Actions. Cost de rulare 0 € |
+| Producție | VM Azure for Students cu Docker Compose și Caddy (`upb-unify.duckdns.org`), Netlify, Supabase. Cost de rulare 0 € (VM-ul e în oferta gratuită pentru studenți) |
 
 Versiunile exacte și limitele free tier sunt în [docs/techstack.md](docs/techstack.md).
 
@@ -81,6 +81,7 @@ Versiunile exacte și limitele free tier sunt în [docs/techstack.md](docs/techs
 | `imageProcessor/` | Serviciul .NET care aplică filtre pe imagini |
 | `imageProcessor.Tests/` | Testele xUnit ale serviciului de filtre |
 | `scripts/` | Smoke testul end-to-end al API-ului pornit local |
+| `deploy/` | Docker Compose de producție și configurația Caddy |
 | `docs/` | Arhitectură, fluxuri, design, tehnologii |
 | `docker-compose.yml` | Baza de date și serviciile pentru dezvoltare locală |
 | `Dockerfile` | Imaginea backend-ului (și pentru arm64) |
@@ -152,7 +153,7 @@ Smoke testul trece prin tot API-ul pornit local (vezi [Rulare locală](#rulare-l
 
 ## Configurare pentru producție
 
-Backend-ul citește secretele doar din variabile de mediu. Lista completă, cu explicații, e în [`.env.example`](.env.example). Detaliile de deploy sunt în [docs/architecture.md §12](docs/architecture.md).
+Backend-ul citește secretele doar din variabile de mediu. Lista completă, cu explicații, e în [`.env.example`](.env.example). Fișierele de producție sunt în [`deploy/`](deploy), iar pașii de deploy pe VM sunt în [docs/architecture.md §12.2](docs/architecture.md).
 
 Fișierul `.env` cu valorile reale nu se pune niciodată în git (e deja în `.gitignore`).
 
