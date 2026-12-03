@@ -18,11 +18,11 @@ export function AuthProvider({ children }) {
       .then((profile) => {
         if (!cancelled) setUser(profile);
       })
-      .catch(() => {
-        if (!cancelled) {
-          setToken(null);
-          setUser(null);
-        }
+      .catch((err) => {
+        if (cancelled) return;
+        // Only a rejected token ends the session; a restart or a Wi-Fi drop must not log everyone out.
+        if (err.status === 401) setToken(null);
+        setUser(null);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
