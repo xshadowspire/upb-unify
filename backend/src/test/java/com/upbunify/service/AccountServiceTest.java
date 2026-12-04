@@ -3,6 +3,9 @@ package com.upbunify.service;
 import com.upbunify.dto.AccountDto;
 import com.upbunify.model.Account;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.PostRepository;
+import com.upbunify.repository.SubredditRepository;
 import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -35,6 +39,12 @@ public class AccountServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private StorageService storageService;
+    @Mock
+    private PostRepository postRepository;
+    @Mock
+    private CommentRepository commentRepository;
+    @Mock
+    private SubredditRepository subredditRepository;
 
     /**
      * Register a valid account.
@@ -163,10 +173,15 @@ public class AccountServiceTest {
                 return null;
                 }).when(accountRepository).deleteByUsername("test_user");
         when(passwordEncoder.matches("test_password", mockAccount.getPassword())).thenReturn(true);
+        when(postRepository.findImageUrlsByAuthorId(1L)).thenReturn(List.of("https://cdn.example/images/a.jpg"));
 
         accountService.deleteAccount("test_user", "test_password");
 
         assertTrue(mockAccount.isDeleted());
+        verify(postRepository).softDeleteByAuthorId(eq(1L), any());
+        verify(commentRepository).softDeleteByAuthorId(eq(1L), any());
+        verify(subredditRepository).recountPostCountsForAuthor(1L);
+        verify(storageService).deleteByUrl("https://cdn.example/images/a.jpg");
     }
 
     /**

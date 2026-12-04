@@ -10,7 +10,6 @@ import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
-import com.upbunify.repository.SubredditSummary;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,8 +71,8 @@ public class SubredditService {
         return savedSubreddit;
     }
 
-    public List<SubredditSummary> getAllSubredditSummaries() {
-        return subredditRepository.findAllSummaries();
+    public List<Subreddit> getAllSubreddits() {
+        return subredditRepository.findAll();
     }
 
     public List<Subreddit> getSubredditsByCreatorUsername(String username) {
@@ -129,7 +128,8 @@ public class SubredditService {
         // Postările șterse rămân în tabel și trimit tot spre comunitate, deci și ele blochează ștergerea.
         if (postRepository.existsBySubreddit_Id(subreddit.getId())) {
             LOGGER.warn("Delete subreddit failed: subreddit {} has posts", name);
-            throw new IllegalArgumentException("Cannot delete subreddit with posts");
+            throw new IllegalArgumentException(
+                    "A community can only be deleted if it never had posts. Deleted posts count too.");
         }
 
         subredditRepository.deleteByName(name);

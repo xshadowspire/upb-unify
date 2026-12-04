@@ -1,5 +1,7 @@
 package com.upbunify.storage;
 
+import org.slf4j.LoggerFactory;
+
 import java.io.InputStream;
 
 /**
@@ -28,5 +30,23 @@ public interface StorageService {
     /** True dacă URL-ul arată spre un fișier din acest storage, nu spre un server străin. */
     default boolean isPublicUrl(String url) {
         return url != null && url.startsWith(publicUrl(""));
+    }
+
+    /** Șterge fișierul cu cheia dată; o cheie care nu există nu e o eroare. */
+    void delete(String key);
+
+    /**
+     * Șterge fișierul din spatele unui URL întors de {@link #store}; URL-urile străine sunt ignorate.
+     * O eroare doar se loghează: un fișier rămas în plus e mai puțin rău decât o ștergere picată.
+     */
+    default void deleteByUrl(String url) {
+        if (!isPublicUrl(url)) {
+            return;
+        }
+        try {
+            delete(url.substring(publicUrl("").length()));
+        } catch (RuntimeException exception) {
+            LoggerFactory.getLogger(StorageService.class).warn("Could not delete {}: {}", url, exception.getMessage());
+        }
     }
 }

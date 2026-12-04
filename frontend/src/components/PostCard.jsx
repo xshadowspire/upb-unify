@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { LoaderCircle, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import VoteBar from "./VoteBar";
 import { CommunityCode, TimeAgo, commentsLabel } from "./ui";
 
@@ -37,16 +37,9 @@ export default function PostCard({ post, onVote, canVote }) {
   );
 }
 
+// The photo is processed before the post is saved, so a post either has a finished image or none.
 export function PostImage({ post }) {
-  if (post.imageStatus === "PENDING") {
-    return (
-      <div className="post-image image-pending">
-        <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-        The image is being processed.
-      </div>
-    );
-  }
-  if (!post.imageUrl || post.imageStatus === "FAILED") return null;
+  if (!post.imageUrl) return null;
   return (
     <div className="post-image">
       <img src={post.imageUrl} alt={post.title} loading="lazy" />

@@ -18,6 +18,7 @@ public record CommentResponse(
         String userVote,
         Instant createdAt,
         Instant updatedAt,
+        boolean deleted,
         List<CommentResponse> replies
 ) {
     public CommentResponse {

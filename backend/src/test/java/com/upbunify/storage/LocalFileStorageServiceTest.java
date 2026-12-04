@@ -46,4 +46,21 @@ class LocalFileStorageServiceTest {
         assertThat(storage.isPublicUrl("http://localhost/filesX/a.jpg")).isFalse();
         assertThat(storage.isPublicUrl("http://localhost.tracker.example/files/a.jpg")).isFalse();
     }
+
+    @Test
+    void deleteByUrlRemovesOnlyFilesInsideThisStorage() throws Exception {
+        LocalFileStorageService storage = new LocalFileStorageService(tempDir.resolve("uploads"), "http://localhost/files");
+        byte[] content = {1, 2, 3};
+        String url = storage.store("images/a.jpg", new ByteArrayInputStream(content), content.length, "image/jpeg");
+        Files.write(tempDir.resolve("outside.jpg"), content);
+
+        storage.deleteByUrl(url);
+        storage.deleteByUrl(url); // already gone: no error
+        storage.deleteByUrl("http://localhost/files/../outside.jpg");
+        storage.deleteByUrl("https://tracker.example/images/a.jpg");
+        storage.deleteByUrl(null);
+
+        assertThat(tempDir.resolve("uploads/images/a.jpg")).doesNotExist();
+        assertThat(tempDir.resolve("outside.jpg")).exists();
+    }
 }

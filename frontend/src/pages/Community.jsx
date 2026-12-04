@@ -74,7 +74,6 @@ export default function Community() {
       const updated = await communitiesApi.update(name, {
         displayName: String(form.get("displayName")).trim(),
         description: String(form.get("description")).trim(),
-        iconUrl: String(form.get("iconUrl") || "").trim() || null,
       });
       setCommunity(updated);
       setEditing(false);
@@ -84,7 +83,7 @@ export default function Community() {
   }
 
   async function removeCommunity() {
-    if (!window.confirm(`Delete the community ${name} and all of its posts? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete the community ${name}? This cannot be undone.`)) return;
     try {
       await communitiesApi.remove(name);
       navigate("/communities");
@@ -139,10 +138,13 @@ export default function Community() {
                     <Pencil {...small} />
                     Edit
                   </button>
-                  <button className="btn btn-danger" type="button" onClick={removeCommunity}>
-                    <Trash2 {...small} />
-                    Delete
-                  </button>
+                  {/* Only an empty community can go: the API refuses while any post points at it. */}
+                  {community.postCount === 0 && (
+                    <button className="btn btn-danger" type="button" onClick={removeCommunity}>
+                      <Trash2 {...small} />
+                      Delete
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -164,11 +166,6 @@ export default function Community() {
             <div className="field">
               <label htmlFor="description">Description</label>
               <textarea id="description" className="input" name="description" defaultValue={community.description} maxLength={500} />
-            </div>
-            <div className="field">
-              <label htmlFor="iconUrl">Icon URL</label>
-              <input id="iconUrl" className="input" name="iconUrl" type="url" defaultValue={community.iconUrl || ""} maxLength={255} />
-              <span className="hint">Optional. A square image works best.</span>
             </div>
             <div className="form-actions">
               <button className="btn btn-primary" type="submit">

@@ -5,21 +5,24 @@
 #   docker compose up -d db image-processor
 #   cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
 #   bash scripts/smoke-test.sh            (din rădăcina repo-ului, cu Git Bash)
+#   bash scripts/smoke-test.sh https://upb-unify.duckdns.org      (serverul live)
 #
 # Prinde ce testele de integrare nu pot: acolo fiecare test rulează într-o tranzacție, deci o asociere
 # lazy încărcată în controller (open-in-view e oprit) merge în teste și pică doar pe serverul real.
-# Merge doar pe localhost: creează conturi de test în baza de date locală. Fiecare cerere are alt
-# X-Forwarded-For, ca limita pe IP să nu se declanșeze (Tomcat crede header-ul doar de la 127.0.0.1).
-# Supabase Storage și AI-ul nu sunt atinse. Codul de ieșire e 1 dacă a picat vreo verificare.
+# Creează conturi și postări de test și le șterge la final. Rămâne doar comunitatea smoke...c: postările
+# șterse o țin pe loc, ca pe orice comunitate. Local, fiecare cerere are alt X-Forwarded-For, ca limita
+# pe IP să nu se declanșeze; pe live Caddy pune IP-ul real, iar o rulare stă sub limite (60 login/min).
+# AI-ul nu e atins. Codul de ieșire e 1 dacă a picat vreo verificare.
 # Poza se dă lui curl relativ la folderul scriptului: Git Bash nu traduce o cale /c/... aflată în "-F image=@...".
 cd "$(dirname "$0")" || exit 1
-B=http://localhost:8080/api/v1
+BASE="${1:-http://localhost:8080}"; BASE="${BASE%/}"
+B=$BASE/api/v1
 IMG=smoke-photo.jpg
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0
 
-if ! curl -sf -o /dev/null http://localhost:8080/actuator/health; then
-  echo "Backend-ul nu răspunde la http://localhost:8080. Pornește-l cu profilul local (vezi sus)." >&2
+if ! curl -sf -o /dev/null "$BASE/actuator/health"; then
+  echo "Backend-ul nu răspunde la $BASE. Local, pornește-l cu profilul local (vezi sus)." >&2
   exit 1
 fi
 
@@ -54,7 +57,9 @@ req GET /auth/me "$T"; check "GET /auth/me" 200
 req PUT /auth/me "$T" '{"displayName":"Smoke Test"}'; check "update profile" 200
 expect "  display name saved" "$(first displayName)" "Smoke Test"
 req PUT /auth/me "$T" "{\"displayName\":\"$(printf 'x%.0s' $(seq 1 51))\"}"; check "profile name 51 chars rejected" 400
-req PUT /auth/me/password "$T" "{\"currentPassword\":\"$P\",\"newPassword\":\"$P2\"}"; check "change password" 204
+req PUT /auth/me/password "$T" "{\"currentPassword\":\"$P\",\"newPassword\":\"$P2\"}"; check "change password" 200; NT=$(first accessToken)
+req GET /auth/me "$T"; check "  old token stops after a password change" 401
+req GET /auth/me "$NT"; check "  new token from the password change works" 200
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login with old password" 401
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P2\"}"; check "login with new password" 200; T=$(first accessToken)
 V="smoke$RANDOM$RANDOM"; VP=$(pw)
@@ -65,7 +70,7 @@ req PUT /auth/me "$T" '{"avatarUrl":"https://tracker.example/pixel.png"}'; check
 
 echo "== API v1 contract (ProblemDetail errors, no envelope)"
 req GET /posts ""; expect "  feed is a page { items, nextCursor }" "$(head -c 9 "$W/b.json")" '{"items":'
-CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -H "Authorization: Bearer $T" http://localhost:8080/posts); check "old unprefixed /posts is gone" 404
+CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -H "Authorization: Bearer $T" "$BASE/posts"); check "old unprefixed /posts is gone" 404
 req POST /subreddits "" '{"name":"x"}'; check "write without token" 401
 expect "  401 has code UNAUTHORIZED" "$(first code)" "UNAUTHORIZED"
 req GET /no-such-route "$T"; check "unknown route" 404
@@ -101,6 +106,10 @@ check "create post without content" 201; P2ID=$(first id)
 expect "  post count after 2 posts" "$(postcount "$C")" "2"
 req GET /posts ""; check "feed" 200
 req GET "/subreddits/$C/posts" ""; check "community feed" 200
+# Here, while both test posts are up: the live site may have no other posts.
+req GET "/posts?limit=1" ""; NC=$(first nextCursor); expect "  global feed page of 1 has a cursor" "$([ -n "$NC" ] && echo yes)" "yes"
+req GET "/posts?limit=1&cursor=$NC" ""; check "next page via cursor" 200
+expect "  next page is a different post" "$([ "$(first id)" != "" ] && ! grep -q "$NC" "$W/b.json" && echo yes)" "yes"
 req GET "/posts/$P1" "$T"; check "get post" 200
 req PUT "/posts/$P1" "$T" '{"title":"Smoke photo post (edited)"}'; check "edit title only" 200
 expect "  content kept" "$(first content | head -c 23)" "Post with a sepia photo"
@@ -129,9 +138,6 @@ req DELETE "/posts/$P2ID" "$T"; check "delete post" 204
 req GET "/subreddits/$C/posts" ""; expect "  deleted post left the community feed" "$(grep -c "$P2ID" "$W/b.json")" "0"
 req GET "/subreddits/$C/posts?limit=1" ""; check "community feed, page of 1" 200
 expect "  last page has no nextCursor" "$(grep -o '"nextCursor":null' "$W/b.json")" '"nextCursor":null'
-req GET "/posts?limit=1" ""; NC=$(first nextCursor); expect "  global feed page of 1 has a cursor" "$([ -n "$NC" ] && echo yes)" "yes"
-req GET "/posts?limit=1&cursor=$NC" ""; check "next page via cursor" 200
-expect "  next page is a different post" "$([ "$(first id)" != "" ] && ! grep -q "$NC" "$W/b.json" && echo yes)" "yes"
 req GET "/posts?cursor=broken" ""; check "broken cursor" 400
 expect "  post count after delete" "$(postcount "$C")" "1"
 req POST "/posts/$P2ID/comments" "$T" '{"content":"late"}'; check "comment on deleted post" 400
@@ -160,8 +166,20 @@ req DELETE /auth/me "$TV" "{\"password\":\"wrong-$VP\"}"; check "delete account 
 req DELETE /auth/me "$TV" "{\"password\":\"$VP\"}"; check "delete account" 204
 req GET /auth/me "$TV"; check "old token stops working" 401
 req GET "/posts/$P1/comments" ""; expect "  deleted user's comment shows [deleted]" "$(grep -o '"author":"\[deleted\]"' "$W/b.json" | head -1)" '"author":"[deleted]"'
-req POST /auth/register "" "{\"username\":\"$V\",\"email\":\"$V@stud.etti.upb.ro\",\"password\":\"$VP\"}"; check "sign up again with same name and email" 200
+req POST /auth/register "" "{\"username\":\"$V\",\"email\":\"$V@stud.etti.upb.ro\",\"password\":\"$VP\"}"; check "sign up again with same name and email" 200; TV2=$(first accessToken)
 req GET /auth/me "$TV"; check "old token does not open the new account" 401
+
+echo "== Cleanup"
+req DELETE "/posts/$P1" "$T"; check "delete post with a photo" 204
+# The query string skips the CDN in front of Supabase: it keeps serving its copy until the copy expires.
+PHOTO=$(curl -s -o /dev/null -w '%{http_code}' "$IMGURL?check=$RANDOM"); [ "$PHOTO" != 200 ] && PHOTO=gone
+expect "  photo removed from storage" "$PHOTO" "gone"
+req DELETE "/subreddits/${U}r" "$T"; check "delete the race community" 204
+req POST /auth/login "" "{\"username\":\"$R\",\"password\":\"$RP\"}"; TR=$(first accessToken)
+req DELETE /auth/me "$TR" "{\"password\":\"$RP\"}"; check "delete the race user" 204
+req DELETE /auth/me "$TV2" "{\"password\":\"$VP\"}"; check "delete the second user again" 204
+req DELETE /auth/me "$T" "{\"password\":\"$P2\"}"; check "delete the first user" 204
+echo "  left behind: community $C (its deleted posts keep it in place)"
 
 echo
 echo "RESULT: $pass passed, $fail failed"

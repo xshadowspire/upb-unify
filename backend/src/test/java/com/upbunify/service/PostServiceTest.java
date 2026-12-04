@@ -429,6 +429,7 @@ public class PostServiceTest {
         mockPost.setTitle("Test post");
         mockPost.setContent("This post is for testing");
         mockPost.setAuthor(mockAccount);
+        mockPost.setImageUrl("https://cdn.example/images/a.jpg");
         Subreddit subreddit = new Subreddit();
         subreddit.setId(UUID.randomUUID());
         mockPost.setSubreddit(subreddit);
@@ -441,6 +442,8 @@ public class PostServiceTest {
         assertTrue(mockPost.isDeleted());
         // Contorul comunității scade, altfel comunitatea nu mai poate fi ștearsă niciodată.
         verify(subredditRepository).changePostCount(subreddit.getId(), -1);
+        // Poza nu mai e afișată nicăieri, deci nu rămâne publică în bucket.
+        verify(imageUploadService).delete("https://cdn.example/images/a.jpg");
     }
 
     /**

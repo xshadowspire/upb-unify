@@ -40,6 +40,15 @@ public class LocalFileStorageService implements StorageService {
     }
 
     @Override
+    public void delete(String key) {
+        try {
+            Files.deleteIfExists(resolve(key));
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Failed to delete file " + key, exception);
+        }
+    }
+
+    @Override
     public String publicUrl(String key) {
         return publicBaseUrl + "/" + key;
     }

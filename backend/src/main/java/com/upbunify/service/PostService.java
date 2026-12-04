@@ -311,6 +311,8 @@ public class PostService {
             if (post.getSubreddit() != null) {
                 subredditRepository.changePostCount(post.getSubreddit().getId(), -1);
             }
+            // The photo is never shown again ([deleted] hides it), so it should not stay public in the bucket.
+            imageUploadService.delete(post.getImageUrl());
         }
         LOGGER.info(
                 "Post deleted successfully with ID: {} by author: {}", id, currentUsername);
@@ -487,7 +489,8 @@ public class PostService {
                 commentCount,
                 userVote,
                 post.getCreatedAt() != null ? post.getCreatedAt().toString() : null,
-                post.getUpdatedAt() != null ? post.getUpdatedAt().toString() : null
+                post.getUpdatedAt() != null ? post.getUpdatedAt().toString() : null,
+                post.isDeleted()
         );
     }
 

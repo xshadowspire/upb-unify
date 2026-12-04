@@ -3,8 +3,14 @@ package com.upbunify.controller;
 import com.jayway.jsonpath.JsonPath;
 import com.upbunify.dto.AccountDto;
 import com.upbunify.model.Account;
+import com.upbunify.model.Comment;
 import com.upbunify.model.CustomUserDetails;
+import com.upbunify.model.Post;
+import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.PostRepository;
+import com.upbunify.repository.SubredditRepository;
 import jakarta.persistence.EntityManager;
 import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.Test;
@@ -42,6 +48,12 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     private EntityManager entityManager;
     @Autowired
     private StorageService storageService;
+    @Autowired
+    private SubredditRepository subredditRepository;
+    @Autowired
+    private PostRepository postRepository;
+    @Autowired
+    private CommentRepository commentRepository;
 
     /**
      * Register a valid account.
@@ -215,6 +227,88 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     }
 
     /**
+     * Delete an account that wrote a post and a comment, with another user's reply under the comment.
+     * Expected result: the post and the comment show as [deleted], the other user's reply stays,
+     * and the community no longer counts the post.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testDeleteUserMarksPostsAndCommentsDeletedButKeepsReplies() throws Exception {
+        Account author = new Account("leaving_user", "leaving@email.com", passwordEncoder.encode("test_password"));
+        Account other = new Account("other_user", "other@email.com", passwordEncoder.encode("test_password"));
+        accountRepository.save(author);
+        accountRepository.save(other);
+
+        Subreddit subreddit = new Subreddit();
+        subreddit.setName("test_sub");
+        subreddit.setDisplayName("test sub");
+        subreddit.setDescription("for testing");
+        subreddit.setCreator(other);
+        subreddit.setPostCount(1);
+        subredditRepository.save(subreddit);
+
+        Post post = postRepository.save(new Post("A post", "Some text", author, subreddit));
+        Comment comment = new Comment("A comment", author, post);
+        commentRepository.save(comment);
+        Comment reply = new Comment("A reply", other, post);
+        reply.setParentComment(comment);
+        commentRepository.save(reply);
+        // Ca într-o cerere reală: postarea și comentariul nu sunt încărcate când se șterge contul.
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(delete("/api/v1/auth/me")
+                        .with(user(new CustomUserDetails(author)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"test_password\"}"))
+                .andExpect(status().isNoContent());
+
+        // Ștergerea folosește UPDATE-uri în masă: recitim din baza de date, nu din cache-ul JPA.
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(get("/api/v1/posts/{id}", post.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("[deleted]"))
+                .andExpect(jsonPath("$.author").value("[deleted]"));
+        mockMvc.perform(get("/api/v1/posts/{id}/comments", post.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].content").value("[deleted]"))
+                .andExpect(jsonPath("$[0].author").value("[deleted]"))
+                .andExpect(jsonPath("$[0].replies[0].content").value("A reply"))
+                .andExpect(jsonPath("$[0].replies[0].author").value("other_user"));
+        assertEquals(0, subredditRepository.findById(subreddit.getId()).orElseThrow().getPostCount());
+    }
+
+    /**
+     * Change the password with a token, then use the old token again.
+     * Expected result: the old token (e.g. one left on a lab computer) is rejected, the new one works.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testChangePasswordEndsOldSessions() throws Exception {
+        String oldToken = JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"lab_user\",\"email\":\"lab@stud.acs.upb.ro\",\"password\":\"test_password\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        String newToken = JsonPath.read(mockMvc.perform(put("/api/v1/auth/me/password")
+                        .header("Authorization", "Bearer " + oldToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"test_password\",\"newPassword\":\"new_password\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + oldToken))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + newToken))
+                .andExpect(status().isOk());
+    }
+
+    /**
      * Delete an account, then let someone else register the freed name.
      * Expected result: the deleted account's token does not log anyone into the new account.
      * @throws Exception
@@ -269,7 +363,8 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").exists());
 
         Account updatedAccount = accountRepository.findByUsername("test_user")
                 .orElseThrow(() -> new Exception());

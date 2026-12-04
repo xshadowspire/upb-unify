@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { LogOut } from "lucide-react";
-import { authApi } from "../api/client";
+import { authApi, setToken } from "../api/client";
 import { Alert, Avatar } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
@@ -24,7 +24,6 @@ export default function Profile() {
     try {
       const updated = await authApi.updateMe({
         displayName: String(form.get("displayName") || "").trim(),
-        avatarUrl: String(form.get("avatarUrl") || "").trim(),
       });
       setUser(updated);
       report("Profile saved.");
@@ -39,9 +38,11 @@ export default function Profile() {
     const formElement = event.currentTarget; // read before await: React clears currentTarget afterwards
     const form = new FormData(formElement);
     try {
-      await authApi.changePassword(form.get("currentPassword"), form.get("newPassword"));
+      // The new password ends every other session; this device keeps going with the fresh token.
+      const data = await authApi.changePassword(form.get("currentPassword"), form.get("newPassword"));
+      setToken(data.accessToken);
       formElement.reset();
-      report("Password changed.");
+      report("Password changed. Other devices are logged out.");
     } catch (err) {
       setMessage("");
       setError(err.message);
@@ -51,7 +52,7 @@ export default function Profile() {
   async function deleteAccount(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (!window.confirm("Delete your account and everything you posted? This cannot be undone.")) return;
+    if (!window.confirm("Delete your account? Your posts and comments will show as [deleted]. This cannot be undone.")) return;
     try {
       await authApi.deleteMe(form.get("password"));
       logout();
@@ -99,10 +100,6 @@ export default function Profile() {
           <label htmlFor="displayName">Display name</label>
           <input id="displayName" className="input" name="displayName" defaultValue={user.displayName || ""} maxLength={50} />
         </div>
-        <div className="field">
-          <label htmlFor="avatarUrl">Avatar URL</label>
-          <input id="avatarUrl" className="input" name="avatarUrl" type="url" defaultValue={user.avatarUrl || ""} maxLength={255} />
-        </div>
         <div className="form-actions">
           <button className="btn btn-primary" type="submit">
             Save profile
@@ -141,7 +138,7 @@ export default function Profile() {
 
       <form className="panel panel-pad mt-4" onSubmit={deleteAccount}>
         <h2>Delete account</h2>
-        <p className="mb-5 mt-1 text-[15px] text-muted">This removes your account and everything you posted. It cannot be undone.</p>
+        <p className="mb-5 mt-1 text-[15px] text-muted">Your posts and comments will show as [deleted], and replies from other students stay. This cannot be undone.</p>
         <div className="field">
           <label htmlFor="password">Confirm with your password</label>
           <input id="password" className="input" name="password" type="password" required autoComplete="current-password" />

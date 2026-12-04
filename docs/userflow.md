@@ -324,7 +324,7 @@ Acțiunile rapide (Fixează, Ascunde, Șterge) sunt disponibile și direct din m
 | Profil | Avatar (upload + decupare pătrată), nume afișat, an de studiu |
 | Preferințe | Limbă (Română / English), temă (Sistem / Luminos / Întunecat) |
 | Securitate | Schimbă parola (cere parola curentă), Deconectează toate dispozitivele |
-| Cont | Șterge contul: confirmare cu parola și textul „ȘTERGE”. Explicație: postările rămân, cu autorul „[cont șters]” |
+| Cont | Șterge contul: confirmare cu parola și textul „ȘTERGE”. Explicație: postările și comentariile lui apar ca „[deleted]”, iar răspunsurile celorlalți rămân. Pozele lui se șterg din storage |
 
 ---
 

@@ -400,7 +400,7 @@ Colțurile urmează ierarhia obiectelor, nu o valoare unică:
 | Avatar | `full` (rotund) |
 | Foaie de avizier, cartuș de material (**planificat**) | 2 px, hârtie și desen tehnic |
 
-Chenarele sunt mereu de 1 px. Firul comentariilor e o linie verticală de 1 px (`border-strong`) cu indentare de 16 px pe nivel.
+Chenarele sunt mereu de 1 px. Firul comentariilor e o linie verticală de 1 px (`border-strong`); fiecare nivel intră cu 24 px pe desktop și cu 10 px pe telefon, ca nivelul 15 să mai aibă loc de text.
 
 **Iconuri:** [Lucide](https://lucide.dev), linie de **1,75 px** peste tot. Mărimi livrate: 16 px în metadate și rânduri, 17 px în căutare, 18 px în butoane, meniuri și alerte, 20 px pentru vot și comutatorul de temă, 22 px în bara de jos, 32 px în stările goale. Iconurile au mereu text alături sau `aria-label`.
 
@@ -468,8 +468,8 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 - „Latest / Top” deasupra feed-ului: chenar de 1 px, padding 2 px, opțiuni de 30 px cu raza de etichetă; opțiunea activă `primary` pe `primary-soft`, 650, `aria-pressed`.
 
 ### Comment thread
-- Liste imbricate (`ul`), fiecare nivel cu linie verticală de 1 px și indentare de 16 px. Acțiunile (vot inline, Reply, Edit, Delete) sunt butoane mici fantomă; răspunsul și editarea se deschid pe loc, cu un buton mic plin.
-- **Planificat:** restrângerea unui fir la click pe linie (160 ms) și „Continue thread” după nivelul 6.
+- Liste imbricate (`ul`), fiecare nivel cu linie verticală de 1 px: 24 px pe nivel pe desktop (7 px margine + 16 px padding + linia), 10 px sub 768 px. Răspunsurile merg până la nivelul 15 (`CommentService.MAX_COMMENT_LEVEL`); acolo Reply dispare. Acțiunile (vot inline, Reply, Edit, Delete) sunt butoane mici fantomă; răspunsul și editarea se deschid pe loc, cu un buton mic plin. Un comentariu șters arată „[deleted]”, fără vot și Reply, și își păstrează răspunsurile.
+- **Planificat:** restrângerea unui fir la click pe linie (160 ms) și „Continue thread” pentru firele adânci.
 
 ### Avatar, meniu, stări
 - **Avatar:** cerc de 32 px, `primary-soft` cu inițiale `primary` (700, `wdth` 85) sau poza.

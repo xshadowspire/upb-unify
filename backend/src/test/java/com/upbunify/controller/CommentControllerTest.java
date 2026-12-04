@@ -66,6 +66,7 @@ public class CommentControllerTest {
                 "up",
                 Instant.now(),
                 Instant.now(),
+                false,
                 new ArrayList<CommentResponse>()
         );
 
@@ -100,6 +101,7 @@ public class CommentControllerTest {
                 "up",
                 Instant.now(),
                 Instant.now(),
+                false,
                 new ArrayList<CommentResponse>()
         );
 
@@ -174,6 +176,7 @@ public class CommentControllerTest {
                 "up",
                 Instant.now(),
                 Instant.now(),
+                false,
                 new ArrayList<CommentResponse>()
         );
 

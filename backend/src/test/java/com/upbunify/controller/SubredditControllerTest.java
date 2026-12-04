@@ -5,7 +5,6 @@ import com.upbunify.dto.SubredditDto;
 import com.upbunify.mapper.SubredditMapper;
 import com.upbunify.model.Account;
 import com.upbunify.model.Subreddit;
-import com.upbunify.repository.SubredditSummary;
 import com.upbunify.service.SubredditService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,15 +86,15 @@ public class SubredditControllerTest {
      */
     @Test
     public void testGetAllSubreddits() throws Exception {
-        SubredditSummary mockSummary = mock(SubredditSummary.class);
-        List<SubredditSummary> mockSummaryList = new ArrayList<>();
-        mockSummaryList.add(mockSummary);
+        Subreddit mockSubreddit = new Subreddit();
+        List<Subreddit> mockSubredditList = new ArrayList<>();
+        mockSubredditList.add(mockSubreddit);
 
         SubredditDto.SubredditResponse response = new SubredditDto.SubredditResponse();
         response.setName("test_sub");;
 
-        when(subredditService.getAllSubredditSummaries()).thenReturn(mockSummaryList);
-        when(subredditMapper.mapSummaryToResponse(mockSummary)).thenReturn(response);
+        when(subredditService.getAllSubreddits()).thenReturn(mockSubredditList);
+        when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
         mockMvc.perform(get("/api/v1/subreddits"))
                 .andExpect(status().isOk())

@@ -22,11 +22,17 @@ public interface SubredditRepository extends JpaRepository<Subreddit, UUID> {
 
     List<Subreddit> findByCreator_Username(String username);
 
-    @Query("SELECT s FROM Subreddit s")
-    List<SubredditSummary> findAllSummaries();
-
     /** Un singur UPDATE, ca două postări simultane să nu-și piardă una alteia incrementul. */
     @Modifying(flushAutomatically = true)
     @Query("UPDATE Subreddit s SET s.postCount = s.postCount + :delta WHERE s.id = :id")
     void changePostCount(@Param("id") UUID id, @Param("delta") long delta);
+
+    /** Recalculează post_count în comunitățile unde a postat autorul, după ce postările lui au fost șterse. */
+    @Modifying
+    @Query(value = """
+            UPDATE subreddits s
+            SET post_count = (SELECT count(*) FROM posts p WHERE p.subreddit_id = s.id AND p.deleted_at IS NULL)
+            WHERE s.id IN (SELECT p.subreddit_id FROM posts p WHERE p.author_id = :authorId)
+            """, nativeQuery = true)
+    void recountPostCountsForAuthor(@Param("authorId") Long authorId);
 }

@@ -69,6 +69,8 @@ public class AuthenticationController {
         return ResponseEntity.ok(userProfile);
     }
 
+    // Both check the password with BCrypt: a stolen token must not get unlimited guesses.
+    @RateLimit(requests = 5)
     @DeleteMapping("/me")
     public ResponseEntity<Void> deleteUser(
             @Valid @RequestBody AccountDto.DeleteAccountRequest request) {
@@ -79,16 +81,19 @@ public class AuthenticationController {
         return ResponseEntity.noContent().build();
     }
 
+    // Parola nouă invalidează toate tokenurile vechi; dispozitivul de pe care s-a schimbat primește unul nou.
+    @RateLimit(requests = 5)
     @PutMapping("/me/password")
-    public ResponseEntity<Void> changePassword(
+    public ResponseEntity<AccountDto.AuthResponse> changePassword(
             @Valid @RequestBody AccountDto.UpdatePasswordRequest request) {
         String username = authenticationService.requireAuthenticatedUsername();
         LOGGER.info("PUT /auth/me/password request received for username: {}", username);
 
-        accountService.changePassword(username, request);
+        Account account = accountService.changePassword(username, request);
+        String jwt = jwtTokenProvider.generateToken(new CustomUserDetails(account));
 
         LOGGER.info("PUT /auth/me/password request successful for username: {}", username);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(accountMapper.toAuthResponse(account, jwt));
     }
 
     // Limita e pe IP, iar într-un laborator toți studenții ies prin același IP (NAT): 60/min încap o sală întreagă.

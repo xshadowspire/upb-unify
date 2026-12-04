@@ -67,9 +67,9 @@ export default function CreatePost() {
         </div>
         <div className="field">
           <label htmlFor="image">Image</label>
-          <input id="image" className="input" name="image" type="file" accept="image/*" aria-describedby="image-hint" />
+          <input id="image" className="input" name="image" type="file" accept="image/jpeg,image/png" aria-describedby="image-hint" />
           <span id="image-hint" className="hint">
-            Optional, up to 5 MB.
+            Optional. JPEG or PNG, up to 5 MB.
           </span>
         </div>
         {filters?.length > 0 && (

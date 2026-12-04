@@ -4,6 +4,7 @@ import java.time.Instant;
 import org.springframework.data.domain.Pageable;
 import com.upbunify.model.Post;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -53,4 +54,13 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     boolean existsByIdAndDeletedAtIsNull(UUID id);
 
     boolean existsBySubreddit_Id(UUID subredditId);
+
+    /** Pozele postărilor încă vizibile ale unui autor, ca să fie șterse din storage odată cu contul. */
+    @Query("SELECT p.imageUrl FROM Post p WHERE p.author.id = :authorId AND p.deletedAt IS NULL AND p.imageUrl IS NOT NULL")
+    List<String> findImageUrlsByAuthorId(@Param("authorId") Long authorId);
+
+    /** Ștergerea contului: postările lui apar ca [deleted], comentariile celorlalți de sub ele rămân. */
+    @Modifying
+    @Query("UPDATE Post p SET p.deletedAt = :now WHERE p.author.id = :authorId AND p.deletedAt IS NULL")
+    void softDeleteByAuthorId(@Param("authorId") Long authorId, @Param("now") Instant now);
 }

@@ -46,12 +46,13 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
-export async function api(path, { method = "GET", body, headers = {}, isForm } = {}) {
+export async function api(path, { method = "GET", body, headers = {}, isForm, timeout } = {}) {
   try {
     const response = await http.request({
       url: path,
       method,
       data: body,
+      timeout, // undefined keeps the 12 s default
       headers: {
         ...headers,
         ...(isForm ? {} : body !== undefined ? { "Content-Type": "application/json" } : {}),
@@ -74,6 +75,12 @@ export async function api(path, { method = "GET", body, headers = {}, isForm } =
     }
 
     if (axios.isAxiosError(error) && error.response) {
+      // A write refused with a token means the session ended (it expired, or the password changed on
+      // another device): drop the token and log in again. The check on page load is AuthContext's job.
+      if (error.response.status === 401 && error.config?.headers?.Authorization && method !== "GET") {
+        setToken(null);
+        window.location.assign("/login");
+      }
       let payload = error.response.data;
       if (typeof payload === "string") {
         if (payload.trimStart().startsWith("<")) {
@@ -123,7 +130,9 @@ export const postsApi = {
   byCommunity: (name, cursor) =>
     api(`/subreddits/${encodeURIComponent(name)}/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
   get: (id) => api(`/posts/${id}`),
-  create: (formData) => api("/posts", { method: "POST", body: formData, isForm: true }),
+  // The 12 s default also counts the upload: a 5 MB photo on slow Wi-Fi would time out, or time out after
+  // the post was saved, so a second click would publish it twice.
+  create: (formData) => api("/posts", { method: "POST", body: formData, isForm: true, timeout: 120000 }),
   update: (id, body) => api(`/posts/${id}`, { method: "PUT", body }),
   remove: (id) => api(`/posts/${id}`, { method: "DELETE" }),
   vote: (id, voteType) => api(`/posts/${id}/vote`, { method: "PUT", body: { voteType } }),

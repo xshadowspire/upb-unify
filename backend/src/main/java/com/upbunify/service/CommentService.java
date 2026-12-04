@@ -41,6 +41,11 @@ public class CommentService {
     private static final Logger LOGGER = LoggerFactory.getLogger(CommentService.class);
     /** Mărimea coloanei comments.content (V1__baseline_schema.sql). */
     private static final int MAX_COMMENT_LENGTH = 1000;
+    /**
+     * Comentariul de sus e nivelul 1. Fără limită, un lanț de ~250 de răspunsuri depășește adâncimea
+     * maximă a JSON-ului (Jackson: 500) și pagina postării nu se mai încarcă. Același număr e în CommentThread.jsx.
+     */
+    static final int MAX_COMMENT_LEVEL = 15;
 
     private final CommentRepository commentRepository;
     private final VoteRepository voteRepository;
@@ -91,6 +96,9 @@ public class CommentService {
                                 "Parent comment not found on post: " + request.parentId()));
                 if (parent.isDeleted()) {
                     throw new IllegalArgumentException("Replies cannot be added to a deleted comment");
+                }
+                if (level(parent) >= MAX_COMMENT_LEVEL) {
+                    throw new IllegalArgumentException("Replies can only go " + MAX_COMMENT_LEVEL + " levels deep");
                 }
                 parent.addReply(comment);
             }
@@ -270,18 +278,25 @@ public class CommentService {
                 .anyMatch(authority -> "ROLE_ADMIN".equals(authority) || "ADMIN".equals(authority));
     }
 
+    /** Nivelul comentariului (1 = de sus); urcă cel mult până la limită, deci face cel mult MAX_COMMENT_LEVEL citiri. */
+    private static int level(Comment comment) {
+        int level = 1;
+        for (Comment parent = comment.getParentComment();
+             parent != null && level < MAX_COMMENT_LEVEL;
+             parent = parent.getParentComment()) {
+            level++;
+        }
+        return level;
+    }
+
+    // Fără răspunsuri: după creare sau editare pagina reîncarcă oricum tot firul.
     private CommentResponse toResponse(Comment comment, Account currentUser) {
-        long upvotes = voteRepository.countByComment_IdAndVoteType(comment.getId(), CommentVote.UPVOTE);
-        long downvotes = voteRepository.countByComment_IdAndVoteType(comment.getId(), CommentVote.DOWNVOTE);
-        String userVote = currentUser == null ? null : voteRepository
+        String userVote = voteRepository
                 .findByComment_IdAndAccount_Id(comment.getId(), currentUser.getId())
                 .map(vote -> vote.isUpvote() ? "up" : "down")
                 .orElse("none");
-        List<CommentResponse> replies = comment.getReplies().stream()
-                .map(reply -> toResponse(reply, currentUser))
-                .toList();
-
-        return buildCommentResponse(comment, upvotes, downvotes, userVote, replies);
+        VoteResponse votes = buildVoteResponse(comment.getId(), userVote);
+        return buildCommentResponse(comment, votes.upvotes(), votes.downvotes(), userVote, List.of());
     }
 
     private CommentResponse toResponse(
@@ -332,6 +347,7 @@ public class CommentService {
                 userVote,
                 comment.getCreatedAt(),
                 comment.getUpdatedAt(),
+                comment.isDeleted(),
                 replies
         );
     }

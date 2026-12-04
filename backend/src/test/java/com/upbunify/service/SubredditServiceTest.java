@@ -6,7 +6,6 @@ import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
-import com.upbunify.repository.SubredditSummary;
 import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -217,19 +216,19 @@ public class SubredditServiceTest {
     }
 
     /**
-     * Get all subreddit summaries.
-     * Expected result: returns a list that contains mockSummary with no errors.
+     * Get all subreddits.
+     * Expected result: returns a list that contains mockSubreddit with no errors.
      */
     @Test
-    public void testGetAllSubredditSummaries() {
-        SubredditSummary mockSummary = mock(SubredditSummary.class);
-        List<SubredditSummary> mockSummaryList = new ArrayList<>();
-        mockSummaryList.add(mockSummary);
+    public void testGetAllSubreddits() {
+        Subreddit mockSubreddit = new Subreddit();
+        List<Subreddit> mockSubredditList = new ArrayList<>();
+        mockSubredditList.add(mockSubreddit);
 
-        when(subredditRepository.findAllSummaries()).thenReturn(mockSummaryList);
+        when(subredditRepository.findAll()).thenReturn(mockSubredditList);
 
-        List<SubredditSummary> retrievedList = subredditService.getAllSubredditSummaries();
+        List<Subreddit> retrievedList = subredditService.getAllSubreddits();
 
-        assertEquals(mockSummaryList, retrievedList);
+        assertEquals(mockSubredditList, retrievedList);
     }
 }
