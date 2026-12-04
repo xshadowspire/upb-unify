@@ -22,9 +22,6 @@ public interface SubredditRepository extends JpaRepository<Subreddit, UUID> {
 
     List<Subreddit> findByCreator_Username(String username);
 
-    @Query("SELECT s FROM Subreddit s")
-    List<SubredditSummary> findAllSummaries();
-
     /** Un singur UPDATE, ca două postări simultane să nu-și piardă una alteia incrementul. */
     @Modifying(flushAutomatically = true)
     @Query("UPDATE Subreddit s SET s.postCount = s.postCount + :delta WHERE s.id = :id")

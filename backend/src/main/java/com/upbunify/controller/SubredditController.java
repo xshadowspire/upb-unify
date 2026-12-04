@@ -39,9 +39,9 @@ public class SubredditController {
 
     @GetMapping
     public ResponseEntity<List<SubredditDto.SubredditResponse>> getAllSubreddits() {
-        List<SubredditDto.SubredditResponse> subreddits = subredditService.getAllSubredditSummaries()
+        List<SubredditDto.SubredditResponse> subreddits = subredditService.getAllSubreddits()
                 .stream()
-                .map(subredditMapper::mapSummaryToResponse)
+                .map(subredditMapper::mapToResponse)
                 .sorted(Comparator.comparing(SubredditDto.SubredditResponse::getPostCount, Comparator.reverseOrder()))
                 .collect(Collectors.toList());
         return ResponseEntity.ok(subreddits);
