@@ -18,8 +18,6 @@ public interface VoteRepository extends JpaRepository<CommentVote, CommentVoteId
 
     Optional<CommentVote> findByComment_IdAndAccount_Id(UUID commentId, Long accountId);
 
-    long countByComment_IdAndVoteType(UUID commentId, short voteType);
-
     // Un singur statement: două voturi trimise în același timp nu mai încalcă cheia primară.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """

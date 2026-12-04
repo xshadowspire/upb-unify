@@ -289,18 +289,14 @@ public class CommentService {
         return level;
     }
 
+    // Fără răspunsuri: după creare sau editare pagina reîncarcă oricum tot firul.
     private CommentResponse toResponse(Comment comment, Account currentUser) {
-        long upvotes = voteRepository.countByComment_IdAndVoteType(comment.getId(), CommentVote.UPVOTE);
-        long downvotes = voteRepository.countByComment_IdAndVoteType(comment.getId(), CommentVote.DOWNVOTE);
-        String userVote = currentUser == null ? null : voteRepository
+        String userVote = voteRepository
                 .findByComment_IdAndAccount_Id(comment.getId(), currentUser.getId())
                 .map(vote -> vote.isUpvote() ? "up" : "down")
                 .orElse("none");
-        List<CommentResponse> replies = comment.getReplies().stream()
-                .map(reply -> toResponse(reply, currentUser))
-                .toList();
-
-        return buildCommentResponse(comment, upvotes, downvotes, userVote, replies);
+        VoteResponse votes = buildVoteResponse(comment.getId(), userVote);
+        return buildCommentResponse(comment, votes.upvotes(), votes.downvotes(), userVote, List.of());
     }
 
     private CommentResponse toResponse(
