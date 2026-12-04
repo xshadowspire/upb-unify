@@ -696,15 +696,6 @@
     object-fit: contain;
   }
 
-  .image-pending {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 18px;
-    color: var(--muted-foreground);
-    font-size: 14px;
-  }
-
   .prose-body {
     max-width: 68ch;
     white-space: pre-wrap;
