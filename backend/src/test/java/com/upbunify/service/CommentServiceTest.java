@@ -418,6 +418,29 @@ public class CommentServiceTest {
         verify(commentRepository, never()).save(any());
     }
 
+    /**
+     * A comment, a reply to it and a reply to the reply.
+     * Expected result: one top-level comment, with each reply nested under its parent.
+     */
+    @Test
+    public void testGetCommentsByPostId_nestsRepliesUnderTheirParents() {
+        Post post = new Post();
+        post.setId(UUID.randomUUID());
+        Comment root = comment(post, null);
+        Comment reply = comment(post, root);
+        Comment replyToReply = comment(post, reply);
+        when(postRepository.existsById(post.getId())).thenReturn(true);
+        when(commentRepository.findAllByPostIdWithDetails(post.getId())).thenReturn(List.of(root, reply, replyToReply));
+
+        List<CommentResponse> roots = commentService.getCommentsByPostId(post.getId());
+
+        assertEquals(1, roots.size());
+        CommentResponse first = roots.get(0).replies().get(0);
+        assertEquals(reply.getId(), first.id());
+        assertEquals(replyToReply.getId(), first.replies().get(0).id());
+        assertTrue(first.replies().get(0).replies().isEmpty());
+    }
+
     private static Comment comment(Post post, Comment parent) {
         Account author = new Account();
         author.setUsername("test_user");
