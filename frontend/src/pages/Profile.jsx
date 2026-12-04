@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { LogOut } from "lucide-react";
-import { authApi } from "../api/client";
+import { authApi, setToken } from "../api/client";
 import { Alert, Avatar } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
@@ -39,9 +39,11 @@ export default function Profile() {
     const formElement = event.currentTarget; // read before await: React clears currentTarget afterwards
     const form = new FormData(formElement);
     try {
-      await authApi.changePassword(form.get("currentPassword"), form.get("newPassword"));
+      // The new password ends every other session; this device keeps going with the fresh token.
+      const data = await authApi.changePassword(form.get("currentPassword"), form.get("newPassword"));
+      setToken(data.accessToken);
       formElement.reset();
-      report("Password changed.");
+      report("Password changed. Other devices are logged out.");
     } catch (err) {
       setMessage("");
       setError(err.message);

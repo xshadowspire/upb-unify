@@ -167,7 +167,7 @@ public class AuthenticationControllerTest {
         mockMvc.perform(put("/api/v1/auth/me/password")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
 
         verify(accountService, times(1)).changePassword("test_user", request);
     }

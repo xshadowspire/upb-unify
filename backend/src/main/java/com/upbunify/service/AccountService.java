@@ -93,8 +93,9 @@ public class AccountService {
         return toProfile(account);
     }
 
+    /** @return contul cu parola nouă, ca să i se dea un token nou: tokenurile vechi nu mai trec. */
     @Transactional
-    public void changePassword(String username, AccountDto.UpdatePasswordRequest request) {
+    public Account changePassword(String username, AccountDto.UpdatePasswordRequest request) {
         Account account = findAccount(username);
 
         if (!passwordEncoder.matches(request.getCurrentPassword(), account.getPassword())) {
@@ -105,6 +106,7 @@ public class AccountService {
         account.setPassword(passwordEncoder.encode(request.getNewPassword()));
         accountRepository.save(account);
         LOGGER.info("Password changed successfully for username: {}", username);
+        return account;
     }
 
     @Transactional

@@ -282,6 +282,33 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     }
 
     /**
+     * Change the password with a token, then use the old token again.
+     * Expected result: the old token (e.g. one left on a lab computer) is rejected, the new one works.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testChangePasswordEndsOldSessions() throws Exception {
+        String oldToken = JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"lab_user\",\"email\":\"lab@stud.acs.upb.ro\",\"password\":\"test_password\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        String newToken = JsonPath.read(mockMvc.perform(put("/api/v1/auth/me/password")
+                        .header("Authorization", "Bearer " + oldToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"test_password\",\"newPassword\":\"new_password\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + oldToken))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + newToken))
+                .andExpect(status().isOk());
+    }
+
+    /**
      * Delete an account, then let someone else register the freed name.
      * Expected result: the deleted account's token does not log anyone into the new account.
      * @throws Exception
@@ -336,7 +363,8 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").exists());
 
         Account updatedAccount = accountRepository.findByUsername("test_user")
                 .orElseThrow(() -> new Exception());

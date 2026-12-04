@@ -79,16 +79,18 @@ public class AuthenticationController {
         return ResponseEntity.noContent().build();
     }
 
+    // Parola nouă invalidează toate tokenurile vechi; dispozitivul de pe care s-a schimbat primește unul nou.
     @PutMapping("/me/password")
-    public ResponseEntity<Void> changePassword(
+    public ResponseEntity<AccountDto.AuthResponse> changePassword(
             @Valid @RequestBody AccountDto.UpdatePasswordRequest request) {
         String username = authenticationService.requireAuthenticatedUsername();
         LOGGER.info("PUT /auth/me/password request received for username: {}", username);
 
-        accountService.changePassword(username, request);
+        Account account = accountService.changePassword(username, request);
+        String jwt = jwtTokenProvider.generateToken(new CustomUserDetails(account));
 
         LOGGER.info("PUT /auth/me/password request successful for username: {}", username);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(accountMapper.toAuthResponse(account, jwt));
     }
 
     // Limita e pe IP, iar într-un laborator toți studenții ies prin același IP (NAT): 60/min încap o sală întreagă.
