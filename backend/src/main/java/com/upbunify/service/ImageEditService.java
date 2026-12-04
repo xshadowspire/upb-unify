@@ -10,7 +10,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -44,7 +43,7 @@ public class ImageEditService {
      *         ori dacă serviciul de filtre nu e disponibil
      * @throws IllegalArgumentException dacă filtrul nu există
      */
-    @Transactional
+    // Fără @Transactional: tranzacția ar ține o conexiune la baza de date cât așteaptă serviciul .NET (până la 7 s).
     public byte[] applyFilter(byte[] imageBytes, Integer filterId) {
         Filter filter = filterRepository.findById(filterId.longValue())
                 .orElseThrow(() -> new IllegalArgumentException("Filter with id = " + filterId + " not found"));
