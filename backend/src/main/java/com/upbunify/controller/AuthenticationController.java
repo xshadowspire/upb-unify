@@ -69,6 +69,8 @@ public class AuthenticationController {
         return ResponseEntity.ok(userProfile);
     }
 
+    // Both check the password with BCrypt: a stolen token must not get unlimited guesses.
+    @RateLimit(requests = 5)
     @DeleteMapping("/me")
     public ResponseEntity<Void> deleteUser(
             @Valid @RequestBody AccountDto.DeleteAccountRequest request) {
@@ -80,6 +82,7 @@ public class AuthenticationController {
     }
 
     // Parola nouă invalidează toate tokenurile vechi; dispozitivul de pe care s-a schimbat primește unul nou.
+    @RateLimit(requests = 5)
     @PutMapping("/me/password")
     public ResponseEntity<AccountDto.AuthResponse> changePassword(
             @Valid @RequestBody AccountDto.UpdatePasswordRequest request) {
