@@ -75,6 +75,12 @@ export async function api(path, { method = "GET", body, headers = {}, isForm, ti
     }
 
     if (axios.isAxiosError(error) && error.response) {
+      // A write refused with a token means the session ended (it expired, or the password changed on
+      // another device): drop the token and log in again. The check on page load is AuthContext's job.
+      if (error.response.status === 401 && error.config?.headers?.Authorization && method !== "GET") {
+        setToken(null);
+        window.location.assign("/login");
+      }
       let payload = error.response.data;
       if (typeof payload === "string") {
         if (payload.trimStart().startsWith("<")) {
