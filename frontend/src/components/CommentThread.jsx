@@ -4,8 +4,10 @@ import VoteBar from "./VoteBar";
 import { TimeAgo } from "./ui";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
+// Same limit as CommentService.MAX_COMMENT_LEVEL: the API refuses replies below the 15th level.
+const MAX_LEVEL = 15;
 
-function CommentItem({ comment, user, freshId, onVote, onReply, onEdit, onDelete }) {
+function CommentItem({ comment, level, user, freshId, onVote, onReply, onEdit, onDelete }) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
   const [editing, setEditing] = useState(false);
@@ -53,7 +55,7 @@ function CommentItem({ comment, user, freshId, onVote, onReply, onEdit, onDelete
       )}
       <div className="comment-actions">
         <VoteBar layout="inline" score={comment.score} userVote={comment.userVote} disabled={!user} onVote={(type) => onVote(comment.id, type)} />
-        {user && (
+        {user && level < MAX_LEVEL && (
           <button className="btn btn-ghost btn-sm" type="button" aria-expanded={replyOpen} onClick={() => setReplyOpen((v) => !v)}>
             <Reply {...small} />
             Reply
@@ -111,6 +113,7 @@ function CommentItem({ comment, user, freshId, onVote, onReply, onEdit, onDelete
             <CommentItem
               key={child.id}
               comment={child}
+              level={level + 1}
               user={user}
               freshId={freshId}
               onVote={onVote}
@@ -132,7 +135,7 @@ export default function CommentThread(props) {
   return (
     <ul className="comment-list">
       {props.comments.map((comment) => (
-        <CommentItem key={comment.id} comment={comment} {...props} />
+        <CommentItem key={comment.id} comment={comment} level={1} {...props} />
       ))}
     </ul>
   );

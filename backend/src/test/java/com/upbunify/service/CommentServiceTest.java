@@ -31,6 +31,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -394,6 +396,38 @@ public class CommentServiceTest {
         InOrder order = inOrder(aiService, transactionManager);
         order.verify(aiService).censorText("Test comment");
         order.verify(transactionManager).getTransaction(any());
+    }
+
+    /**
+     * Reply to a comment that is already on the last allowed level.
+     * Expected result: IllegalArgumentException, and nothing is saved.
+     */
+    @Test
+    public void testCreateComment_replyBelowTheLastLevelIsRejected() {
+        Post post = authenticatedUserAndPost();
+        Comment deepest = null;
+        for (int level = 1; level <= CommentService.MAX_COMMENT_LEVEL; level++) {
+            deepest = comment(post, deepest);
+        }
+        UUID deepestId = deepest.getId();
+        when(commentRepository.findByIdAndPost_Id(deepestId, post.getId())).thenReturn(Optional.of(deepest));
+        when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThrows(IllegalArgumentException.class, () -> commentService.createComment(
+                post.getId(), new CreateCommentRequest("Test reply", deepestId)));
+        verify(commentRepository, never()).save(any());
+    }
+
+    private static Comment comment(Post post, Comment parent) {
+        Account author = new Account();
+        author.setUsername("test_user");
+        Comment comment = new Comment();
+        comment.setId(UUID.randomUUID());
+        comment.setContent("Test comment");
+        comment.setPost(post);
+        comment.setAuthor(author);
+        comment.setParentComment(parent);
+        return comment;
     }
 
     private Post authenticatedUserAndPost() {

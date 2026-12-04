@@ -1058,6 +1058,12 @@
     .comment-actions {
       margin-left: -12px; /* 44 px vote buttons on phones */
     }
+
+    /* Replies go 15 levels deep: a 10 px step keeps the deepest one readable on a 375 px screen. */
+    .comment-list .comment-list {
+      margin-left: 3px;
+      padding-left: 6px;
+    }
   }
 
   /* Avatar */
