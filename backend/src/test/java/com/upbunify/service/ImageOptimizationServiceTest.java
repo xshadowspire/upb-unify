@@ -5,6 +5,10 @@ import com.upbunify.exception.ImageSizeExceededException;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,6 +41,17 @@ class ImageOptimizationServiceTest {
         MockMultipartFile file = new MockMultipartFile("image", "large.jpg", "image/jpeg", bytes);
 
         assertThrows(ImageSizeExceededException.class, () -> service.downscaleForFiltering(file));
+    }
+
+    @Test
+    void rejectsImagesOverFiftyMegapixelsBeforeDecodingThem() throws IOException {
+        // 8000x8000 alb-negru: câțiva KB pe disc, 64 de megapixeli de decodat.
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(8000, 8000, BufferedImage.TYPE_BYTE_BINARY), "png", png);
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> service.downscaleForFiltering(new ByteArrayInputStream(png.toByteArray()), "image/png"));
+        assertEquals("Image is too large (max 50 megapixels).", exception.getMessage());
     }
 
     @Test

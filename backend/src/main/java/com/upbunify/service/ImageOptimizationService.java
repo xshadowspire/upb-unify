@@ -28,6 +28,8 @@ public class ImageOptimizationService {
     private static final long MAX_UPLOAD_SIZE_BYTES = 5L * 1024L * 1024L;
     private static final long TARGET_SIZE_BYTES = 200L * 1024L;
     private static final int PRE_FILTER_MAX_DIMENSION = 1000;
+    /** O poză de telefon de 48 MP încape. */
+    private static final long MAX_PIXELS = 50_000_000L;
     private static final double PRE_FILTER_QUALITY = 0.75D;
     private static final int MAX_PRE_FILTER_OUTPUT_BYTES = 2 * 1024 * 1024;
     private static final int[] MAX_DIMENSIONS = {1000, 800, 600, 400, 300};
@@ -86,6 +88,11 @@ public class ImageOptimizationService {
             reader.setInput(input, true, true);
             int width = reader.getWidth(0);
             int height = reader.getHeight(0);
+            // Subsampling-ul limitează memoria, dar decodorul tot trece prin fiecare pixel: 30000x30000 încape în 5 MB
+            // și ține procesorul ocupat secunde întregi. Dimensiunile vin din antet, deci verificarea e înainte de decodare.
+            if ((long) width * height > MAX_PIXELS) {
+                throw new IllegalArgumentException("Image is too large (max 50 megapixels).");
+            }
             int sampling = Math.max(1, (int) Math.ceil(
                     Math.max(width, height) / (double) PRE_FILTER_MAX_DIMENSION));
             ImageReadParam parameters = reader.getDefaultReadParam();
