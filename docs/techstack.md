@@ -127,8 +127,8 @@ frontend/src/
 | Proxy / HTTPS | **Caddy 2** | Certificate automate; cereri de maximum 6 MB; doar rutele aplicației ajung la backend (`deploy/Caddyfile`) |
 | DNS | **DuckDNS** (`upb-unify.duckdns.org`) | Alternativ: domeniu gratuit din GitHub Student Pack |
 | Registry | **GitHub Container Registry** (GHCR) | `ghcr.io/<user>/upb-unify-backend`, `…-image-processor` |
-| CI | **GitHub Actions**: `mvn verify`, `npm ci && npm run lint && npm test && npm run build`, `dotnet build` | Pe fiecare PR |
-| CD backend | Build imagini → push GHCR → SSH pe VM → `docker compose pull && up -d` | Până atunci: build local și `docker save \| ssh … docker load` ([architecture.md §12.2](architecture.md#122-vm-ul-azure-for-students)) |
+| CI | **GitHub Actions**: `mvn verify`, `npm ci && npm run build`, `dotnet test`, build imagini Docker | Pe fiecare PR (`.github/workflows/ci.yml`) |
+| CD backend | După merge pe main: imaginile în GHCR → cron pe VM la 5 minute: `docker compose pull && up -d` | Fără SSH din GitHub ([architecture.md §12.2](architecture.md#122-vm-ul-azure-for-students)) |
 | CD frontend | Netlify, build automat din GitHub + Deploy Previews pe PR | `NODE_VERSION = "24"` |
 | Monitorizare | Actuator + **UptimeRobot** (verificare la 5 min) | Ține și proiectul Supabase activ |
 | Backup | `pg_dump` săptămânal (cron pe VM), cu o copie descărcată local | Supabase Free nu oferă backup-uri descărcabile |

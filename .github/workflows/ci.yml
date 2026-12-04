@@ -1,0 +1,77 @@
+# Rulează testele la fiecare PR și la fiecare push pe main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      # verify = testele unitare + cele de integrare (Testcontainers pornește Postgres în Docker-ul runner-ului).
+      - run: ./mvnw -B verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  image-processor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test imageProcessor.Tests
+
+  # Construiește imaginile Docker la fiecare PR, ca un Dockerfile stricat să se vadă înainte de merge.
+  # Pe main, după ce trec testele, le urcă în GHCR; VM-ul le trage de acolo (docs/architecture.md §12.4).
+  images:
+    needs: [backend, frontend, image-processor]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          docker build -t "$registry/upb-unify-backend:latest" -t "$registry/upb-unify-backend:$GITHUB_SHA" .
+          docker build -t "$registry/upb-unify-image-processor:latest" -t "$registry/upb-unify-image-processor:$GITHUB_SHA" imageProcessor
+      - name: Push to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push --all-tags "$registry/upb-unify-backend"
+          docker push --all-tags "$registry/upb-unify-image-processor"

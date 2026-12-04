@@ -21,7 +21,7 @@ Proiectul pornește de la o clonă de Reddit (Spring Boot + React) și o transfo
 | Fază | Conținut | Stare |
 |---|---|---|
 | 0. Fundație | Flyway, BCrypt, secrete în variabile de mediu, stocare pe disc sau S3, Docker Compose local | ✅ Gata |
-| 1. Infra și conturi | Azure for Students, Supabase, Netlify, Caddy, DuckDNS, GitHub Actions | Online; CI cu GitHub Actions urmează |
+| 1. Infra și conturi | Azure for Students, Supabase, Netlify, Caddy, DuckDNS, GitHub Actions | Online; CI/CD cu GitHub Actions și GHCR |
 | 2. Identitate | Facultăți și domenii de email, înregistrare cu verificare în Inbox demo, login demo, permisiuni | Urmează |
 | 3. Comunități și postări | Sub-comunități, cele trei tipuri de postare, biblioteca de materiale, feed cu sortări | Planificat |
 | 4. Social și moderare | Notificări, rapoarte, coadă de moderare, panou de admin | Planificat |

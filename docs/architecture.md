@@ -552,20 +552,20 @@ public interface AiProvider {
 
 Fișierele de producție sunt în `deploy/`: `docker-compose.prod.yml` (Caddy, backend, procesorul de imagini) și `Caddyfile` (HTTPS automat; cereri de maximum 6 MB; doar rutele aplicației ajung la backend, iar adresa goală duce la site). Pe server stau în `~/upb-unify`, lângă `.env` (§12.3).
 
-**Deploy**, până există CI (§12.4):
+**Deploy** e automat (§12.4): un merge pe `main` urcă imaginile în GHCR, iar VM-ul le trage singur la 5 minute. Configurarea se face o singură dată, și din nou doar când se schimbă fișierele din `deploy/`:
 
 ```bash
 # Pe calculatorul tău, din rădăcina repo-ului
-docker build -t upb-unify-backend .
-docker build -t upb-unify-image-processor imageProcessor
-docker save upb-unify-backend upb-unify-image-processor | gzip | ssh azureuser@upb-unify.duckdns.org 'gunzip | docker load'
 scp deploy/docker-compose.prod.yml azureuser@upb-unify.duckdns.org:upb-unify/docker-compose.yml
 scp deploy/Caddyfile azureuser@upb-unify.duckdns.org:upb-unify/Caddyfile
 
 # Pe server
-cd ~/upb-unify && docker compose up -d
+cd ~/upb-unify && docker compose pull && docker compose up -d
+crontab -e                     # linia de cron din capul deploy/docker-compose.prod.yml
 docker compose restart caddy   # doar dacă s-a schimbat Caddyfile: Compose nu vede modificările din fișierele montate
 ```
+
+Pachetele `upb-unify-backend` și `upb-unify-image-processor` din GHCR se fac publice o dată (GitHub → Packages → Package settings → Change visibility); altfel VM-ul are nevoie de `docker login ghcr.io` cu un token `read:packages`.
 
 ### 12.3 Variabile de mediu (backend)
 
@@ -594,13 +594,14 @@ Spring se conectează prin **session pooler-ul** Supabase (Supavisor, port 5432)
 
 ```mermaid
 flowchart LR
-    pr[Pull request] --> ci["CI: mvn verify (Testcontainers)<br/>npm ci, lint, test, build<br/>dotnet build"]
-    main[Push pe main] --> img["Build imagini Docker<br/>push în GHCR"] --> deploy["SSH pe VM:<br/>docker compose pull && up -d"]
+    pr[Pull request] --> ci["CI: mvn verify (Testcontainers)<br/>npm ci, build<br/>dotnet test<br/>build imagini Docker"]
+    main[Push pe main] --> img["Testele, apoi imaginile Docker<br/>push în GHCR"] --> deploy["Cron pe VM, la 5 minute:<br/>docker compose pull && up -d"]
     main --> netlify["Netlify build automat"]
     pr --> preview["Netlify Deploy Preview"]
 ```
 
-- Până atunci, imaginile se construiesc local și se copiază pe VM (§12.2).
+- VM-ul trage imaginile, nu le primește: GitHub nu are nevoie de cheia SSH a serverului și nici de alte secrete în afară de `GITHUB_TOKEN`. Erorile de deploy ajung în `~/upb-unify/deploy.log`.
+- Pe PR-uri imaginile doar se construiesc, ca un Dockerfile stricat să pice înainte de merge.
 - Flyway aplică migrările la pornirea backend-ului.
 
 ### 12.5 Monitorizare, backup, limitări

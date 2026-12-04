@@ -4,6 +4,10 @@
 # Pe server, în ~/upb-unify: acest fișier (ca docker-compose.yml), Caddyfile și .env (vezi .env.example).
 #   docker compose up -d
 #   docker compose logs -f backend
+#
+# Deploy automat: GitHub Actions urcă imaginile în GHCR după fiecare merge pe main, iar VM-ul le trage
+# singur (up -d repornește doar ce are imagine nouă). O singură dată, cu `crontab -e`:
+#   */5 * * * * cd ~/upb-unify && (docker compose pull -q && docker compose up -d && docker image prune -f) >> deploy.log 2>&1
 
 name: upb-unify
 
@@ -22,10 +26,7 @@ services:
       - backend
 
   backend:
-    # shortcut: imaginile se construiesc local și se copiază cu `docker save | ssh ... docker load`;
-    # cu GitHub Actions vor veni din GHCR.
-    image: upb-unify-backend
-    pull_policy: never
+    image: ghcr.io/xshadowspire/upb-unify-backend:latest
     restart: unless-stopped
     env_file: .env
     environment:
@@ -35,8 +36,7 @@ services:
       - image-processor
 
   image-processor:
-    image: upb-unify-image-processor
-    pull_policy: never
+    image: ghcr.io/xshadowspire/upb-unify-image-processor:latest
     restart: unless-stopped
     # .NET își potrivește heap-ul după limita containerului.
     mem_limit: 384m
