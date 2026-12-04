@@ -6,7 +6,9 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.jsonwebtoken.JwtException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -62,8 +64,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 }
             }
-        } catch (Exception ex) {
+        } catch (JwtException | AuthenticationException | IllegalArgumentException ex) {
             // Un token expirat e normal (tab lăsat deschis); cererea continuă ca anonimă.
+            // O eroare de bază de date nu e prinsă aici: dă 500, nu un 401 care l-ar deloga pe utilizator.
             LOGGER.debug("Ignoring invalid token: {}", ex.getMessage());
         }
 
