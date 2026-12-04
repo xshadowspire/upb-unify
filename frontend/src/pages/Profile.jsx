@@ -24,7 +24,6 @@ export default function Profile() {
     try {
       const updated = await authApi.updateMe({
         displayName: String(form.get("displayName") || "").trim(),
-        avatarUrl: String(form.get("avatarUrl") || "").trim(),
       });
       setUser(updated);
       report("Profile saved.");
@@ -100,10 +99,6 @@ export default function Profile() {
         <div className="field">
           <label htmlFor="displayName">Display name</label>
           <input id="displayName" className="input" name="displayName" defaultValue={user.displayName || ""} maxLength={50} />
-        </div>
-        <div className="field">
-          <label htmlFor="avatarUrl">Avatar URL</label>
-          <input id="avatarUrl" className="input" name="avatarUrl" type="url" defaultValue={user.avatarUrl || ""} maxLength={255} />
         </div>
         <div className="form-actions">
           <button className="btn btn-primary" type="submit">

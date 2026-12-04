@@ -22,7 +22,6 @@ export default function CreateCommunity() {
         name: String(form.get("name")).trim(),
         displayName: String(form.get("displayName")).trim(),
         description: String(form.get("description")).trim(),
-        iconUrl: String(form.get("iconUrl") || "").trim() || null,
       });
       navigate(`/c/${created.name}`);
     } catch (err) {
@@ -51,13 +50,6 @@ export default function CreateCommunity() {
         <div className="field">
           <label htmlFor="description">Description</label>
           <textarea id="description" className="input" name="description" required maxLength={500} />
-        </div>
-        <div className="field">
-          <label htmlFor="iconUrl">Icon URL</label>
-          <input id="iconUrl" className="input" name="iconUrl" type="url" maxLength={255} aria-describedby="icon-hint" />
-          <span id="icon-hint" className="hint">
-            Optional. A square image works best.
-          </span>
         </div>
         <div className="form-actions">
           <button className="btn btn-primary" disabled={pending} type="submit">
