@@ -45,4 +45,9 @@ public class ImageUploadService {
         LOGGER.info("Image stored with key: {}", key);
         return url;
     }
+
+    /** Șterge o imagine salvată de {@link #upload}; null și URL-urile străine sunt ignorate. */
+    public void delete(String url) {
+        storageService.deleteByUrl(url);
+    }
 }

@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -172,6 +173,7 @@ public class AccountServiceTest {
                 return null;
                 }).when(accountRepository).deleteByUsername("test_user");
         when(passwordEncoder.matches("test_password", mockAccount.getPassword())).thenReturn(true);
+        when(postRepository.findImageUrlsByAuthorId(1L)).thenReturn(List.of("https://cdn.example/images/a.jpg"));
 
         accountService.deleteAccount("test_user", "test_password");
 
@@ -179,6 +181,7 @@ public class AccountServiceTest {
         verify(postRepository).softDeleteByAuthorId(eq(1L), any());
         verify(commentRepository).softDeleteByAuthorId(eq(1L), any());
         verify(subredditRepository).recountPostCountsForAuthor(1L);
+        verify(storageService).deleteByUrl("https://cdn.example/images/a.jpg");
     }
 
     /**

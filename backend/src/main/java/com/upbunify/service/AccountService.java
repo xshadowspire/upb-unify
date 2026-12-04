@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -120,10 +121,12 @@ public class AccountService {
 
         // Ca pe Reddit: postările și comentariile lui apar ca [deleted], răspunsurile celorlalți rămân.
         Instant now = Instant.now();
+        List<String> images = postRepository.findImageUrlsByAuthorId(account.getId());
         postRepository.softDeleteByAuthorId(account.getId(), now);
         commentRepository.softDeleteByAuthorId(account.getId(), now);
         subredditRepository.recountPostCountsForAuthor(account.getId());
         accountRepository.deleteByUsername(username);
+        images.forEach(storageService::deleteByUrl);
         LOGGER.info("Account deleted successfully for username: {}", username);
     }
 

@@ -3,6 +3,7 @@ package com.upbunify.storage;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.InputStream;
@@ -42,6 +43,15 @@ public class S3StorageService implements StorageService {
             throw new IllegalStateException("Failed to upload file to cloud storage.", exception);
         }
         return publicUrl(key);
+    }
+
+    @Override
+    public void delete(String key) {
+        try {
+            s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
+        } catch (SdkException exception) {
+            throw new IllegalStateException("Failed to delete file from cloud storage.", exception);
+        }
     }
 
     @Override

@@ -55,6 +55,10 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
 
     boolean existsBySubreddit_Id(UUID subredditId);
 
+    /** Pozele postărilor încă vizibile ale unui autor, ca să fie șterse din storage odată cu contul. */
+    @Query("SELECT p.imageUrl FROM Post p WHERE p.author.id = :authorId AND p.deletedAt IS NULL AND p.imageUrl IS NOT NULL")
+    List<String> findImageUrlsByAuthorId(@Param("authorId") Long authorId);
+
     /** Ștergerea contului: postările lui apar ca [deleted], comentariile celorlalți de sub ele rămân. */
     @Modifying
     @Query("UPDATE Post p SET p.deletedAt = :now WHERE p.author.id = :authorId AND p.deletedAt IS NULL")
