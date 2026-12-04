@@ -487,7 +487,8 @@ public class PostService {
                 commentCount,
                 userVote,
                 post.getCreatedAt() != null ? post.getCreatedAt().toString() : null,
-                post.getUpdatedAt() != null ? post.getUpdatedAt().toString() : null
+                post.getUpdatedAt() != null ? post.getUpdatedAt().toString() : null,
+                post.isDeleted()
         );
     }
 

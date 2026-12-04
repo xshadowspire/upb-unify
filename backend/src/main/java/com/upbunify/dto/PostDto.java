@@ -19,6 +19,7 @@ public class PostDto {
             long commentCount,
             String userVote,
             String createdAt,
-            String updatedAt
+            String updatedAt,
+            boolean deleted
     ) {}
 }

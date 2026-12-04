@@ -347,6 +347,7 @@ public class CommentService {
                 userVote,
                 comment.getCreatedAt(),
                 comment.getUpdatedAt(),
+                comment.isDeleted(),
                 replies
         );
     }

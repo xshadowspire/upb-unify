@@ -134,7 +134,7 @@ export default function PostDetail() {
         )}
         <PostImage post={post} />
         <div className="mt-6 flex flex-wrap items-center gap-2">
-          <VoteBar layout="row" score={post.score} userVote={post.userVote} disabled={!user} onVote={votePost} />
+          {!post.deleted && <VoteBar layout="row" score={post.score} userVote={post.userVote} disabled={!user} onVote={votePost} />}
           <a href="#comments" className="btn btn-ghost btn-sm">
             <MessageCircle {...small} />
             {commentsLabel(total)}
@@ -158,7 +158,9 @@ export default function PostDetail() {
         <h2 id="comments-title">
           Comments <span className="num font-normal text-muted">{total}</span>
         </h2>
-        {user ? (
+        {post.deleted ? (
+          <p className="mt-3 text-muted">This post is deleted. Its comments stay, but no new ones can be added.</p>
+        ) : user ? (
           <form
             className="mt-4"
             onSubmit={(e) => {
@@ -199,7 +201,7 @@ export default function PostDetail() {
             await commentsApi.vote(commentId, voteType);
             await load();
           })}
-          onReply={(parentId, content) => addComment(parentId, content)}
+          onReply={post.deleted ? null : (parentId, content) => addComment(parentId, content)}
           onEdit={act(async (commentId, content) => {
             await commentsApi.update(commentId, content);
             await load();

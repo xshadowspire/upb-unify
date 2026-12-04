@@ -54,8 +54,11 @@ function CommentItem({ comment, level, user, freshId, onVote, onReply, onEdit, o
         <p className="prose-body mt-1">{comment.content}</p>
       )}
       <div className="comment-actions">
-        <VoteBar layout="inline" score={comment.score} userVote={comment.userVote} disabled={!user} onVote={(type) => onVote(comment.id, type)} />
-        {user && level < MAX_LEVEL && (
+        {/* A deleted comment keeps its place for the replies, but takes no votes or new replies. */}
+        {!comment.deleted && (
+          <VoteBar layout="inline" score={comment.score} userVote={comment.userVote} disabled={!user} onVote={(type) => onVote(comment.id, type)} />
+        )}
+        {user && onReply && !comment.deleted && level < MAX_LEVEL && (
           <button className="btn btn-ghost btn-sm" type="button" aria-expanded={replyOpen} onClick={() => setReplyOpen((v) => !v)}>
             <Reply {...small} />
             Reply

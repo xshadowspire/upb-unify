@@ -84,7 +84,8 @@ public class PostControllerTest {
                 0L,
                 "up",
                 Instant.now().toString(),
-                Instant.now().toString()
+                Instant.now().toString(),
+                false
         );
 
         List<PostDto.PostResponse> mockResponseList = new ArrayList<>();
@@ -131,7 +132,8 @@ public class PostControllerTest {
                 0L,
                 "up",
                 Instant.now().toString(),
-                Instant.now().toString()
+                Instant.now().toString(),
+                false
         );
 
         List<PostDto.PostResponse> mockResponseList = new ArrayList<>();
@@ -174,7 +176,8 @@ public class PostControllerTest {
                 0L,
                 "up",
                 Instant.now().toString(),
-                Instant.now().toString()
+                Instant.now().toString(),
+                false
         );
 
         when(postService.getPostById(postId)).thenReturn(mockPost);
@@ -215,7 +218,8 @@ public class PostControllerTest {
                 0L,
                 "up",
                 Instant.now().toString(),
-                Instant.now().toString()
+                Instant.now().toString(),
+                false
         );
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
@@ -267,7 +271,8 @@ public class PostControllerTest {
                 0L,
                 "up",
                 Instant.now().toString(),
-                Instant.now().toString()
+                Instant.now().toString(),
+                false
         );
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
