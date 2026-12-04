@@ -49,3 +49,29 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test imageProcessor.Tests
+
+  # Construiește imaginile Docker la fiecare PR, ca un Dockerfile stricat să se vadă înainte de merge.
+  # Pe main, după ce trec testele, le urcă în GHCR; VM-ul le trage de acolo (docs/architecture.md §12.4).
+  images:
+    needs: [backend, frontend, image-processor]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          docker build -t "$registry/upb-unify-backend:latest" -t "$registry/upb-unify-backend:$GITHUB_SHA" .
+          docker build -t "$registry/upb-unify-image-processor:latest" -t "$registry/upb-unify-image-processor:$GITHUB_SHA" imageProcessor
+      - name: Push to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push --all-tags "$registry/upb-unify-backend"
+          docker push --all-tags "$registry/upb-unify-image-processor"
