@@ -129,7 +129,8 @@ public class SubredditService {
         // Postările șterse rămân în tabel și trimit tot spre comunitate, deci și ele blochează ștergerea.
         if (postRepository.existsBySubreddit_Id(subreddit.getId())) {
             LOGGER.warn("Delete subreddit failed: subreddit {} has posts", name);
-            throw new IllegalArgumentException("Cannot delete subreddit with posts");
+            throw new IllegalArgumentException(
+                    "A community can only be deleted if it never had posts. Deleted posts count too.");
         }
 
         subredditRepository.deleteByName(name);

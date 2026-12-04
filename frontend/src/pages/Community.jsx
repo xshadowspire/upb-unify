@@ -84,7 +84,7 @@ export default function Community() {
   }
 
   async function removeCommunity() {
-    if (!window.confirm(`Delete the community ${name} and all of its posts? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete the community ${name}? This cannot be undone.`)) return;
     try {
       await communitiesApi.remove(name);
       navigate("/communities");
@@ -139,10 +139,13 @@ export default function Community() {
                     <Pencil {...small} />
                     Edit
                   </button>
-                  <button className="btn btn-danger" type="button" onClick={removeCommunity}>
-                    <Trash2 {...small} />
-                    Delete
-                  </button>
+                  {/* Only an empty community can go: the API refuses while any post points at it. */}
+                  {community.postCount === 0 && (
+                    <button className="btn btn-danger" type="button" onClick={removeCommunity}>
+                      <Trash2 {...small} />
+                      Delete
+                    </button>
+                  )}
                 </>
               )}
             </div>
