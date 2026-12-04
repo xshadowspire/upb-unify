@@ -5,12 +5,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.PostRepository;
+import com.upbunify.repository.SubredditRepository;
 import com.upbunify.storage.StorageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Locale;
 
 /**
@@ -28,6 +32,15 @@ public class AccountService {
 
     @Autowired
     private StorageService storageService;
+
+    @Autowired
+    private PostRepository postRepository;
+
+    @Autowired
+    private CommentRepository commentRepository;
+
+    @Autowired
+    private SubredditRepository subredditRepository;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AccountService.class);
 
@@ -103,6 +116,11 @@ public class AccountService {
             throw new IllegalArgumentException("Invalid password");
         }
 
+        // Ca pe Reddit: postările și comentariile lui apar ca [deleted], răspunsurile celorlalți rămân.
+        Instant now = Instant.now();
+        postRepository.softDeleteByAuthorId(account.getId(), now);
+        commentRepository.softDeleteByAuthorId(account.getId(), now);
+        subredditRepository.recountPostCountsForAuthor(account.getId());
         accountRepository.deleteByUsername(username);
         LOGGER.info("Account deleted successfully for username: {}", username);
     }

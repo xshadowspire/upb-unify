@@ -51,7 +51,7 @@ export default function Profile() {
   async function deleteAccount(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (!window.confirm("Delete your account and everything you posted? This cannot be undone.")) return;
+    if (!window.confirm("Delete your account? Your posts and comments will show as [deleted]. This cannot be undone.")) return;
     try {
       await authApi.deleteMe(form.get("password"));
       logout();
@@ -141,7 +141,7 @@ export default function Profile() {
 
       <form className="panel panel-pad mt-4" onSubmit={deleteAccount}>
         <h2>Delete account</h2>
-        <p className="mb-5 mt-1 text-[15px] text-muted">This removes your account and everything you posted. It cannot be undone.</p>
+        <p className="mb-5 mt-1 text-[15px] text-muted">Your posts and comments will show as [deleted], and replies from other students stay. This cannot be undone.</p>
         <div className="field">
           <label htmlFor="password">Confirm with your password</label>
           <input id="password" className="input" name="password" type="password" required autoComplete="current-password" />

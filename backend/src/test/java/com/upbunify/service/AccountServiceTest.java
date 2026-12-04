@@ -3,6 +3,9 @@ package com.upbunify.service;
 import com.upbunify.dto.AccountDto;
 import com.upbunify.model.Account;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.PostRepository;
+import com.upbunify.repository.SubredditRepository;
 import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +38,12 @@ public class AccountServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private StorageService storageService;
+    @Mock
+    private PostRepository postRepository;
+    @Mock
+    private CommentRepository commentRepository;
+    @Mock
+    private SubredditRepository subredditRepository;
 
     /**
      * Register a valid account.
@@ -167,6 +176,9 @@ public class AccountServiceTest {
         accountService.deleteAccount("test_user", "test_password");
 
         assertTrue(mockAccount.isDeleted());
+        verify(postRepository).softDeleteByAuthorId(eq(1L), any());
+        verify(commentRepository).softDeleteByAuthorId(eq(1L), any());
+        verify(subredditRepository).recountPostCountsForAuthor(1L);
     }
 
     /**

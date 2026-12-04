@@ -61,7 +61,7 @@ export default function PostDetail() {
   });
 
   const removePost = act(async () => {
-    if (!window.confirm("Delete this post and its comments? This cannot be undone.")) return;
+    if (!window.confirm("Delete this post? It will show as [deleted] and its comments stay. This cannot be undone.")) return;
     await postsApi.remove(id);
     navigate("/");
   });
