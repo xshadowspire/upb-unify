@@ -85,6 +85,23 @@ public class AuthenticationServiceTest {
         verify(authenticationManager, times(10)).authenticate(any());
     }
 
+    // Căutarea după email ignoră spațiile de la capete, deci și contorul: altfel fiecare spațiu în plus aducea încă 10 încercări.
+    @Test
+    public void testGetAuthentication_spacesAroundTheEmailShareTheLimit() {
+        AccountDto.LoginRequest request = new AccountDto.LoginRequest();
+        request.setPassword("wrong_password");
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
+
+        request.setUsername("ana@stud.acs.upb.ro");
+        for (int i = 0; i < 10; i++) {
+            assertThrows(BadCredentialsException.class, () -> authenticationService.getAuthentication(request));
+        }
+
+        request.setUsername("  Ana@Stud.ACS.upb.ro ");
+        assertThrows(RateLimitExceededException.class, () -> authenticationService.getAuthentication(request));
+        verify(authenticationManager, times(10)).authenticate(any());
+    }
+
     /**
      * Get logged-in user's username from the securityContext.
      * Expected result: returns the username with no errors.
