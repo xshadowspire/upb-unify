@@ -75,6 +75,35 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         assertTrue(subredditRepository.existsByName("test_sub"));
     }
 
+    // Numele apare în link, deci „Test_Sub” ar fi aceeași comunitate cu „test_sub”.
+    @Test
+    @Transactional
+    public void testCreateSubredditWithSameNameInOtherCaseIsRejected() throws Exception {
+        Account account = new Account();
+        account.setUsername("test_user");
+        account.setPassword(passwordEncoder.encode("test_password"));
+        account.setEmail("test@email.com");
+        accountRepository.save(account);
+
+        Subreddit subreddit = new Subreddit();
+        subreddit.setName("test_sub");
+        subreddit.setDisplayName("test sub");
+        subreddit.setDescription("for testing");
+        subreddit.setCreator(account);
+        subredditRepository.save(subreddit);
+
+        SubredditDto.CreateSubredditRequest request = new SubredditDto.CreateSubredditRequest(
+                "Test_Sub", "other sub", "for testing", null);
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/subreddits")
+                        .with(user(new CustomUserDetails(account)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+
+        assertFalse(subredditRepository.existsByName("Test_Sub"));
+    }
+
     /**
      * Edit an existing subreddit.
      * Expected result: subreddit edited with no errors

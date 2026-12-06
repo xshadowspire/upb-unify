@@ -20,6 +20,8 @@ public interface SubredditRepository extends JpaRepository<Subreddit, UUID> {
 
     boolean existsByName(String name);
 
+    boolean existsByNameIgnoreCase(String name);
+
     List<Subreddit> findByCreator_Username(String username);
 
     /** Un singur UPDATE, ca două postări simultane să nu-și piardă una alteia incrementul. */

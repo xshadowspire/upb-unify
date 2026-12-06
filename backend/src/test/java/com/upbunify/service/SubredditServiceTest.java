@@ -117,7 +117,7 @@ public class SubredditServiceTest {
         when(authentication.isAuthenticated()).thenReturn(true);
         when(authentication.getName()).thenReturn("test_user");
 
-        when(subredditRepository.existsByName("test_sub")).thenReturn(false);
+        when(subredditRepository.existsByNameIgnoreCase("test_sub")).thenReturn(false);
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
         when(subredditRepository.save(any(Subreddit.class))).thenReturn(mockSubreddit);
 
