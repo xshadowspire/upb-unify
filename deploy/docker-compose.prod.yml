@@ -1,7 +1,8 @@
 # Producție pe VM-ul Azure (upb-unify.duckdns.org). Doar Caddy e expus public;
 # backend-ul și filtrele de imagini comunică prin rețeaua internă Docker.
 #
-# Pe server, în ~/upb-unify: acest fișier (ca docker-compose.yml), Caddyfile și .env (vezi .env.example).
+# Pe server, în ~/upb-unify: acest fișier (ca docker-compose.yml), Caddyfile, .env (vezi .env.example)
+# și backup.sh (copia săptămânală a bazei; linia de cron e în el).
 #   docker compose up -d
 #   docker compose logs -f backend
 #

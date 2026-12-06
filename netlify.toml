@@ -2,6 +2,8 @@
   base = "frontend"
   command = "npm run build"
   publish = "dist"
+  # Planul gratuit are ~20 de publicări pe lună: un commit doar pe backend nu reconstruiește site-ul.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../netlify.toml"
 
 [build.environment]
   NODE_VERSION = "24"

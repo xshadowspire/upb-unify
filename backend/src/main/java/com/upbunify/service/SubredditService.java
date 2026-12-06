@@ -54,7 +54,8 @@ public class SubredditService {
             throw new IllegalArgumentException("Community name contains a blocked word");
         }
 
-        if (subredditRepository.existsByName(request.name())) {
+        // „ACS” și „acs” ar arăta ca aceeași comunitate; indexul din V5 prinde și cererile simultane.
+        if (subredditRepository.existsByNameIgnoreCase(request.name())) {
             LOGGER.warn("Create subreddit failed: subreddit already exists with name: {}", request.name());
             throw new IllegalArgumentException("Subreddit already exists");
         }

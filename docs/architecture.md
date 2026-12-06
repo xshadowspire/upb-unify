@@ -1,6 +1,6 @@
 # UPB Unify — Arhitectură
 
-> **Status:** propunere v0.1 · **Actualizat:** 2026-11-24
+> **Status:** v0.2, fazele 0 și 1 sunt gata, urmează Faza 2 · **Actualizat:** 2026-12-06
 > **Documente înrudite:** [userflow.md](userflow.md) · [DESIGN.md](DESIGN.md) · [techstack.md](techstack.md)
 
 ---
@@ -45,7 +45,7 @@ UPB Unify este o platformă de comunitate pentru studenții Universității Poli
 | D12 | Design | Instituțional uniform (albastru UPB), temă light și dark | Accent per facultate · stil „social dark” | Vezi [DESIGN.md](DESIGN.md) |
 | D13 | Limbă | Română + engleză (i18n) | Doar RO · doar EN | Studenți ILS/Erasmus și recrutori |
 | D14 | AI | **Hibrid:** **Ollama local** pe serverul propriu e furnizorul principal pentru cenzură și rezumate (cerința coordonatorului de licență); **Gemini** rămâne ca rezervă dacă modelul local e prea lent sau indisponibil. Ambele în spatele interfeței `AiProvider` | Doar Gemini API · doar Ollama | Ollama: 0 €, textele rămân pe server. Gemini acoperă riscul de viteză al unui model local pe CPU. Vezi §9 |
-| D15 | Limbaj frontend | **TypeScript** | JavaScript (cum e acum) | Tipuri pentru DTO-uri; migrarea se face odată cu redesign-ul |
+| D15 | Limbaj frontend | **TypeScript**, din Faza 5 | Rămâne JavaScript · migrare acum | Tipuri pentru DTO-uri. Migrarea se face odată cu redesign-ul din Faza 5; până atunci frontend-ul rămâne JavaScript |
 
 ---
 
@@ -100,28 +100,27 @@ flowchart LR
 
 ## 4. Backend — organizare internă
 
-### 4.1 Pachete organizate pe funcționalitate
+### 4.1 Pachete pe straturi
 
-Pachetul `com.example.springreddit` se redenumește în `com.upbunify`, iar codul se reorganizează pe funcționalități în loc de straturi (`controller/`, `service/` etc.):
+Codul e în `com.upbunify`, organizat pe straturi, ca în clona inițială. Decizie (2026-12-06): rămâne așa. Mutarea pe funcționalități ar atinge tot codul fără să schimbe ce face aplicația.
 
 ```
 com.upbunify
-├── auth/            register, verify, login, refresh, logout, reset parolă, JWT
-├── user/            profil, setări (limbă, temă, an de studiu), ștergere cont
-├── faculty/         facultăți, domenii de email, moderatori de facultate
-├── community/       comunități (root + sub-comunități), urmăriri
-├── post/            postări (DISCUSSION | ANNOUNCEMENT | MATERIAL), voturi, fixare
-├── comment/         arbore de comentarii, voturi
-├── media/           StorageService (Supabase S3), optimizare imagini, client filtre .NET
-├── notification/    notificări in-app, fan-out, contor necitite
-├── moderation/      rapoarte, acțiuni de moderare, jurnal de audit
-├── mail/            MailSender (interfață), DemoInboxMailSender, Inbox demo
-├── ai/              AiProvider, OllamaProvider, moderare și rezumate
-├── admin/           endpoint-uri pentru panoul de admin
-└── common/          securitate, rate limit, erori (ProblemDetail), config, evenimente
+├── controller/      endpoint-uri REST, GlobalExceptionHandler (ProblemDetail)
+├── service/         conturi, comunități, postări, comentarii, voturi, imagini, AI
+├── repository/      Spring Data JPA
+├── model/           entitățile JPA
+├── dto/             cereri și răspunsuri (record)
+├── mapper/          entitate → DTO
+├── storage/         StorageService: disc local sau Supabase S3
+├── config/          securitate, JWT, async, prefixul /api/v1
+├── aspect/          limita de cereri (@RateLimit)
+├── validator/       @ValidPassword
+├── exception/       excepțiile mapate pe coduri HTTP
+└── util/            formatarea textului
 ```
 
-În fiecare pachet: `XController` → `XService` → `XRepository`, cu DTO-uri (`record`) separate de entități.
+Funcționalitățile noi (facultăți, Inbox demo, notificări, moderare, AI) intră în aceleași straturi, de exemplu `FacultyService` și `FacultyRepository`. Fluxul rămâne `XController` → `XService` → `XRepository`, cu DTO-uri (`record`) separate de entități.
 
 ### 4.2 Principii
 
@@ -222,27 +221,27 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 ### 5.3 Date inițiale (seed)
 
 - **15 facultăți**, fiecare cu comunitatea ei principală (`kind = FACULTY`).
-- **Domenii de email**: `stud.acs.upb.ro` (ACS) și `stud.etti.upb.ro` (ETTI) sunt confirmate. Pentru celelalte facultăți, tabelul de mai jos dă domeniul propus după tiparul `stud.<cod>.upb.ro`. Fiecare se confirmă înainte de activare, din panoul de admin sau printr-o migrare nouă.
+- **Domenii de email**: toate cele 15 facultăți sunt active din Faza 2, cu domeniul din tabelul de mai jos. Sigur reale sunt `stud.acs.upb.ro` și `stud.etti.upb.ro`; celelalte urmează tiparul `stud.<cod>.upb.ro`. Un domeniu greșit nu strică nimic, pentru că nu se trimit emailuri reale (codurile ajung în Inbox demo). Tabelul permite mai multe domenii pe facultate, deci unul corect sau vechi se adaugă oricând.
 - **Filtrele** existente (`None`, `Grayscale`, `Sepia`, `Invert`, `Sketch`, `Pixel`).
 - **Date demo** (doar cu profilul `demo`): conturile `student.acs`, `student.etti`, `mod.acs`, câteva sub-comunități (An 2, PL, LSAC) și postări de exemplu.
 
 | Cod (în interfață) | Slug | Facultatea de… | Domeniu email |
 |---|---|---|---|
-| IE | `ie` | Inginerie Electrică | `stud.ie.upb.ro` ❓ propus |
-| ENERG | `energ` | Energetică | `stud.energ.upb.ro` ❓ propus |
+| IE | `ie` | Inginerie Electrică | `stud.ie.upb.ro` după tipar |
+| ENERG | `energ` | Energetică | `stud.energ.upb.ro` după tipar |
 | ACS | `acs` | Automatică și Calculatoare | `stud.acs.upb.ro` ✅ |
 | ETTI | `etti` | Electronică, Telecomunicații și Tehnologia Informației | `stud.etti.upb.ro` ✅ |
-| IMM | `imm` | Inginerie Mecanică și Mecatronică | `stud.imm.upb.ro` ❓ propus |
-| FIIR | `fiir` | Inginerie Industrială și Robotică | `stud.fiir.upb.ro` ❓ propus |
-| ISB | `isb` | Ingineria Sistemelor Biotehnice | `stud.isb.upb.ro` ❓ propus |
-| Tr | `tr` | Transporturi | `stud.tr.upb.ro` ❓ propus |
-| IA | `ia` | Inginerie Aerospațială | `stud.ia.upb.ro` ❓ propus |
-| SIM | `sim` | Știința și Ingineria Materialelor | `stud.sim.upb.ro` ❓ propus |
-| ICB | `icb` | Inginerie Chimică și Biotehnologii | `stud.icb.upb.ro` ❓ propus |
-| ILS | `ils` | Inginerie în Limbi Străine | `stud.ils.upb.ro` ❓ propus |
-| FSA | `fsa` | Științe Aplicate | `stud.fsa.upb.ro` ❓ propus |
-| IM | `im` | Inginerie Medicală | `stud.im.upb.ro` ❓ propus |
-| FAIMA | `faima` | Antreprenoriat, Ingineria și Managementul Afacerilor | `stud.faima.upb.ro` ❓ propus |
+| IMM | `imm` | Inginerie Mecanică și Mecatronică | `stud.imm.upb.ro` după tipar |
+| FIIR | `fiir` | Inginerie Industrială și Robotică | `stud.fiir.upb.ro` după tipar |
+| ISB | `isb` | Ingineria Sistemelor Biotehnice | `stud.isb.upb.ro` după tipar |
+| Tr | `tr` | Transporturi | `stud.tr.upb.ro` după tipar |
+| IA | `ia` | Inginerie Aerospațială | `stud.ia.upb.ro` după tipar |
+| SIM | `sim` | Știința și Ingineria Materialelor | `stud.sim.upb.ro` după tipar |
+| ICB | `icb` | Inginerie Chimică și Biotehnologii | `stud.icb.upb.ro` după tipar |
+| ILS | `ils` | Inginerie în Limbi Străine | `stud.ils.upb.ro` după tipar |
+| FSA | `fsa` | Științe Aplicate | `stud.fsa.upb.ro` după tipar |
+| IM | `im` | Inginerie Medicală | `stud.im.upb.ro` după tipar |
+| FAIMA | `faima` | Antreprenoriat, Ingineria și Managementul Afacerilor | `stud.faima.upb.ro` după tipar |
 
 - Interfața folosește doar codurile din prima coloană. Când o facultate are două abrevieri, se folosește cea mai lungă: ENERG (nu EN), ACS (nu AC), Tr (nu T), FSA (nu SA), FAIMA (nu AIMA). Variantele scurte nu apar nicăieri.
 - FIIR și ICB au avut alte denumiri (IMST, CASM). Dacă unii studenți au încă adrese pe un domeniu vechi, se adaugă și acela în `faculty_email_domains`, pentru că tabelul permite mai multe domenii per facultate.
@@ -495,7 +494,7 @@ public interface AiProvider {
 
 | Bucket | Acces | Conținut | Limite |
 |---|---|---|---|
-| `media` | **public** (citire prin URL direct) | poze din postări, avatare, iconuri și bannere de comunitate | imagine ≤ 5 MB, ≤ 10 per postare; redimensionată la max. 2048 px |
+| `media` | **public** (citire prin URL direct) | poze din postări, avatare, iconuri și bannere de comunitate | imagine ≤ 5 MB, ≤ 10 per postare; redimensionată la max. 1000 px. Bucket-ul primește doar JPEG și PNG de max. 5 MB |
 | `materials` | **privat** | PDF, DOCX, PPTX, XLSX, ZIP, imagini | fișier ≤ 25 MB, ≤ 5 per postare (Supabase Free acceptă max. 50 MB per fișier) |
 
 - **Chei:** `media/posts/{yyyy}/{mm}/{uuid}.jpg` (sau `.png` dacă imaginea are transparență), `materials/{facultySlug}/{uuid}/{nume-original-sanitizat}`.
@@ -509,7 +508,7 @@ public interface AiProvider {
 
 | Zonă | Măsură |
 |---|---|
-| Parole | **BCrypt** (cost 12). Validatorul `@ValidPassword` existent se păstrează (min. 10 caractere) |
+| Parole | **BCrypt** (cost 12). `@ValidPassword` cere 8–64 caractere, cu cel puțin o literă mare și o cifră. În plus, parola are max. 72 de bytes în UTF-8, cât citește BCrypt (litere ca ă sau ș ocupă câte 2) |
 | Tokeni | Access JWT de 30 min (HS256, `JWT_SECRET` ≥ 256 biți din env) + refresh token opac de 14 zile, cu rotație, salvat ca hash în DB |
 | Stocare tokeni în browser | Access token în memorie, refresh token în `localStorage`. *Compromis acceptat pentru demo; cu un domeniu propriu comun pentru frontend și API se poate trece la cookie `httpOnly`* |
 | CORS | Doar `https://upb-unify.netlify.app` și `http://localhost:5173` |
@@ -520,7 +519,7 @@ public interface AiProvider {
 | Loguri | Fără parole, tokeni, coduri sau conținutul complet al postărilor |
 | AI | Ollama rulează doar în rețeaua internă Docker (nu are autentificare proprie); răspunsurile modelului se validează cu JSON Schema (§9.3) |
 | Secrete | Fișier `.env` pe VM (deja în `.gitignore`); secrete GitHub Actions pentru CI |
-| Ștergere cont | Soft delete și anonimizare: username devine `cont-sters-xxxx`, emailul se golește, conținutul rămâne cu autorul „[cont șters]” |
+| Ștergere cont | Cere parola. Contul se șterge din DB; postările și comentariile lui se marchează șterse și apar ca `[deleted]` (postările ies din feed), iar răspunsurile celorlalți rămân la locul lor. Pozele lui se șterg din storage, iar comunitățile lui în care nu s-a postat niciodată se șterg și ele. Numele și emailul se pot folosi din nou |
 | Disclaimer | În footer: *„Proiect studențesc, neafiliat oficial cu Universitatea Politehnica din București.”* |
 
 ---
@@ -550,7 +549,10 @@ public interface AiProvider {
 - **Doar Caddy e expus public.** Backend-ul și procesorul de imagini comunică prin rețeaua internă Docker.
 - **Ollama** nu încape în 1 GB. În ultimele săptămâni dinaintea prezentării, VM-ul trece pe `Standard_B2s_v2` (8 GB, ~70 $ pe lună din credit), sau modelul rulează pe un VM Oracle A1, dacă se eliberează capacitate.
 
-Fișierele de producție sunt în `deploy/`: `docker-compose.prod.yml` (Caddy, backend, procesorul de imagini) și `Caddyfile` (HTTPS automat; cereri de maximum 6 MB; doar rutele aplicației ajung la backend, iar adresa goală duce la site). Pe server stau în `~/upb-unify`, lângă `.env` (§12.3).
+Fișierele de producție sunt în `deploy/`, iar pe server stau în `~/upb-unify`, lângă `.env` (§12.3):
+- `docker-compose.prod.yml`: Caddy, backend și procesorul de imagini;
+- `Caddyfile`: HTTPS automat și cereri de maximum 6 MB. Doar rutele aplicației ajung la backend, iar adresa goală duce la site. Cât timp backend-ul repornește după un deploy (~16 s), cererile așteaptă până la 30 s în loc să primească 502;
+- `backup.sh`: copia săptămânală a bazei (§12.5).
 
 **Deploy** e automat (§12.4): un merge pe `main` urcă imaginile în GHCR, iar VM-ul le trage singur la 5 minute. Configurarea se face o singură dată, și din nou doar când se schimbă fișierele din `deploy/`:
 
@@ -558,10 +560,11 @@ Fișierele de producție sunt în `deploy/`: `docker-compose.prod.yml` (Caddy, b
 # Pe calculatorul tău, din rădăcina repo-ului
 scp deploy/docker-compose.prod.yml azureuser@upb-unify.duckdns.org:upb-unify/docker-compose.yml
 scp deploy/Caddyfile azureuser@upb-unify.duckdns.org:upb-unify/Caddyfile
+scp deploy/backup.sh azureuser@upb-unify.duckdns.org:upb-unify/backup.sh
 
 # Pe server
 cd ~/upb-unify && docker compose pull && docker compose up -d
-crontab -e                     # linia de cron din capul deploy/docker-compose.prod.yml
+crontab -e                     # liniile de cron din capul docker-compose.prod.yml și backup.sh
 docker compose restart caddy   # doar dacă s-a schimbat Caddyfile: Compose nu vede modificările din fișierele montate
 ```
 
@@ -610,7 +613,8 @@ flowchart LR
 |---|---|
 | Uptime | UptimeRobot (gratuit) verifică `/actuator/health` la 5 min. Health check-ul atinge DB-ul, așa că **ține și proiectul Supabase activ** (pe Free se pune pe pauză după 7 zile fără activitate) |
 | Loguri | `docker compose logs`, cu rotație în configurația daemon-ului Docker |
-| Backup DB | Free Supabase nu oferă backup-uri descărcabile, deci un `pg_dump` săptămânal prin cron pe VM, cu o copie descărcată local |
+| Backup DB | Free Supabase nu oferă backup-uri descărcabile. `deploy/backup.sh` face duminică la 4 un `pg_dump` al schemei `public` în `~/backups` pe VM și păstrează ultimele 8 copii. Din când în când o copie se descarcă local (`scp`), ca să nu stea totul pe același VM. Pozele nu intră în copie: rămân în Supabase Storage |
+| Netlify | Planul Free are 300 de credite pe lună, iar o publicare costă 15, deci ~20 de publicări. `netlify.toml` sare peste build când commit-ul nu schimbă nimic în `frontend/` sau în `netlify.toml` |
 | Credit Azure | VM-ul și discul sunt gratuite 12 luni. Lunar se verifică în portal, la „Free services” și „Cost analysis”, că nu apar costuri neașteptate |
 | Regiuni | Abonamentul de student permite doar 5 regiuni. Dacă Belgium Central nu mai are mărimea, Sweden Central e rezerva |
 
@@ -621,8 +625,8 @@ flowchart LR
 | Fază | Conținut | Rezultat |
 |---|---|---|
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
-| **1. Infra și conturi** | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL` | Aplicația online. **Se poate face oricând**, în paralel cu fazele 2–5; până atunci totul rulează local |
-| **2. Identitate** | API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă; facultăți și domenii, înregistrare cu verificare + Inbox demo, refresh tokens, login demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
+| **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
+| **2. Identitate** | Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB; verificare + Inbox demo, refresh tokens, login demo și date demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
 | **3. Comunități și postări** | Ierarhia de comunități, urmăriri, cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |
@@ -634,7 +638,6 @@ Frontend-ul se face **în paralel cu fiecare fază** (fiecare funcționalitate l
 
 ## 14. Întrebări deschise
 
-1. **Domeniile de email** pentru celelalte 13 facultăți (§5.3).
-2. **Modelul Ollama** exact, după testul din §9.4.
-3. **Domeniu**: DuckDNS (gratuit) sau un domeniu propriu (ex. din GitHub Student Pack, care permite și cookie `httpOnly` pentru refresh token).
-4. **Resetarea datelor demo**: un job nocturn care reface datele seed, ca vizitatorii să nu strice demo-ul?
+1. **Modelul Ollama** exact, după testul din §9.4.
+2. **Domeniu**: DuckDNS (gratuit) sau un domeniu propriu (ex. din GitHub Student Pack, care permite și cookie `httpOnly` pentru refresh token).
+3. **Resetarea datelor demo**: un job nocturn care reface datele seed, ca vizitatorii să nu strice demo-ul?

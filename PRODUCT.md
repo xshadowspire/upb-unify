@@ -52,7 +52,7 @@ Ce oferă celelalte unelte, și ce le lipsește:
 - **Permisiuni:** sunt descrise în matricea din `docs/architecture.md` §6.1.
   - Un cont neverificat nu vede conținut.
   - Un cont suspendat poate citi, dar nu poate participa.
-- **Înregistrare:** e permisă doar cu domenii din tabelul editabil `faculty_email_domains`. Deocamdată sunt confirmate doar `stud.acs.upb.ro` și `stud.etti.upb.ro`.
+- **Înregistrare:** e permisă doar cu domenii din tabelul editabil `faculty_email_domains`. Toate cele 15 facultăți sunt active din Faza 2, cu domeniile `stud.<cod>.upb.ro` din `docs/architecture.md` §5.3.
 - **Funcții MVP:**
   - notificări;
   - raportare și coadă de moderare, cu jurnal de audit;
@@ -72,7 +72,6 @@ Ce oferă celelalte unelte, și ce le lipsește:
 
 **Nedecis**
 - Viitorul după licență: doar demo sau studenți reali.
-- Domeniile de email pentru celelalte 13 facultăți.
 - Domeniul site-ului: DuckDNS sau un domeniu propriu.
 - Modelul Ollama, care se alege după mini-benchmark (`docs/architecture.md` §9.4).
 - Resetarea nocturnă a datelor demo.

@@ -1,6 +1,6 @@
 # UPB Unify — Tech stack
 
-> **Status:** propunere v0.1 · **Actualizat:** 2026-11-24
+> **Status:** v0.2, fazele 0 și 1 sunt gata · **Actualizat:** 2026-12-06
 > **Documente înrudite:** [architecture.md](architecture.md) · [userflow.md](userflow.md) · [DESIGN.md](DESIGN.md)
 >
 > Versiunile sunt cele recomandate la data documentului. La implementare, folosește ultima versiune *patch* din fiecare linie.
@@ -11,7 +11,7 @@
 
 | Strat | Tehnologie | Găzduire | Cost |
 |---|---|---|---|
-| Frontend | React 19 + TypeScript + Vite + Tailwind CSS 4 + shadcn/ui | Netlify | 0 € |
+| Frontend | React 19 + Vite + Tailwind CSS 3, în JavaScript (TypeScript din Faza 5) | Netlify | 0 € |
 | API | Java 25 LTS + Spring Boot 4.1 | VM Azure (Docker) | 0 € |
 | Procesare imagini | .NET 10 LTS + ImageSharp | VM Azure (Docker) | 0 € |
 | Bază de date | PostgreSQL (Supabase) + Flyway | Supabase | 0 € |
@@ -29,12 +29,12 @@
 | Pachet | Rol | Stare |
 |---|---|---|
 | **React 19** | UI | existent |
-| **TypeScript 5** | Tipuri pentru DTO-uri, props, rute | **nou, decis** (migrarea se face odată cu redesign-ul) |
+| **TypeScript 5** | Tipuri pentru DTO-uri, props, rute | **nou, decis**: în Faza 5, odată cu redesign-ul |
 | **Vite** (ultima majoră) | Dev server + build | existent (6.x), de actualizat |
 | **React Router 7** (mod SPA / data) | Rutare, `loader`-e pentru gărzi de autentificare | existent |
 | **TanStack Query 5** | Cache pentru date de la server, scroll infinit, polling notificări, vot optimist | **nou** |
 | **axios** | Client HTTP + interceptor pentru refresh token | existent |
-| **Tailwind CSS 4** | Stiluri; tokenii stau în CSS (`@theme`) | upgrade de la 3.4 |
+| **Tailwind CSS 3** | Stiluri; tokenii stau în variabile CSS | existent, fixat pe 3.4. Trecerea la 4 se decide în Faza 5 |
 | **shadcn/ui** (Radix UI) | Componente accesibile: Dialog, Dropdown, Tabs, Tooltip, Toast | **nou** |
 | **React Hook Form + Zod** | Formulare + validare (aceleași reguli ca backend-ul) | **nou** |
 | **i18next + react-i18next** | RO / EN, plural românesc, detectare limbă | **nou** |
@@ -74,7 +74,7 @@ frontend/src/
 | **Spring Boot 4.1** | Framework | existent |
 | `spring-boot-starter-webmvc` | REST API | existent |
 | `spring-boot-starter-security` | Autentificare, autorizare | existent |
-| `spring-boot-starter-oauth2-resource-server` | Validare JWT cu `NimbusJwtDecoder` + emitere cu `NimbusJwtEncoder` (cheie HMAC) | **nou, recomandat**: înlocuiește `JwtAuthenticationFilter` scris de mână și jjwt |
+| **jjwt 0.12.6** + `JwtAuthenticationFilter` | Emitere și validare JWT (HS256, cheia din `JWT_SECRET`) | existent; rămâne și după refresh tokens (decizie 2026-12-06) |
 | `spring-boot-starter-data-jpa` | Hibernate 7 / JPA | existent |
 | `spring-boot-starter-validation` | Bean Validation | existent |
 | `spring-boot-starter-flyway` + `flyway-database-postgresql` | Migrări de schemă | **nou** |
@@ -167,9 +167,9 @@ Detalii: [architecture.md §9](architecture.md#9-stratul-ai-ollama).
 | Zonă | Acum | După |
 |---|---|---|
 | Nume | Spring Reddit / UpbHub | **UPB Unify** |
-| Pachet Java | `com.example.springreddit` | `com.upbunify` (organizat pe funcționalități) |
+| Pachet Java | `com.example.springreddit` | `com.upbunify` (organizat pe straturi, ca acum) |
 | Parole | `NoOpPasswordEncoder` (**în clar**) | BCrypt |
-| JWT | jjwt + filtru propriu, secretul în `application.properties`, 24 h | oauth2-resource-server, secret în env, access 30 min + refresh 14 zile |
+| JWT | jjwt + filtru propriu, secretul în `application.properties`, 24 h | jjwt + filtru propriu, secret în env, access 30 min + refresh 14 zile |
 | Schemă DB | `ddl-auto=update` | Flyway + `validate` |
 | DB | Neon / Postgres local | Supabase Postgres |
 | Fișiere | AWS S3 `packet-of-bugs-eu` | Supabase Storage (`media`, `materials`) |
@@ -178,8 +178,8 @@ Detalii: [architecture.md §9](architecture.md#9-stratul-ai-ollama).
 | Postări | Text + o imagine | Discuție / Material / Anunț, cu mai multe atașamente |
 | Erori | `ApiResponse` propriu | `ProblemDetail` (RFC 9457) + `code` |
 | AI | Gemini, sincron, rescrie textul | Ollama local, în fundal, clasifică |
-| Frontend | JS, Tailwind 3, stare locală | TS, Tailwind 4, TanStack Query, i18n, dark mode |
-| CLI | Client Java | Rămâne în repo ca legacy, nu mai e întreținut |
+| Frontend | JS, Tailwind 3, stare locală | TS (Faza 5), TanStack Query, i18n, dark mode |
+| CLI | Client Java | Șters; rămâne în istoricul git |
 
 ---
 
@@ -188,7 +188,7 @@ Detalii: [architecture.md §9](architecture.md#9-stratul-ai-ollama).
 **Stare după Faza 0:**
 - **Rezolvate:** 1, 3, 4, 5, 6, 7, 8, 10, 11.
 - **9 (.NET 10):** verificat: imaginea se construiește și toate filtrele merg. ImageSharp rămâne pe 3.1.12 (vezi §4).
-- **2 (jjwt):** versiunile sunt aliniate la 0.12.6. Trecerea pe oauth2-resource-server se face în Faza 2, odată cu noul sistem de autentificare.
+- **2 (jjwt):** versiunile sunt aliniate la 0.12.6. jjwt rămâne (decizie 2026-12-06), deci nu se mai trece pe oauth2-resource-server.
 - **7:** `JWT_SECRET` vine din env, iar `open-in-view` e `false`. Testele de integrare rulează fiecare test într-o tranzacție, deci nu prind lazy loading în controllere; verificarea s-a făcut cu smoke testul pe backend-ul pornit local.
 
 Lista inițială:
@@ -217,7 +217,7 @@ Valori aproximative; verifică paginile de pricing înainte de lansare.
 |---|---|---|
 | **Supabase Free** | ~500 MB DB, ~1 GB Storage, max. 50 MB per fișier, 2 proiecte active, **pauză după 7 zile de inactivitate** | Limităm materialele la 25 MB; UptimeRobot ține proiectul activ |
 | **Azure for Students** | 100 $ credit pe 12 luni, fără card. Gratuit: 750 h/lună de VM B2ats_v2 (sau B1s, B2pts_v2) și 2 discuri P6 de 64 GB. Doar 5 regiuni permise | VM-ul de 1 GB ajunge pentru API + .NET + Caddy. Ollama cere un VM de 8 GB, plătit din credit |
-| **Netlify Free** | Limite lunare de build și trafic | Suficient pentru un SPA de demo |
+| **Netlify Free** | 300 de credite pe lună; o publicare în producție costă 15, deci ~20 pe lună | `netlify.toml` sare peste build-urile care nu ating `frontend/`, deci commit-urile doar pe backend nu consumă credite |
 | **GitHub Actions** | Nelimitat pe repo public; ~2000 min/lună pe privat | — |
 | **Ollama pe VM** | Model 3–4B Q4: ~3–5 GB RAM, deci VM-ul de 8 GB | O cerere pe rând; totul rulează în fundal |
 | **DuckDNS** | Gratuit, max. 5 subdomenii | — |

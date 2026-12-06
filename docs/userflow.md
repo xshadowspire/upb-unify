@@ -1,6 +1,6 @@
 # UPB Unify — User flows
 
-> **Status:** propunere v0.1 · **Actualizat:** 2026-11-24
+> **Status:** v0.2 · **Actualizat:** 2026-12-06
 > **Documente înrudite:** [architecture.md](architecture.md) · [DESIGN.md](DESIGN.md) · [techstack.md](techstack.md)
 
 ---
@@ -109,13 +109,13 @@ flowchart TD
 | Email | Format valid; domeniul e verificat **la submit** (lista vine din `GET /meta`, deci se poate afișa și facultatea detectată: „ACS ✓”) | „Folosește adresa de student UPB” |
 | Username | 3–20 caractere, `a-z 0-9 _ .`, unic | „Doar litere mici, cifre, _ și .” |
 | Nume afișat | 2–50 caractere | — |
-| Parolă | min. 10 caractere, cu literă și cifră; indicator de putere | „Parola trebuie să aibă cel puțin 10 caractere” |
+| Parolă | 8–64 caractere, cu cel puțin o literă mare și o cifră; max. 72 de bytes, cât citește BCrypt (ă, ș etc. ocupă câte 2); indicator de putere | „Parola trebuie să aibă 8–64 caractere, cu o literă mare și o cifră” |
 
 **Utilizator neverificat care încearcă să se logheze:** e trimis direct la `/verify`, cu un cod nou generat automat.
 
 ### 3.3 Autentificare și sesiune
 
-1. `/login`: username **sau** email + parolă. Opțiunea „Ține-mă minte” e implicit activă (refresh token de 14 zile).
+1. `/login`: username **sau** email + parolă (emailul vine în Faza 2; acum merge doar username-ul). Opțiunea „Ține-mă minte” e implicit activă (refresh token de 14 zile).
 2. Când access token-ul (30 min) expiră, frontend-ul face refresh automat, fără ca utilizatorul să observe.
 3. Dacă refresh token-ul e invalid sau revocat: mesajul „Sesiunea a expirat”, apoi `/login?next=<pagina curentă>`.
 4. **Logout** revocă refresh token-ul curent. Din Setări → Securitate se poate face și „Deconectează toate dispozitivele”.
@@ -239,6 +239,7 @@ flowchart TD
 | Editează postarea | autorul | Titlul și textul se pot modifica; tipul și comunitatea nu. Apare eticheta „editat” |
 | Șterge postarea | autorul | Soft delete; în feed dispare; link-ul direct arată „Postare ștearsă de autor”, iar comentariile rămân vizibile |
 | Editează sau șterge un comentariu | autorul | Comentariul șters devine „[șters]”, iar răspunsurile rămân |
+| Comentariile de sub o postare ștearsă | oricine le votează; doar autorul le editează | Postarea ștearsă nu mai primește comentarii noi. Postarea ștearsă și comentariul șters nu se mai pot vota |
 
 ### 6.3 Voturi și comentarii
 

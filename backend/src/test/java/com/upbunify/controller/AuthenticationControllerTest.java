@@ -55,11 +55,11 @@ public class AuthenticationControllerTest {
     public void testLogin() throws Exception {
         AccountDto.LoginRequest request = new AccountDto.LoginRequest();
         request.setUsername("test_user");
-        request.setPassword("test_password");
+        request.setPassword("Test_password1");
 
         Account mockAccount = new Account();
         mockAccount.setUsername("test_user");
-        mockAccount.setPassword("test_password");
+        mockAccount.setPassword("Test_password1");
         CustomUserDetails mockUserDetails = new CustomUserDetails(mockAccount);
 
         Authentication mockAuthentication = mock(Authentication.class);
@@ -139,7 +139,7 @@ public class AuthenticationControllerTest {
     @Test
     public void testDeleteUser() throws Exception {
         AccountDto.DeleteAccountRequest request = new AccountDto.DeleteAccountRequest();
-        request.setPassword("test_password");
+        request.setPassword("Test_password1");
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
 
@@ -148,7 +148,7 @@ public class AuthenticationControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isNoContent());
 
-        verify(accountService, times(1)).deleteAccount("test_user", "test_password");
+        verify(accountService, times(1)).deleteAccount("test_user", "Test_password1");
     }
 
     /**
@@ -160,7 +160,7 @@ public class AuthenticationControllerTest {
     public void testChangePassword() throws Exception {
         AccountDto.UpdatePasswordRequest request = new AccountDto.UpdatePasswordRequest();
         request.setCurrentPassword("old_password");
-        request.setNewPassword("new_password");
+        request.setNewPassword("New_password1");
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
 
@@ -181,12 +181,12 @@ public class AuthenticationControllerTest {
     public void testRegister() throws Exception {
         AccountDto.RegistrationRequest request = new AccountDto.RegistrationRequest();
         request.setUsername("test_user");
-        request.setPassword("test_password");
+        request.setPassword("Test_password1");
         request.setEmail("test@email.com");
 
         Account mockAccount = new Account();
         mockAccount.setUsername("test_user");
-        mockAccount.setPassword("test_password");
+        mockAccount.setPassword("Test_password1");
         mockAccount.setEmail("test@email.com");
 
         AccountDto.UserInfo mockUser = new AccountDto.UserInfo();

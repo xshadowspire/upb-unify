@@ -65,7 +65,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     public void testRegister() throws Exception {
         AccountDto.RegistrationRequest request = new AccountDto.RegistrationRequest();
         request.setUsername("test_user");
-        request.setPassword("test_password");
+        request.setPassword("Test_password1");
         request.setEmail("test@email.com");
 
 
@@ -89,18 +89,18 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     public void testRegisterIgnoresLetterCase() throws Exception {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"Case_User\",\"email\":\"Case@Stud.Acs.Upb.Ro\",\"password\":\"test_password\"}"))
+                        .content("{\"username\":\"Case_User\",\"email\":\"Case@Stud.Acs.Upb.Ro\",\"password\":\"Test_password1\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.email").value("case@stud.acs.upb.ro"));
 
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"case_user\",\"email\":\"other@stud.acs.upb.ro\",\"password\":\"test_password\"}"))
+                        .content("{\"username\":\"case_user\",\"email\":\"other@stud.acs.upb.ro\",\"password\":\"Test_password1\"}"))
                 .andExpect(status().isConflict());
 
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"other_user\",\"email\":\"CASE@stud.acs.upb.ro\",\"password\":\"test_password\"}"))
+                        .content("{\"username\":\"other_user\",\"email\":\"CASE@stud.acs.upb.ro\",\"password\":\"Test_password1\"}"))
                 .andExpect(status().isConflict());
     }
 
@@ -114,11 +114,11 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     public void testLogin() throws Exception {
         AccountDto.LoginRequest request = new AccountDto.LoginRequest();
         request.setUsername("Test_user");
-        request.setPassword("test_password");
+        request.setPassword("Test_password1");
 
         Account account = new Account();
         account.setUsername("test_user");
-        account.setPassword(passwordEncoder.encode("test_password"));
+        account.setPassword(passwordEncoder.encode("Test_password1"));
         account.setEmail("test@email.com");
 
         accountRepository.save(account);
@@ -141,7 +141,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     public void testGetCurrentUser() throws Exception {
         Account account = new Account();
         account.setUsername("test_user");
-        account.setPassword(passwordEncoder.encode("test_password"));
+        account.setPassword(passwordEncoder.encode("Test_password1"));
         account.setEmail("test@email.com");
 
         accountRepository.save(account);
@@ -163,7 +163,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     public void testUpdateCurrentUser() throws Exception {
         Account account = new Account();
         account.setUsername("test_user");
-        account.setPassword(passwordEncoder.encode("test_password"));
+        account.setPassword(passwordEncoder.encode("Test_password1"));
         account.setEmail("test@email.com");
         account.setDisplayName("Test user");
 
@@ -198,7 +198,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     public void testDeleteUser() throws Exception {
         Account account = new Account();
         account.setUsername("test_user");
-        account.setPassword(passwordEncoder.encode("test_password"));
+        account.setPassword(passwordEncoder.encode("Test_password1"));
         account.setEmail("test@email.com");
         account.setDisplayName("Test user");
 
@@ -206,7 +206,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         UserDetails details = new CustomUserDetails(account);
 
         AccountDto.DeleteAccountRequest request = new AccountDto.DeleteAccountRequest();
-        request.setPassword("test_password");
+        request.setPassword("Test_password1");
 
         mockMvc.perform(delete("/api/v1/auth/me")
                         .with(user(details))
@@ -235,8 +235,8 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     @Test
     @Transactional
     public void testDeleteUserMarksPostsAndCommentsDeletedButKeepsReplies() throws Exception {
-        Account author = new Account("leaving_user", "leaving@email.com", passwordEncoder.encode("test_password"));
-        Account other = new Account("other_user", "other@email.com", passwordEncoder.encode("test_password"));
+        Account author = new Account("leaving_user", "leaving@email.com", passwordEncoder.encode("Test_password1"));
+        Account other = new Account("other_user", "other@email.com", passwordEncoder.encode("Test_password1"));
         accountRepository.save(author);
         accountRepository.save(other);
 
@@ -267,7 +267,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         mockMvc.perform(delete("/api/v1/auth/me")
                         .with(user(new CustomUserDetails(author)))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"password\":\"test_password\"}"))
+                        .content("{\"password\":\"Test_password1\"}"))
                 .andExpect(status().isNoContent());
 
         // Ștergerea folosește UPDATE-uri în masă: recitim din baza de date, nu din cache-ul JPA.
@@ -298,14 +298,14 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     public void testChangePasswordEndsOldSessions() throws Exception {
         String oldToken = JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"lab_user\",\"email\":\"lab@stud.acs.upb.ro\",\"password\":\"test_password\"}"))
+                        .content("{\"username\":\"lab_user\",\"email\":\"lab@stud.acs.upb.ro\",\"password\":\"Test_password1\"}"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), "$.accessToken");
 
         String newToken = JsonPath.read(mockMvc.perform(put("/api/v1/auth/me/password")
                         .header("Authorization", "Bearer " + oldToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"currentPassword\":\"test_password\",\"newPassword\":\"new_password\"}"))
+                        .content("{\"currentPassword\":\"Test_password1\",\"newPassword\":\"New_password1\"}"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), "$.accessToken");
 
@@ -323,7 +323,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     @Test
     @Transactional
     public void testOldTokenDoesNotOpenNewAccountWithSameName() throws Exception {
-        String registration = "{\"username\":\"reused_name\",\"email\":\"%s@stud.acs.upb.ro\",\"password\":\"test_password\"}";
+        String registration = "{\"username\":\"reused_name\",\"email\":\"%s@stud.acs.upb.ro\",\"password\":\"Test_password1\"}";
         String oldToken = JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registration.formatted("first")))
@@ -333,7 +333,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         mockMvc.perform(delete("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + oldToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"password\":\"test_password\"}"))
+                        .content("{\"password\":\"Test_password1\"}"))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(post("/api/v1/auth/register")
@@ -355,7 +355,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     public void testChangePassword() throws Exception {
         Account account = new Account();
         account.setUsername("test_user");
-        account.setPassword(passwordEncoder.encode("test_password"));
+        account.setPassword(passwordEncoder.encode("Test_password1"));
         account.setEmail("test@email.com");
         account.setDisplayName("Test user");
 
@@ -363,8 +363,8 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         UserDetails details = new CustomUserDetails(account);
 
         AccountDto.UpdatePasswordRequest request = new AccountDto.UpdatePasswordRequest();
-        request.setCurrentPassword("test_password");
-        request.setNewPassword("new_password");
+        request.setCurrentPassword("Test_password1");
+        request.setNewPassword("New_password1");
 
         mockMvc.perform(put("/api/v1/auth/me/password")
                         .with(user(details))
@@ -376,6 +376,6 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         Account updatedAccount = accountRepository.findByUsername("test_user")
                 .orElseThrow(() -> new Exception());
 
-        assertTrue(passwordEncoder.matches("new_password", updatedAccount.getPassword()));
+        assertTrue(passwordEncoder.matches("New_password1", updatedAccount.getPassword()));
     }
 }
