@@ -28,8 +28,6 @@ public interface CommentRepository extends JpaRepository<Comment, UUID> {
 
     Optional<Comment> findByIdAndPost_Id(UUID id, UUID postId);
 
-    long countByPost_Id(UUID postId);
-
     @Query("""
             SELECT c.post.id, COUNT(c)
             FROM Comment c

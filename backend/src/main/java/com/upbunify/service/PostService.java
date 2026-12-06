@@ -271,16 +271,6 @@ public class PostService {
         return aiService.censorText(contentFilterService.sanitize(TextFormatterUtil.formatText(content)));
     }
 
-    @Transactional(readOnly = true)
-    public String resolveUserVote(Post post, String username) {
-        if (post == null || username == null || username.isBlank()) {
-            return null;
-        }
-        return postVoteRepository.findVoteTypeByPostIdAndAccountUsername(post.getId(), username)
-                .map(voteType -> voteType == PostVote.UPVOTE ? "up" : "down")
-                .orElse("none");
-    }
-
     @Transactional
     public void deletePost(UUID id, String currentUsername) {
         if (id == null) {
@@ -427,23 +417,6 @@ public class PostService {
                     return buildPostResponse(post, upvotes, downvotes, commentCount, userVote);
                 })
                 .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public PostDto.PostResponse toPostResponse(Post post, String userVote) {
-        long upvotes = 0L;
-        long downvotes = 0L;
-        for (Object[] row : postVoteRepository.countGroupedByPostId(post.getId())) {
-            short type = ((Number) row[0]).shortValue();
-            long count = ((Number) row[1]).longValue();
-            if (type == PostVote.UPVOTE) {
-                upvotes = count;
-            } else if (type == PostVote.DOWNVOTE) {
-                downvotes = count;
-            }
-        }
-        long commentCount = commentRepository.countByPost_Id(post.getId());
-        return buildPostResponse(post, upvotes, downvotes, commentCount, userVote);
     }
 
     private PostDto.PostResponse buildPostResponse(

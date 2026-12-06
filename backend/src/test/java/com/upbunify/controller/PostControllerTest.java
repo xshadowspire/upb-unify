@@ -182,8 +182,7 @@ public class PostControllerTest {
 
         when(postService.getPostById(postId)).thenReturn(mockPost);
         when(authenticationService.currentUsernameOrNull()).thenReturn("test_user");
-        when(postService.resolveUserVote(mockPost, "test_user")).thenReturn("up");
-        when(postService.toPostResponse(mockPost, "up")).thenReturn(response);
+        when(postService.toPostResponses(List.of(mockPost), "test_user")).thenReturn(List.of(response));
 
         mockMvc.perform(get("/api/v1/posts/{id}", postId))
                 .andExpect(status().isOk())
@@ -229,7 +228,7 @@ public class PostControllerTest {
                 "test_sub",
                 null,
                 null)).thenReturn(mockPost);
-        when(postService.toPostResponse(mockPost, "up")).thenReturn(response).thenReturn(response);
+        when(postService.toPostResponses(List.of(mockPost), "test_user")).thenReturn(List.of(response));
 
         mockMvc.perform(multipart("/api/v1/posts")
                 .param("title", "test post")
@@ -277,8 +276,7 @@ public class PostControllerTest {
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
         when(postService.updatePost(postId, request, "test_user")).thenReturn(mockPost);
-        when(postService.resolveUserVote(mockPost, "test_user")).thenReturn("up");
-        when(postService.toPostResponse(mockPost, "up")).thenReturn(response).thenReturn(response);
+        when(postService.toPostResponses(List.of(mockPost), "test_user")).thenReturn(List.of(response));
 
         mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/posts/{id}", postId)
                         .contentType(MediaType.APPLICATION_JSON)

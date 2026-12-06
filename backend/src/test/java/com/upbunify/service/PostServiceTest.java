@@ -389,31 +389,6 @@ public class PostServiceTest {
     }
 
     /**
-     * Resolve user vote for an existing post
-     * Expected result: returns the user vote as a string with no errors.
-     */
-    @Test
-    public void testResolveUserVote() {
-        Account mockAccount = new Account();
-        mockAccount.setUsername("test_user");
-        mockAccount.setPassword("test_password");
-        mockAccount.setEmail("test@email.com");
-
-        Post mockPost = new Post();
-        mockPost.setId(UUID.randomUUID());
-        mockPost.setTitle("Test post");
-        mockPost.setContent("This post is for testing");
-        mockPost.setAuthor(mockAccount);
-
-        when(postVoteRepository.findVoteTypeByPostIdAndAccountUsername(mockPost.getId(), "test_user"))
-                .thenReturn(Optional.of(PostVote.UPVOTE));
-
-        String userVote = postService.resolveUserVote(mockPost, "test_user");
-
-        assertEquals("up", userVote);
-    }
-
-    /**
      * Delete an existing post.
      * Expected result: mockPost deleted with no errors.
      */
@@ -496,34 +471,6 @@ public class PostServiceTest {
         assertEquals(1L, response.downvotes());
         assertEquals(2L, response.score());
         assertEquals(2L, response.commentCount());
-    }
-
-    /**
-     * Convert a post to a PostResponse.
-     * Expected result: returns the PostResponse with fields corresponding with mockPost.
-     */
-    @Test
-    public void testToPostResponse() {
-        Post mockPost = new Post();
-        mockPost.setId(UUID.randomUUID());
-        mockPost.setTitle("Test post");
-        mockPost.setContent("This post is for testing");
-
-        Object[] upvoteRow = new Object[] { (short) PostVote.UPVOTE, 3L };
-        Object[] downvoteRow = new Object[] { (short) PostVote.DOWNVOTE, 1L };
-        List<Object[]> voteCounts = Arrays.asList(upvoteRow, downvoteRow);
-
-        when(postVoteRepository.countGroupedByPostId(mockPost.getId())).thenReturn(voteCounts);
-        when(commentRepository.countByPost_Id(mockPost.getId())).thenReturn(2L);
-
-        PostDto.PostResponse response = postService.toPostResponse(mockPost, "up");
-
-        assertNotNull(response);
-        assertEquals("Test post", response.title());
-        assertEquals("This post is for testing", response.content());
-        assertEquals(3L, response.upvotes());
-        assertEquals(1L, response.downvotes());
-        assertEquals(2L, response.score());
-        assertEquals(2L, response.commentCount());
+        assertEquals("up", response.userVote());
     }
 }
