@@ -16,12 +16,12 @@ Detaliile de produs sunt în [PRODUCT.md](PRODUCT.md).
 
 ## Stare
 
-Proiectul pornește de la o clonă de Reddit (Spring Boot + React) și o transformă pe faze. Faza 0 e gata: codul e curățat, securizat și rulează local fără niciun cont extern. Modelul de date și interfața sunt încă cele moștenite din clonă (în API, comunitățile se numesc încă `subreddits`).
+Proiectul pornește de la o clonă de Reddit (Spring Boot + React) și o transformă pe faze. Fazele 0 și 1 sunt gata: codul e curățat și securizat, iar aplicația e online la https://upb-unify.netlify.app, cu deploy automat din `main`. Modelul de date și interfața sunt încă cele moștenite din clonă (în API, comunitățile se numesc încă `subreddits`).
 
 | Fază | Conținut | Stare |
 |---|---|---|
 | 0. Fundație | Flyway, BCrypt, secrete în variabile de mediu, stocare pe disc sau S3, Docker Compose local | ✅ Gata |
-| 1. Infra și conturi | Azure for Students, Supabase, Netlify, Caddy, DuckDNS, GitHub Actions | Online; CI/CD cu GitHub Actions și GHCR |
+| 1. Infra și conturi | Azure for Students, Supabase, Netlify, Caddy, DuckDNS, GitHub Actions și GHCR, API `/api/v1` | ✅ Gata |
 | 2. Identitate | Facultăți și domenii de email, înregistrare cu verificare în Inbox demo, login demo, permisiuni | Urmează |
 | 3. Comunități și postări | Sub-comunități, cele trei tipuri de postare, biblioteca de materiale, feed cu sortări | Planificat |
 | 4. Social și moderare | Notificări, rapoarte, coadă de moderare, panou de admin | Planificat |
@@ -32,7 +32,7 @@ Planul complet e în [docs/architecture.md §13](docs/architecture.md).
 
 ## Ce funcționează acum
 
-- **Conturi:** înregistrare, autentificare cu JWT, profil, schimbarea parolei, ștergerea contului.
+- **Conturi:** înregistrare (parolă de 8–64 caractere, cu o literă mare și o cifră), autentificare cu JWT, profil, schimbarea parolei, ștergerea contului.
 - **Comunități:** creare, editare, ștergere, listă după creator.
 - **Postări:** text formatat și o imagine opțională. Imaginea e optimizată la upload și poate primi un filtru: grayscale, sepia, invert, sketch sau pixel.
 - **Comentarii** pe fire, cu răspunsuri imbricate.
@@ -80,8 +80,8 @@ Versiunile exacte și limitele free tier sunt în [docs/techstack.md](docs/techs
 | `frontend/` | SPA-ul React + Vite (se publică pe Netlify) |
 | `imageProcessor/` | Serviciul .NET care aplică filtre pe imagini |
 | `imageProcessor.Tests/` | Testele xUnit ale serviciului de filtre |
-| `scripts/` | Smoke testul end-to-end al API-ului pornit local |
-| `deploy/` | Docker Compose de producție și configurația Caddy |
+| `scripts/` | Smoke testul end-to-end al API-ului, local sau pe serverul live |
+| `deploy/` | Docker Compose de producție, configurația Caddy și backup-ul săptămânal al bazei |
 | `docs/` | Arhitectură, fluxuri, design, tehnologii |
 | `docker-compose.yml` | Baza de date și serviciile pentru dezvoltare locală |
 | `Dockerfile` | Imaginea backend-ului (și pentru arm64) |
@@ -149,7 +149,10 @@ Testele serviciului de filtre (.NET 10 SDK). Fără SDK instalat local, le poți
 ```powershell
 bash scripts/smoke-test.sh
 ```
-Smoke testul trece prin tot API-ul pornit local (vezi [Rulare locală](#rulare-locală), pașii 1 și 2): conturi, comunități, postări cu imagine și filtru, comentarii, voturi, paginare, cereri simultane. Prinde ce testele de integrare nu pot: ele rulează fiecare test într-o tranzacție, așa că o asociere lazy citită în controller merge acolo și pică doar pe serverul real (`open-in-view` e oprit). Creează conturi de test în baza de date locală.
+Smoke testul trece prin tot API-ul pornit local (vezi [Rulare locală](#rulare-locală), pașii 1 și 2): conturi, comunități, postări cu imagine și filtru, comentarii, voturi, paginare, cereri simultane. Prinde ce testele de integrare nu pot: ele rulează fiecare test într-o tranzacție, așa că o asociere lazy citită în controller merge acolo și pică doar pe serverul real (`open-in-view` e oprit). Creează conturi, comunități și postări de test și le șterge la final; rămâne doar comunitatea fixă `smoke_test`, refolosită la fiecare rulare. După un deploy, același test rulează pe serverul live:
+```powershell
+bash scripts/smoke-test.sh https://upb-unify.duckdns.org
+```
 
 ## Configurare pentru producție
 
@@ -159,7 +162,7 @@ Fișierul `.env` cu valorile reale nu se pune niciodată în git (e deja în `.g
 
 ## Modificarea bazei de date
 
-Schema e definită de migrările Flyway din `backend/src/main/resources/db/migration`. Pentru o modificare adaugi o migrare nouă (`V2__descriere.sql`, `V3__...`). Nu modifica o migrare care a rulat deja.
+Schema e definită de migrările Flyway din `backend/src/main/resources/db/migration`. Pentru o modificare adaugi o migrare nouă, cu numărul următor după cea mai mare existentă (`V<n+1>__descriere.sql`). Nu modifica o migrare care a rulat deja.
 
 ## Documentație
 
