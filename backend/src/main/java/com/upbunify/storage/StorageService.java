@@ -1,6 +1,8 @@
 package com.upbunify.storage;
 
 import org.slf4j.LoggerFactory;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.InputStream;
 
@@ -37,12 +39,26 @@ public interface StorageService {
 
     /**
      * Șterge fișierul din spatele unui URL întors de {@link #store}; URL-urile străine sunt ignorate.
+     * Într-o tranzacție ștergerea așteaptă commit-ul: la rollback rândul rămâne și trebuie să-și găsească poza.
      * O eroare doar se loghează: un fișier rămas în plus e mai puțin rău decât o ștergere picată.
      */
     default void deleteByUrl(String url) {
         if (!isPublicUrl(url)) {
             return;
         }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    deleteNow(url);
+                }
+            });
+        } else {
+            deleteNow(url);
+        }
+    }
+
+    private void deleteNow(String url) {
         try {
             delete(url.substring(publicUrl("").length()));
         } catch (RuntimeException exception) {

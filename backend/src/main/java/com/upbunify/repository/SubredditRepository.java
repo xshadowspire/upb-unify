@@ -35,4 +35,9 @@ public interface SubredditRepository extends JpaRepository<Subreddit, UUID> {
             WHERE s.id IN (SELECT p.subreddit_id FROM posts p WHERE p.author_id = :authorId)
             """, nativeQuery = true)
     void recountPostCountsForAuthor(@Param("authorId") Long authorId);
+
+    /** Aceeași regulă ca la ștergerea manuală: pleacă doar comunitățile în care nu s-a postat niciodată. */
+    @Modifying
+    @Query("DELETE FROM Subreddit s WHERE s.creator.id = :creatorId AND NOT EXISTS (SELECT p FROM Post p WHERE p.subreddit = s)")
+    void deleteEmptyByCreatorId(@Param("creatorId") Long creatorId);
 }

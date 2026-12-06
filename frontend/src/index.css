@@ -800,38 +800,6 @@
     }
   }
 
-  /* Segmented control */
-  .segmented {
-    display: inline-flex;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--surface);
-  }
-
-  .segmented button {
-    height: 30px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--muted-foreground);
-    font-size: 14px;
-    font-weight: 550;
-    cursor: pointer;
-  }
-
-  .segmented button:hover {
-    color: var(--foreground);
-  }
-
-  .segmented button[aria-pressed="true"] {
-    background: var(--primary-soft);
-    color: var(--primary);
-    font-weight: 650;
-  }
-
   /* Forms */
   .field {
     display: grid;
@@ -1126,16 +1094,7 @@
   }
 }
 
-/* View transitions (theme crossfade, Latest/Top reorder): one timing for every group. The top bar and
-   bottom nav get their own groups so moving posts never paint over them. */
-.topbar {
-  view-transition-name: topbar;
-}
-
-.bottom-nav {
-  view-transition-name: bottom-nav;
-}
-
+/* View transition for the theme crossfade. */
 ::view-transition-group(*) {
   animation-duration: 260ms;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);

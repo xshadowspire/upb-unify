@@ -5,7 +5,6 @@ import { communitiesApi, postsApi } from "../api/client";
 import PostList from "../components/PostList";
 import { Alert, CommunityCode, EmptyState } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-import { withViewTransition } from "../utils/motion";
 
 export default function Home() {
   const { user } = useAuth();
@@ -18,12 +17,6 @@ export default function Home() {
   const [communities, setCommunities] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [sort, setSort] = useState("new");
-
-  // Each post carries a view-transition-name, so the reorder slides every sheet to its new place.
-  function changeSort(next) {
-    if (next !== sort) withViewTransition(() => setSort(next));
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -45,19 +38,19 @@ export default function Home() {
     };
   }, []);
 
-  const visible = useMemo(() => {
-    const filtered = query
-      ? posts.filter(
-          (post) =>
-            post.title?.toLowerCase().includes(query) ||
-            post.content?.toLowerCase().includes(query) ||
-            post.subreddit?.toLowerCase().includes(query)
-        )
-      : [...posts];
-    return filtered.sort((a, b) =>
-      sort === "top" ? (b.score || 0) - (a.score || 0) : new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
-    );
-  }, [posts, query, sort]);
+  // The server already sends the feed newest first.
+  const visible = useMemo(
+    () =>
+      query
+        ? posts.filter(
+            (post) =>
+              post.title?.toLowerCase().includes(query) ||
+              post.content?.toLowerCase().includes(query) ||
+              post.subreddit?.toLowerCase().includes(query)
+          )
+        : posts,
+    [posts, query]
+  );
 
   async function loadMore() {
     setLoadingMore(true);
@@ -115,17 +108,9 @@ export default function Home() {
               to post and vote.
             </p>
           )}
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <h1 id="feed-title">{query ? `Results for “${rawQuery}”` : "Feed"}</h1>
-            <div className="segmented" role="group" aria-label="Sort posts">
-              <button type="button" aria-pressed={sort === "new"} onClick={() => changeSort("new")}>
-                Latest
-              </button>
-              <button type="button" aria-pressed={sort === "top"} onClick={() => changeSort("top")}>
-                Top
-              </button>
-            </div>
-          </div>
+          <h1 id="feed-title" className="mb-4">
+            {query ? `Results for “${rawQuery}”` : "Feed"}
+          </h1>
           {error && <Alert className="mb-4">{error}</Alert>}
           {!loadFailed && (
             <PostList

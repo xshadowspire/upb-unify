@@ -125,6 +125,8 @@ public class AccountService {
         postRepository.softDeleteByAuthorId(account.getId(), now);
         commentRepository.softDeleteByAuthorId(account.getId(), now);
         subredditRepository.recountPostCountsForAuthor(account.getId());
+        // După ștergere nimeni nu le mai poate administra; cele cu postări așteaptă panoul de admin.
+        subredditRepository.deleteEmptyByCreatorId(account.getId());
         accountRepository.deleteByUsername(username);
         images.forEach(storageService::deleteByUrl);
         LOGGER.info("Account deleted successfully for username: {}", username);

@@ -23,6 +23,7 @@ public class SubredditService {
     private final PostRepository postRepository;
     private final AuthenticationService authenticationService;
     private final StorageService storageService;
+    private final FastContentFilterService contentFilterService;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SubredditService.class);
 
@@ -30,12 +31,14 @@ public class SubredditService {
                             AccountRepository accountRepository,
                             PostRepository postRepository,
                             AuthenticationService authenticationService,
-                            StorageService storageService) {
+                            StorageService storageService,
+                            FastContentFilterService contentFilterService) {
         this.subredditRepository = subredditRepository;
         this.accountRepository = accountRepository;
         this.postRepository = postRepository;
         this.authenticationService = authenticationService;
         this.storageService = storageService;
+        this.contentFilterService = contentFilterService;
     }
 
     public Subreddit createSubreddit(SubredditDto.CreateSubredditRequest request) {
@@ -46,6 +49,10 @@ public class SubredditService {
 
         String currentUsername = authenticationService.requireAuthenticatedUsername();
         requireStoredIcon(request.iconUrl());
+        // Numele apare în link (/r/nume) și nu se mai poate schimba, deci îl refuzăm în loc să-l umplem cu steluțe.
+        if (!request.name().equals(contentFilterService.sanitize(request.name()))) {
+            throw new IllegalArgumentException("Community name contains a blocked word");
+        }
 
         if (subredditRepository.existsByName(request.name())) {
             LOGGER.warn("Create subreddit failed: subreddit already exists with name: {}", request.name());
@@ -60,8 +67,8 @@ public class SubredditService {
 
         Subreddit subreddit = new Subreddit();
         subreddit.setName(request.name());
-        subreddit.setDisplayName(request.displayName());
-        subreddit.setDescription(request.description());
+        subreddit.setDisplayName(contentFilterService.sanitize(request.displayName()));
+        subreddit.setDescription(contentFilterService.sanitize(request.description()));
         subreddit.setIconURL(request.iconUrl());
         subreddit.setCreator(creator);
         subreddit.setMemberCount(1);
@@ -101,10 +108,10 @@ public class SubredditService {
 
         // Only update fields that are provided in the request
         if (request.displayName() != null) {
-            subreddit.setDisplayName(request.displayName());
+            subreddit.setDisplayName(contentFilterService.sanitize(request.displayName()));
         }
         if (request.description() != null) {
-            subreddit.setDescription(request.description());
+            subreddit.setDescription(contentFilterService.sanitize(request.description()));
         }
         if (request.iconUrl() != null) {
             requireStoredIcon(request.iconUrl());

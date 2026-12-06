@@ -8,6 +8,7 @@ import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
 import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -24,6 +25,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -50,9 +52,39 @@ public class SubredditServiceTest {
     private SecurityContext securityContext;
     @Mock
     private Authentication authentication;
+    // Filtrul real, ca testele să vadă textul care ajunge în baza de date.
+    @Spy
+    private FastContentFilterService contentFilterService = new FastContentFilterService();
+
+    @BeforeEach
+    public void setUp() {
+        contentFilterService.init();
+    }
+
     @AfterEach
     public void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    /**
+     * Create a community named after a blocked word, then one with a blocked word in its description.
+     * Expected result: the name is refused; the description is saved with the word starred out.
+     */
+    @Test
+    public void testCreateSubreddit_blockedWords() {
+        SecurityContextHolder.setContext(securityContext);
+        when(securityContext.getAuthentication()).thenReturn(authentication);
+        when(authentication.isAuthenticated()).thenReturn(true);
+        when(authentication.getName()).thenReturn("test_user");
+
+        assertThrows(IllegalArgumentException.class, () -> subredditService.createSubreddit(
+                new SubredditDto.CreateSubredditRequest("fuck", "Test Sub", "Sub for testing", null)));
+
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(new Account()));
+        when(subredditRepository.save(any(Subreddit.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Subreddit created = subredditService.createSubreddit(
+                new SubredditDto.CreateSubredditRequest("test_sub", "Test Sub", "fuck exams", null));
+        assertEquals("**** exams", created.getDescription());
     }
 
     /**

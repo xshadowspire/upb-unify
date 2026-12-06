@@ -1,6 +1,7 @@
 package com.upbunify.service;
 
 import com.upbunify.dto.AccountDto;
+import com.upbunify.exception.RateLimitExceededException;
 import com.upbunify.exception.UnauthorizedException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -9,12 +10,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -59,6 +64,25 @@ public class AuthenticationServiceTest {
         Authentication newAuthentication = authenticationService.getAuthentication(mockRequest);
         assertNotNull(newAuthentication);
         assertEquals(mockAuthentication, newAuthentication);
+    }
+
+    /**
+     * Ten wrong passwords for the same account (with any letter case), then an eleventh try.
+     * Expected result: the eleventh try is refused before the password is even checked.
+     */
+    @Test
+    public void testGetAuthentication_tooManyWrongPasswords() {
+        AccountDto.LoginRequest request = new AccountDto.LoginRequest();
+        request.setPassword("wrong_password");
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
+
+        for (int i = 0; i < 10; i++) {
+            request.setUsername(i % 2 == 0 ? "test_user" : "Test_User");
+            assertThrows(BadCredentialsException.class, () -> authenticationService.getAuthentication(request));
+        }
+
+        assertThrows(RateLimitExceededException.class, () -> authenticationService.getAuthentication(request));
+        verify(authenticationManager, times(10)).authenticate(any());
     }
 
     /**

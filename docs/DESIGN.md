@@ -214,14 +214,6 @@ components:
   nav-link-active:
     backgroundColor: "{colors.primary-soft}"
     textColor: "{colors.primary}"
-  segmented-option:
-    textColor: "{colors.muted-foreground}"
-    rounded: "{rounded.chip}"
-    padding: "0 12px"
-    height: "30px"
-  segmented-option-active:
-    backgroundColor: "{colors.primary-soft}"
-    textColor: "{colors.primary}"
   vote-button:
     backgroundColor: "transparent"
     textColor: "{colors.muted-foreground}"
@@ -263,7 +255,7 @@ Elementul vizual „îndrăzneț” al conceptului, **foile de avizier** (anunț
 - Structura vine din chenare de 1 px și ton (perete gri, foaie albă), nu din umbre.
 - Un singur font, Archivo variabil; lățimea îngustă e rezervată codurilor (wordmark, chip de comunitate).
 - Razele urmează ierarhia: etichetă 4, control 6, panou 10.
-- Mișcarea răspunde la acțiuni și arată continuitatea: scorul care se rulează în direcția votului, foile care se reașază la Latest/Top, tema care se estompează, formularul care apare pe loc. Nicio buclă decorativă.
+- Mișcarea răspunde la acțiuni și arată continuitatea: scorul care se rulează în direcția votului, tema care se estompează, formularul care apare pe loc. Nicio buclă decorativă.
 - Două teme egale, cu același contrast AA.
 
 ### Principii
@@ -464,9 +456,6 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 - Trei așezări: coloană (feed), rând cu chenar de 1 px (pagina postării), inline (comentarii).
 - Vizitatorii văd săgețile ca linkuri spre „Log in” cu eticheta „Log in to upvote”, ca să știe de ce nu pot vota.
 
-### Segmented control
-- „Latest / Top” deasupra feed-ului: chenar de 1 px, padding 2 px, opțiuni de 30 px cu raza de etichetă; opțiunea activă `primary` pe `primary-soft`, 650, `aria-pressed`.
-
 ### Comment thread
 - Liste imbricate (`ul`), fiecare nivel cu linie verticală de 1 px: 24 px pe nivel pe desktop (7 px margine + 16 px padding + linia), 10 px sub 768 px. Răspunsurile merg până la nivelul 15 (`CommentService.MAX_COMMENT_LEVEL`); acolo Reply dispare. Acțiunile (vot inline, Reply, Edit, Delete) sunt butoane mici fantomă; răspunsul și editarea se deschid pe loc, cu un buton mic plin. Un comentariu șters arată „[deleted]”, fără vot și Reply, și își păstrează răspunsurile.
 - **Planificat:** restrângerea unui fir la click pe linie (160 ms) și „Continue thread” pentru firele adânci.
@@ -481,7 +470,7 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 - **O singură curbă:** `cubic-bezier(0.16, 1, 0.3, 1)` pentru tot ce se deplasează; hover-ul doar schimbă culori (120 ms, `ease-out`). Totul durează între 60 și 260 ms, cu o singură excepție (comentariul nou).
 - **Rularea scorului (semnătura):** când scorul se schimbă, numărul nou intră în 160 ms într-o fereastră `overflow: hidden`: de jos la upvote, de sus la downvote, din opacitate 0,2. Rulează doar când scorul chiar se schimbă.
 - **Apăsare:** săgeata de vot se strânge la `scale(0.84)`, butoanele coboară 1 px, ambele în 60 ms.
-- **Continuitate (View Transitions, 260 ms):** schimbarea temei se estompează, iar la Latest/Top fiecare foaie alunecă în noua poziție (`view-transition-name: post-<id>`; bara de sus și cea de jos au nume proprii ca să rămână deasupra). Sărite dacă browserul nu le are.
+- **Continuitate (View Transitions, 260 ms):** schimbarea temei se estompează. Sărită dacă browserul nu le are.
 - **Sosirea feed-ului:** fiecare foaie apare o singură dată (la încărcare sau prin „Load more”): 6 px + opacitate, 220 ms, decalaj de 30 ms doar pentru foile 2–5. O reordonare nu o mai rulează (clasa `is-entering` cade la `animationend`). Fără animații de intrare pe secțiuni sau la scroll.
 - **Tema:** culorile se schimbă cu tranzițiile oprite pe un singur cadru (`theme-switching`), ca foile să nu rămână în urma estompării.
 - **Apariție pe loc:** formularele de reply și edit și alertele apar cu opacitate + 4 px, în 160 ms; meniul contului la fel, în 140 ms.
@@ -533,7 +522,7 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 
 ## Ecrane
 
-**Livrate:** Feed (`/`, cu căutare și „Latest / Top”), Comunitate, Lista de comunități, Postare (detaliu cu comentarii), Postare nouă, Comunitate nouă, Log in, Create account, Profil, 404. Toate folosesc structura din *Layout*.
+**Livrate:** Feed (`/`, cu căutare), Comunitate, Lista de comunități, Postare (detaliu cu comentarii), Postare nouă, Comunitate nouă, Log in, Create account, Profil, 404. Toate folosesc structura din *Layout*.
 
 **Planificate** (schițele de mai jos rămân direcția; se implementează cu tokenii și componentele de mai sus):
 
@@ -665,7 +654,7 @@ Interfața e **în engleză** până la i18n; regulile de mai jos se aplică tex
 
 ## Implementare
 
-**Livrat:** Tailwind CSS **3.4** cu `darkMode: "class"`. Tokenii sunt variabile CSS pe `:root` și `.dark` în `src/index.css`; `tailwind.config.js` mapează culorile Tailwind pe ele (`bg`, `surface`, `surface-muted`, `fg`, `muted`, `line`, `primary`, `primary-soft`, `danger`, `success`), așa că orice utilitar urmează tema. Componentele sunt **clase scrise de mână** în `@layer components` (`.btn`, `.panel`, `.post-row`, `.code-chip`, `.vote`, `.segmented`, `.input`, `.menu`...), iar paginile le combină cu utilitare de aranjare. Fontul e declarat cu `@font-face` local (`font-stretch: 62% 125%`); lățimea se setează cu `font-stretch` în procente.
+**Livrat:** Tailwind CSS **3.4** cu `darkMode: "class"`. Tokenii sunt variabile CSS pe `:root` și `.dark` în `src/index.css`; `tailwind.config.js` mapează culorile Tailwind pe ele (`bg`, `surface`, `surface-muted`, `fg`, `muted`, `line`, `primary`, `primary-soft`, `danger`, `success`), așa că orice utilitar urmează tema. Componentele sunt **clase scrise de mână** în `@layer components` (`.btn`, `.panel`, `.post-row`, `.code-chip`, `.vote`, `.input`, `.menu`...), iar paginile le combină cu utilitare de aranjare. Fontul e declarat cu `@font-face` local (`font-stretch: 62% 125%`); lățimea se setează cu `font-stretch` în procente.
 
 **Neadoptat:** planul inițial cu Tailwind v4 (`@import "tailwindcss"`, `@theme inline`, `@custom-variant dark`) și **shadcn/ui** (Radix) pentru Dialog, DropdownMenu, Tabs, Tooltip, Popover. Singurul meniu existent, cel al contului, e scris de mână ca buton cu panou („disclosure”, `aria-expanded`, fără `role="menu"`): Tab trece prin linkuri, iar Escape, un clic în afară sau focusul care iese îl închid. Dacă apar dialoguri sau tooltip-uri, se reevaluează o bibliotecă headless, stilizată cu aceiași tokeni.
 

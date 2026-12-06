@@ -2,6 +2,8 @@ package com.upbunify.storage;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -62,5 +64,23 @@ class LocalFileStorageServiceTest {
 
         assertThat(tempDir.resolve("uploads/images/a.jpg")).doesNotExist();
         assertThat(tempDir.resolve("outside.jpg")).exists();
+    }
+
+    @Test
+    void deleteByUrlInsideATransactionWaitsForTheCommit() throws Exception {
+        LocalFileStorageService storage = new LocalFileStorageService(tempDir, "http://localhost/files");
+        byte[] content = {1, 2, 3};
+        String url = storage.store("images/a.jpg", new ByteArrayInputStream(content), content.length, "image/jpeg");
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            storage.deleteByUrl(url);
+            // Până la commit poza rămâne: dacă tranzacția dă rollback, postarea încă o folosește.
+            assertThat(tempDir.resolve("images/a.jpg")).exists();
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        assertThat(tempDir.resolve("images/a.jpg")).doesNotExist();
     }
 }

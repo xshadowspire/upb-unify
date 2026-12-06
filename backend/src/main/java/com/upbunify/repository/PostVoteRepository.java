@@ -26,15 +26,6 @@ public interface PostVoteRepository extends JpaRepository<PostVote, PostVoteId> 
             @Param("accountId") Long accountId);
 
     @Query("""
-            SELECT v.voteType
-            FROM PostVote v
-            WHERE v.post.id = :postId AND v.account.username = :username
-            """)
-    Optional<Short> findVoteTypeByPostIdAndAccountUsername(
-            @Param("postId") UUID postId,
-            @Param("username") String username);
-
-    @Query("""
             SELECT v.voteType, COUNT(v)
             FROM PostVote v
             WHERE v.post.id = :postId

@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -57,9 +58,8 @@ public class PostController {
         LOGGER.info("GET /posts/{} request received", id);
 
         Post post = postService.getPostById(id);
-        String currentUsername = authenticationService.currentUsernameOrNull();
-        String userVote = postService.resolveUserVote(post, currentUsername);
-        PostDto.PostResponse postResponse = postService.toPostResponse(post, userVote);
+        PostDto.PostResponse postResponse = postService.toPostResponses(
+                List.of(post), authenticationService.currentUsernameOrNull()).getFirst();
 
         LOGGER.info("GET /posts/{} request successful", id);
         return ResponseEntity.ok(postResponse);
@@ -81,7 +81,7 @@ public class PostController {
                 title, authorUsername, subreddit);
 
         Post post = postService.createPost(title, content, authorUsername, subreddit, image, filter);
-        PostDto.PostResponse postResponse = postService.toPostResponse(post, "up");
+        PostDto.PostResponse postResponse = postService.toPostResponses(List.of(post), authorUsername).getFirst();
 
         LOGGER.info("POST /posts request successful - created post ID: {}", post.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(postResponse);
@@ -95,8 +95,7 @@ public class PostController {
         LOGGER.info("PUT /posts/{} request received from user: {}", id, currentUsername);
 
         Post post = postService.updatePost(id, request, currentUsername);
-        String userVote = postService.resolveUserVote(post, currentUsername);
-        PostDto.PostResponse postResponse = postService.toPostResponse(post, userVote);
+        PostDto.PostResponse postResponse = postService.toPostResponses(List.of(post), currentUsername).getFirst();
 
         LOGGER.info("PUT /posts/{} request successful", id);
         return ResponseEntity.ok(postResponse);

@@ -181,6 +181,7 @@ public class AccountServiceTest {
         verify(postRepository).softDeleteByAuthorId(eq(1L), any());
         verify(commentRepository).softDeleteByAuthorId(eq(1L), any());
         verify(subredditRepository).recountPostCountsForAuthor(1L);
+        verify(subredditRepository).deleteEmptyByCreatorId(1L);
         verify(storageService).deleteByUrl("https://cdn.example/images/a.jpg");
     }
 

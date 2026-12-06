@@ -101,9 +101,10 @@ public class PostService {
         validatePostTitle(title);
         validateContent(content);
         // Verificate înainte de upload, ca un titlu prea lung sau o comunitate inexistentă să nu lase o imagine orfană.
-        String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(title));
+        // Filtrul rulează înaintea formatării: după ea, /b{...} devine alte litere Unicode și filtrul nu le mai vede.
+        String formattedTitle = TextFormatterUtil.formatText(contentFilterService.sanitize(title));
         TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
-        String formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(content));
+        String formattedContent = TextFormatterUtil.formatText(contentFilterService.sanitize(content));
         if (!subredditRepository.existsByName(subredditName)) {
             LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
             throw new IllegalArgumentException("Subreddit not found");
@@ -122,7 +123,7 @@ public class PostService {
             // Rezumatul lipsește când AI-ul e dezactivat sau nu a răspuns.
             if (aiSummary != null && !aiSummary.isBlank()) {
                 String rawAIText = "/b{[AI Summary]:} " + "  \n\n" + aiSummary + "\r\n\r\n ──────────────────────── \r\n\r\n" + formattedContent;
-                formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(rawAIText));
+                formattedContent = TextFormatterUtil.formatText(contentFilterService.sanitize(rawAIText));
             }
         }
 
@@ -147,7 +148,8 @@ public class PostService {
                         return new IllegalArgumentException("Subreddit not found");
                     });
 
-            Post post = new Post(censoredTitle, postContent, author, subreddit, imageUrl, filter);
+            // Fără imagine filtrul nu s-a aplicat pe nimic, deci nu-l salvăm.
+            Post post = new Post(censoredTitle, postContent, author, subreddit, imageUrl, imageUrl == null ? null : filter);
             post.setImageStatus(imageUrl == null ? null : ImageStatus.COMPLETED);
             Post saved = postRepository.save(post);
             postVoteRepository.save(new PostVote(author, saved, PostVote.UPVOTE));
@@ -261,24 +263,14 @@ public class PostService {
 
     private String censoredTitle(String title) {
         validatePostTitle(title);
-        String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(title.trim()));
+        String formattedTitle = TextFormatterUtil.formatText(contentFilterService.sanitize(title.trim()));
         TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
         return aiService.censorText(formattedTitle);
     }
 
     private String censoredContent(String content) {
         validateContent(content);
-        return aiService.censorText(contentFilterService.sanitize(TextFormatterUtil.formatText(content)));
-    }
-
-    @Transactional(readOnly = true)
-    public String resolveUserVote(Post post, String username) {
-        if (post == null || username == null || username.isBlank()) {
-            return null;
-        }
-        return postVoteRepository.findVoteTypeByPostIdAndAccountUsername(post.getId(), username)
-                .map(voteType -> voteType == PostVote.UPVOTE ? "up" : "down")
-                .orElse("none");
+        return aiService.censorText(TextFormatterUtil.formatText(contentFilterService.sanitize(content)));
     }
 
     @Transactional
@@ -427,23 +419,6 @@ public class PostService {
                     return buildPostResponse(post, upvotes, downvotes, commentCount, userVote);
                 })
                 .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public PostDto.PostResponse toPostResponse(Post post, String userVote) {
-        long upvotes = 0L;
-        long downvotes = 0L;
-        for (Object[] row : postVoteRepository.countGroupedByPostId(post.getId())) {
-            short type = ((Number) row[0]).shortValue();
-            long count = ((Number) row[1]).longValue();
-            if (type == PostVote.UPVOTE) {
-                upvotes = count;
-            } else if (type == PostVote.DOWNVOTE) {
-                downvotes = count;
-            }
-        }
-        long commentCount = commentRepository.countByPost_Id(post.getId());
-        return buildPostResponse(post, upvotes, downvotes, commentCount, userVote);
     }
 
     private PostDto.PostResponse buildPostResponse(

@@ -148,10 +148,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.FORBIDDEN, "FORBIDDEN", "Access denied");
     }
 
+    // Fișierele prea mari ajung la handleMaxUploadSizeExceededException; aici rămân formularele stricate.
     @ExceptionHandler(MultipartException.class)
     public ProblemDetail handleMultipartException(MultipartException exception, HttpServletRequest request) {
         LOGGER.warn("Multipart upload rejected on {}: {}", request.getRequestURI(), exception.getMessage());
-        return problem(HttpStatus.BAD_REQUEST, "FILE_TOO_LARGE", FILE_TOO_LARGE);
+        return problem(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "The upload could not be read. Send it again as a multipart form.");
     }
 
     @ExceptionHandler(ImageSizeExceededException.class)

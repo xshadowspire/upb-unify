@@ -229,7 +229,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     /**
      * Delete an account that wrote a post and a comment, with another user's reply under the comment.
      * Expected result: the post and the comment show as [deleted], the other user's reply stays,
-     * and the community no longer counts the post.
+     * and the community no longer counts the post. The user's community with the post stays; their unused one is removed.
      * @throws Exception
      */
     @Test
@@ -244,9 +244,15 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         subreddit.setName("test_sub");
         subreddit.setDisplayName("test sub");
         subreddit.setDescription("for testing");
-        subreddit.setCreator(other);
+        subreddit.setCreator(author);
         subreddit.setPostCount(1);
         subredditRepository.save(subreddit);
+        Subreddit unused = new Subreddit();
+        unused.setName("unused_sub");
+        unused.setDisplayName("unused sub");
+        unused.setDescription("never posted in");
+        unused.setCreator(author);
+        subredditRepository.save(unused);
 
         Post post = postRepository.save(new Post("A post", "Some text", author, subreddit));
         Comment comment = new Comment("A comment", author, post);
@@ -279,6 +285,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
                 .andExpect(jsonPath("$[0].replies[0].content").value("A reply"))
                 .andExpect(jsonPath("$[0].replies[0].author").value("other_user"));
         assertEquals(0, subredditRepository.findById(subreddit.getId()).orElseThrow().getPostCount());
+        assertFalse(subredditRepository.existsByName("unused_sub"));
     }
 
     /**

@@ -128,7 +128,8 @@ public class CommentService {
     }
 
     private String censoredComment(String content) {
-        String formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(content.trim()));
+        // Filtrul înaintea formatării: /b{...} transformă literele în alte caractere, pe care filtrul nu le mai vede.
+        String formattedContent = TextFormatterUtil.formatText(contentFilterService.sanitize(content.trim()));
         TextFormatterUtil.requireMaxLength(formattedContent, MAX_COMMENT_LENGTH, "Comment");
         return aiService.censorText(formattedContent);
     }
