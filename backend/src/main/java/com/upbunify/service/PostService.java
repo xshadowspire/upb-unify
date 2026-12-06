@@ -148,7 +148,8 @@ public class PostService {
                         return new IllegalArgumentException("Subreddit not found");
                     });
 
-            Post post = new Post(censoredTitle, postContent, author, subreddit, imageUrl, filter);
+            // Fără imagine filtrul nu s-a aplicat pe nimic, deci nu-l salvăm.
+            Post post = new Post(censoredTitle, postContent, author, subreddit, imageUrl, imageUrl == null ? null : filter);
             post.setImageStatus(imageUrl == null ? null : ImageStatus.COMPLETED);
             Post saved = postRepository.save(post);
             postVoteRepository.save(new PostVote(author, saved, PostVote.UPVOTE));
