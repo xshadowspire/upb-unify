@@ -22,7 +22,7 @@ Proiectul pornește de la o clonă de Reddit (Spring Boot + React) și o transfo
 |---|---|---|
 | 0. Fundație | Flyway, BCrypt, secrete în variabile de mediu, stocare pe disc sau S3, Docker Compose local | ✅ Gata |
 | 1. Infra și conturi | Azure for Students, Supabase, Netlify, Caddy, DuckDNS, GitHub Actions și GHCR, API `/api/v1` | ✅ Gata |
-| 2. Identitate | Facultăți și domenii de email, înregistrare cu verificare în Inbox demo, login demo, permisiuni | Urmează |
+| 2. Identitate | Facultăți și domenii de email, înregistrare cu verificare în Inbox demo, login demo, permisiuni | În lucru: facultățile și domeniile sunt gata |
 | 3. Comunități și postări | Sub-comunități, cele trei tipuri de postare, biblioteca de materiale, feed cu sortări | Planificat |
 | 4. Social și moderare | Notificări, rapoarte, coadă de moderare, panou de admin | Planificat |
 | 5. Frontend final | Design system, RO/EN, temă întunecată, accesibilitate | Planificat |
@@ -32,7 +32,8 @@ Planul complet e în [docs/architecture.md §13](docs/architecture.md).
 
 ## Ce funcționează acum
 
-- **Conturi:** înregistrare (parolă de 8–64 caractere, cu o literă mare și o cifră), autentificare cu JWT, profil, schimbarea parolei, ștergerea contului.
+- **Conturi:** înregistrare doar cu adresa de student UPB (`@stud.<facultate>.upb.ro`), din care se deduce facultatea; parolă de 8–64 caractere, cu o literă mare și o cifră. Login cu username sau email, autentificare cu JWT, profil, schimbarea parolei, ștergerea contului.
+- **Facultăți:** cele 15 facultăți UPB și domeniile lor de email.
 - **Comunități:** creare, editare, ștergere, listă după creator.
 - **Postări:** text formatat și o imagine opțională. Imaginea e optimizată la upload și poate primi un filtru: grayscale, sepia, invert, sketch sau pixel.
 - **Comentarii** pe fire, cu răspunsuri imbricate.
