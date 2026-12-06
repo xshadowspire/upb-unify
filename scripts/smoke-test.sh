@@ -67,6 +67,10 @@ req POST /auth/register "" "{\"username\":\"$V\",\"email\":\"$V@stud.etti.upb.ro
 req POST /auth/register "" "{\"username\":\"${U^^}\",\"email\":\"x$U@stud.acs.upb.ro\",\"password\":\"$VP\"}"; check "same username in capitals" 409
 req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"${U^^}@STUD.ACS.UPB.RO\",\"password\":\"$VP\"}"; check "same email in capitals" 409
 req PUT /auth/me "$T" '{"avatarUrl":"https://tracker.example/pixel.png"}'; check "avatar link to another server" 400
+# Un nume care nu există: limita contează și pentru el, iar conturile de test rămân deblocate.
+L="smoke$RANDOM$RANDOM"; for i in 1 2 3 4 5 6 7 8 9 10; do req POST /auth/login "" "{\"username\":\"$L\",\"password\":\"wrong\"}"; done
+check "  10th wrong password still gets 401" 401
+req POST /auth/login "" "{\"username\":\"$L\",\"password\":\"wrong\"}"; check "11th try on the same account is blocked" 429
 
 echo "== API v1 contract (ProblemDetail errors, no envelope)"
 req GET /posts ""; expect "  feed is a page { items, nextCursor }" "$(head -c 9 "$W/b.json")" '{"items":'
@@ -86,7 +90,9 @@ req POST /subreddits "$T" "{\"name\":\"$C\",\"displayName\":\"Smoke C\",\"descri
 req POST /subreddits "$T" "{\"name\":\"${U}x\",\"displayName\":\"$(printf 'x%.0s' $(seq 1 51))\",\"description\":\"d\"}"; check "community name 51 chars rejected" 400
 req GET /subreddits ""; check "list communities" 200
 req GET "/subreddits/$C" ""; check "get community" 200
-req PUT "/subreddits/$C" "$T" '{"description":"edited"}'; check "creator edits community" 200
+req PUT "/subreddits/$C" "$T" '{"description":"edited, no fuck given"}'; check "creator edits community" 200
+expect "  blocked word starred in the description" "$(first description)" "edited, no **** given"
+req POST /subreddits "$T" '{"name":"fuck","displayName":"Blocked","description":"d"}'; check "community named after a blocked word" 400
 req PUT "/subreddits/$C" "$TV" '{"description":"hijack"}'; check "other user edits community" 403
 req DELETE "/subreddits/$C" "$TV"; check "other user deletes community" 403
 req PUT "/subreddits/$C" "$T" '{"iconUrl":"https://tracker.example/pixel.png"}'; check "icon link to another server" 400
@@ -101,8 +107,9 @@ P1=$(first id); IMGURL=$(first imageUrl)
 expect "  image status" "$(first imageStatus)" "COMPLETED"
 expect "  stored image served as JPEG" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$IMGURL")" "200 image/jpeg"
 CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorization: Bearer $T" \
-  --form-string "title=Smoke text post" --form-string "subreddit=$C")
+  --form-string "title=Smoke text post" --form-string "subreddit=$C" --form-string "filter=2")
 check "create post without content" 201; P2ID=$(first id)
+expect "  filter not kept without an image" "$(grep -o '"filter":null' "$W/b.json")" '"filter":null'
 expect "  post count after 2 posts" "$(postcount "$C")" "2"
 req GET /posts ""; check "feed" 200
 req GET "/subreddits/$C/posts" ""; check "community feed" 200
@@ -124,6 +131,9 @@ expect "  score back to 1" "$(num score)" "1"
 
 echo "== Comments"
 req POST "/posts/$P1/comments" "$TV" '{"content":"First comment"}'; check "comment" 201; C1=$(first id)
+req POST "/posts/$P1/comments" "$TV" '{"content":"/b{fuck} exams"}'; check "comment with a blocked word in bold" 201
+expect "  word filtered before the bold letters" "$(first content)" "**** exams"
+req DELETE "/comments/$(first id)" "$TV"; check "  delete it" 204
 req POST "/posts/$P1/comments" "$T" "{\"content\":\"A reply\",\"parentId\":\"$C1\"}"; check "reply" 201; C2=$(first id)
 req PUT "/comments/$C1" "$TV" '{"content":"First comment (edited)"}'; check "edit own comment" 200
 req PUT "/comments/$C1" "$T" '{"content":"hijack"}'; check "edit someone else's comment" 403
@@ -162,8 +172,10 @@ done; wait
 expect "same community name: one 201, four 409, no 500" "$(tally)" " 1 201; 4 409;"
 
 echo "== Account deletion"
+req POST /subreddits "$TV" "{\"name\":\"${V}c\",\"displayName\":\"Never used\",\"description\":\"d\"}"; check "second user makes an empty community" 201
 req DELETE /auth/me "$TV" "{\"password\":\"wrong-$VP\"}"; check "delete account with wrong password" 400
 req DELETE /auth/me "$TV" "{\"password\":\"$VP\"}"; check "delete account" 204
+req GET "/subreddits/${V}c" ""; [ "$CODE" != 200 ] && CODE=gone; check "  their empty community went with them" gone
 req GET /auth/me "$TV"; check "old token stops working" 401
 req GET "/posts/$P1/comments" ""; expect "  deleted user's comment shows [deleted]" "$(grep -o '"author":"\[deleted\]"' "$W/b.json" | head -1)" '"author":"[deleted]"'
 req POST /auth/register "" "{\"username\":\"$V\",\"email\":\"$V@stud.etti.upb.ro\",\"password\":\"$VP\"}"; check "sign up again with same name and email" 200; TV2=$(first accessToken)
