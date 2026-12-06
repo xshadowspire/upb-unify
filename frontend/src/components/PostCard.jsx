@@ -11,7 +11,6 @@ export default function PostCard({ post, onVote, canVote }) {
   return (
     <article
       className={entered ? "post-row" : "post-row is-entering"}
-      style={{ viewTransitionName: `post-${post.id}` }}
       onAnimationEnd={(e) => e.target === e.currentTarget && setEntered(true)}
     >
       <VoteBar score={post.score} userVote={post.userVote} onVote={onVote} disabled={!canVote} />
