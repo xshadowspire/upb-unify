@@ -399,6 +399,25 @@ public class CommentServiceTest {
     }
 
     /**
+     * Comment that uses the /b{...} formatting.
+     * Expected result: the word filter gets the raw text; after formatting the letters are other Unicode characters it cannot read.
+     */
+    @Test
+    public void testCreateComment_filterSeesTheRawText() {
+        Post post = authenticatedUserAndPost();
+        when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(commentRepository.save(any(Comment.class))).thenAnswer(invocation -> {
+            Comment comment = invocation.getArgument(0);
+            comment.setId(UUID.randomUUID());
+            return comment;
+        });
+
+        commentService.createComment(post.getId(), new CreateCommentRequest("/b{Test} comment", null));
+
+        verify(contentFilterService).sanitize("/b{Test} comment");
+    }
+
+    /**
      * Reply to a comment that is already on the last allowed level.
      * Expected result: IllegalArgumentException, and nothing is saved.
      */

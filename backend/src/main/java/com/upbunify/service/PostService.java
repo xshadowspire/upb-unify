@@ -101,9 +101,10 @@ public class PostService {
         validatePostTitle(title);
         validateContent(content);
         // Verificate înainte de upload, ca un titlu prea lung sau o comunitate inexistentă să nu lase o imagine orfană.
-        String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(title));
+        // Filtrul rulează înaintea formatării: după ea, /b{...} devine alte litere Unicode și filtrul nu le mai vede.
+        String formattedTitle = TextFormatterUtil.formatText(contentFilterService.sanitize(title));
         TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
-        String formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(content));
+        String formattedContent = TextFormatterUtil.formatText(contentFilterService.sanitize(content));
         if (!subredditRepository.existsByName(subredditName)) {
             LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
             throw new IllegalArgumentException("Subreddit not found");
@@ -122,7 +123,7 @@ public class PostService {
             // Rezumatul lipsește când AI-ul e dezactivat sau nu a răspuns.
             if (aiSummary != null && !aiSummary.isBlank()) {
                 String rawAIText = "/b{[AI Summary]:} " + "  \n\n" + aiSummary + "\r\n\r\n ──────────────────────── \r\n\r\n" + formattedContent;
-                formattedContent = contentFilterService.sanitize(TextFormatterUtil.formatText(rawAIText));
+                formattedContent = TextFormatterUtil.formatText(contentFilterService.sanitize(rawAIText));
             }
         }
 
@@ -261,14 +262,14 @@ public class PostService {
 
     private String censoredTitle(String title) {
         validatePostTitle(title);
-        String formattedTitle = contentFilterService.sanitize(TextFormatterUtil.formatText(title.trim()));
+        String formattedTitle = TextFormatterUtil.formatText(contentFilterService.sanitize(title.trim()));
         TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
         return aiService.censorText(formattedTitle);
     }
 
     private String censoredContent(String content) {
         validateContent(content);
-        return aiService.censorText(contentFilterService.sanitize(TextFormatterUtil.formatText(content)));
+        return aiService.censorText(TextFormatterUtil.formatText(contentFilterService.sanitize(content)));
     }
 
     @Transactional
