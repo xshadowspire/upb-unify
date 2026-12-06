@@ -1,9 +1,17 @@
 package com.upbunify.util;
 
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class TextFormatterUtil {
+
+    private static final Pattern BOLD = Pattern.compile("/b\\{(.*?)\\}");
+    private static final Pattern ITALIC = Pattern.compile("/i\\{(.*?)\\}");
+    private static final Pattern MONO = Pattern.compile("/m\\{(.*?)\\}");
+    private static final Pattern STRIKE = Pattern.compile("/s\\{(.*?)\\}");
+    private static final Pattern UNDERLINE = Pattern.compile("/u\\{(.*?)\\}");
+    private static final Pattern SPOILER = Pattern.compile("/spoiler\\{(.*?)\\}");
 
     /**
      * Formatarea poate lungi textul (tăiat/subliniat adaugă un semn după fiecare literă), deci
@@ -21,48 +29,17 @@ public class TextFormatterUtil {
             return text;
         }
 
-        // 1. Bold: /b{text}
-        text = applyRegex(text, "/b\\{(.*?)\\}", "bold");
-
-        // 2. Italic: /i{text}
-        text = applyRegex(text, "/i\\{(.*?)\\}", "italic");
-
-        // 3. Monospace: /m{text}
-        text = applyRegex(text, "/m\\{(.*?)\\}", "mono");
-
-        // 4. Strikethrough: /s{text}
-        text = applyRegex(text, "/s\\{(.*?)\\}", "strike");
-
-        // 5. Underline: /u{text}
-        text = applyRegex(text, "/u\\{(.*?)\\}", "underline");
-
-        // 6. Spoiler: /spoiler{text}
-        text = applyRegex(text, "/spoiler\\{(.*?)\\}", "spoiler");
-
+        text = applyRegex(text, BOLD, TextFormatterUtil::toBoldUnicode);
+        text = applyRegex(text, ITALIC, TextFormatterUtil::toItalicUnicode);
+        text = applyRegex(text, MONO, TextFormatterUtil::toMonospaceUnicode);
+        text = applyRegex(text, STRIKE, TextFormatterUtil::toStrikethrough);
+        text = applyRegex(text, UNDERLINE, TextFormatterUtil::toUnderline);
+        text = applyRegex(text, SPOILER, inner -> "[SPOILER: " + toUpsideDown(inner) + "]");
         return text;
     }
 
-    private static String applyRegex(String text, String regex, String type) {
-        Pattern pattern = Pattern.compile(regex);
-        Matcher matcher = pattern.matcher(text);
-        StringBuffer sb = new StringBuffer();
-
-        while (matcher.find()) {
-            String innerText = matcher.group(1);
-            String replacement = switch (type) {
-                case "bold" -> toBoldUnicode(innerText);
-                case "italic" -> toItalicUnicode(innerText);
-                case "mono" -> toMonospaceUnicode(innerText);
-                case "strike" -> toStrikethrough(innerText);
-                case "underline" -> toUnderline(innerText);
-                case "spoiler" -> "[SPOILER: " + toUpsideDown(innerText) + "]";
-                default -> innerText;
-            };
-
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
-        }
-        matcher.appendTail(sb);
-        return sb.toString();
+    private static String applyRegex(String text, Pattern pattern, UnaryOperator<String> style) {
+        return pattern.matcher(text).replaceAll(match -> Matcher.quoteReplacement(style.apply(match.group(1))));
     }
 
     private static String toBoldUnicode(String text) {
