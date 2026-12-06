@@ -20,7 +20,7 @@ export default function Login() {
       await login(form.get("username"), form.get("password"));
       navigate("/");
     } catch (err) {
-      setError(err.message || "Could not log in. Check your username and password.");
+      setError(err.message || "Could not log in. Check your username or email and your password.");
     } finally {
       setPending(false);
     }
@@ -30,11 +30,11 @@ export default function Login() {
     <main id="main" className="shell page">
       <div className="mx-auto w-full max-w-[400px] md:pt-6">
         <h1>Log in</h1>
-        <p className="mt-1 text-muted">Use the username and password of your UPB Unify account.</p>
+        <p className="mt-1 text-muted">Use your username or your UPB email, and your password.</p>
         <form className="panel panel-pad mt-6" onSubmit={onSubmit}>
           {error && <Alert className="mb-5">{error}</Alert>}
           <div className="field">
-            <label htmlFor="username">Username</label>
+            <label htmlFor="username">Username or email</label>
             <input id="username" className="input" name="username" required autoComplete="username" />
           </div>
           <div className="field">

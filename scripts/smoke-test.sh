@@ -49,11 +49,16 @@ postcount() { req GET /subreddits ""; tr '}' '\n' < "$W/b.json" | grep "\"name\"
 
 U="smoke$RANDOM$RANDOM"; P=$(pw); P2=$(pw); C="${U}c"; F=smoke_test
 echo "== Accounts"
+req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"x$U@gmail.com\",\"password\":\"$P\"}"; check "email outside UPB rejected" 422
+expect "  422 has code EMAIL_DOMAIN_NOT_ALLOWED" "$(first code)" "EMAIL_DOMAIN_NOT_ALLOWED"
 req POST /auth/register "" "{\"username\":\"$U\",\"email\":\"$U@stud.acs.upb.ro\",\"password\":\"$P\"}"; check "register" 200
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login" 200; T=$(first accessToken)
 req POST /auth/login "" "{\"username\":\"${U^^}\",\"password\":\"$P\"}"; check "login with the name in capitals" 200
 expect "  stored name returned" "$(first username)" "$U"
+req POST /auth/login "" "{\"username\":\"${U^^}@STUD.ACS.UPB.RO\",\"password\":\"$P\"}"; check "login with the email" 200
+expect "  stored name returned" "$(first username)" "$U"
 req GET /auth/me "$T"; check "GET /auth/me" 200
+expect "  faculty from the email domain" "$(first code)" "ACS"
 req PUT /auth/me "$T" '{"displayName":"Smoke Test"}'; check "update profile" 200
 expect "  display name saved" "$(first displayName)" "Smoke Test"
 req PUT /auth/me "$T" "{\"displayName\":\"$(printf 'x%.0s' $(seq 1 51))\"}"; check "profile name 51 chars rejected" 400
@@ -104,6 +109,8 @@ req PUT "/subreddits/$C" "$T" '{"iconUrl":"https://tracker.example/pixel.png"}';
 
 echo "== Posts"
 req GET /filters ""; check "list filters" 200
+req GET /faculties ""; check "list faculties without a token" 200
+expect "  all 15 faculties" "$(grep -o '"slug"' "$W/b.json" | wc -l | tr -d ' ')" "15"
 CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorization: Bearer $T" \
   --form-string "title=Smoke photo post" --form-string "content=Post with a sepia photo" \
   --form-string "subreddit=$F" --form-string "filter=2" -F "image=@$IMG;type=image/jpeg")

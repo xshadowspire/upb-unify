@@ -2,6 +2,7 @@ package com.upbunify.service;
 
 import com.upbunify.dto.AccountDto;
 import com.upbunify.model.Account;
+import com.upbunify.model.Faculty;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
 import com.upbunify.repository.PostRepository;
@@ -45,6 +46,8 @@ public class AccountServiceTest {
     private CommentRepository commentRepository;
     @Mock
     private SubredditRepository subredditRepository;
+    @Mock
+    private FacultyService facultyService;
 
     /**
      * Register a valid account.
@@ -55,13 +58,15 @@ public class AccountServiceTest {
         AccountDto.RegistrationRequest mockRequest = new AccountDto.RegistrationRequest();
         mockRequest.setUsername("test_user");
         mockRequest.setPassword("test_password");
-        mockRequest.setEmail("Test@Email.com");
+        mockRequest.setEmail("Test@Stud.ACS.upb.ro");
 
         Account mockAccount = new Account();
         mockAccount.setUsername("test_user");
         mockAccount.setPassword("hashed_password");
-        mockAccount.setEmail("test@email.com");
+        mockAccount.setEmail("test@stud.acs.upb.ro");
 
+        Faculty acs = new Faculty((short) 3, "ACS", "acs", "Automatică și Calculatoare");
+        when(facultyService.requireFacultyFor("test@stud.acs.upb.ro")).thenReturn(acs);
         when(passwordEncoder.encode("test_password")).thenReturn("hashed_password");
         when(accountRepository.save(any(Account.class))).thenReturn(mockAccount);
 
@@ -70,8 +75,10 @@ public class AccountServiceTest {
         assertEquals(mockAccount, createdAccount);
 
         verify(passwordEncoder).encode("test_password");
-        // Emailul se salvează cu litere mici, ca Test@... și test@... să nu devină două conturi.
-        verify(accountRepository).save(argThat(account -> account.getEmail().equals("test@email.com")));
+        // Emailul se salvează cu litere mici, ca Test@... și test@... să nu devină două conturi,
+        // iar facultatea vine din domeniul lui.
+        verify(accountRepository).save(argThat(account ->
+                account.getEmail().equals("test@stud.acs.upb.ro") && account.getFaculty() == acs));
     }
 
     /**

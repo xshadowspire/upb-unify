@@ -106,7 +106,7 @@ flowchart TD
 
 | Câmp | Regulă | Mesaj |
 |---|---|---|
-| Email | Format valid; domeniul e verificat **la submit** (lista vine din `GET /meta`, deci se poate afișa și facultatea detectată: „ACS ✓”) | „Folosește adresa de student UPB” |
+| Email | Format valid; domeniul e verificat **la submit** (lista vine din `GET /faculties`, deci sub câmp apare facultatea detectată: „Faculty: ACS, Automatică și Calculatoare”) | „Folosește adresa de student UPB” |
 | Username | 3–20 caractere, `a-z 0-9 _ .`, unic | „Doar litere mici, cifre, _ și .” |
 | Nume afișat | 2–50 caractere | — |
 | Parolă | 8–64 caractere, cu cel puțin o literă mare și o cifră; max. 72 de bytes, cât citește BCrypt (ă, ș etc. ocupă câte 2); indicator de putere | „Parola trebuie să aibă 8–64 caractere, cu o literă mare și o cifră” |
@@ -115,7 +115,7 @@ flowchart TD
 
 ### 3.3 Autentificare și sesiune
 
-1. `/login`: username **sau** email + parolă (emailul vine în Faza 2; acum merge doar username-ul). Opțiunea „Ține-mă minte” e implicit activă (refresh token de 14 zile).
+1. `/login`: username **sau** email + parolă, cu orice litere mari. Opțiunea „Ține-mă minte” e implicit activă (refresh token de 14 zile).
 2. Când access token-ul (30 min) expiră, frontend-ul face refresh automat, fără ca utilizatorul să observe.
 3. Dacă refresh token-ul e invalid sau revocat: mesajul „Sesiunea a expirat”, apoi `/login?next=<pagina curentă>`.
 4. **Logout** revocă refresh token-ul curent. Din Setări → Securitate se poate face și „Deconectează toate dispozitivele”.

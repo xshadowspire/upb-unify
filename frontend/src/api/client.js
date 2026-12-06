@@ -162,3 +162,7 @@ export const communitiesApi = {
 export const filtersApi = {
   list: () => api("/filters"),
 };
+
+export const facultiesApi = {
+  list: () => api("/faculties"),
+};

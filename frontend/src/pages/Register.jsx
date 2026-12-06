@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { facultiesApi } from "../api/client";
 import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { PASSWORD_HINT, passwordProblem } from "../utils/password";
@@ -9,8 +10,18 @@ export default function Register() {
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [faculties, setFaculties] = useState([]);
+  const [email, setEmail] = useState("");
+
+  // Doar pentru indiciul de sub email; dacă lista nu vine, serverul tot verifică domeniul la trimitere.
+  useEffect(() => {
+    facultiesApi.list().then(setFaculties).catch(() => {});
+  }, []);
 
   if (user) return <Navigate to="/" replace />;
+
+  const domain = email.includes("@") ? email.split("@").pop().trim().toLowerCase() : "";
+  const faculty = faculties.find((f) => f.domains.includes(domain));
 
   async function onSubmit(event) {
     event.preventDefault();
@@ -59,7 +70,20 @@ export default function Register() {
           </div>
           <div className="field">
             <label htmlFor="email">Email</label>
-            <input id="email" className="input" name="email" type="email" required autoComplete="email" />
+            <input
+              id="email"
+              className="input"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              aria-describedby="email-hint"
+            />
+            <span id="email-hint" className="hint" aria-live="polite">
+              {faculty ? `Faculty: ${faculty.code}, ${faculty.name}` : "Your UPB student address, like name@stud.acs.upb.ro."}
+            </span>
           </div>
           <div className="field">
             <label htmlFor="password">Password</label>

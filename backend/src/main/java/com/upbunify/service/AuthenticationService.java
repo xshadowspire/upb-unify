@@ -29,6 +29,8 @@ public class AuthenticationService {
 
     // Limita pe IP nu ajunge: cineva cu multe IP-uri ar putea ghici la nesfârșit parola unui singur cont.
     // shortcut: numărat în memoria procesului, bun cât rulează un singur backend; cu mai multe, mută-l în baza de date.
+    // shortcut: cheia e ce s-a tastat, deci username-ul și emailul aceluiași cont au câte 10 încercări (20 în total);
+    // dacă vrei exact 10, rezolvă întâi contul și numără după id.
     private final Cache<String, Integer> failedLogins = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofMinutes(15))
             .maximumSize(10_000)
@@ -41,7 +43,8 @@ public class AuthenticationService {
      * @throws RateLimitExceededException after 10 wrong passwords for the same account in 15 minutes
      */
     public Authentication getAuthentication(LoginRequest loginRequest) {
-        String account = loginRequest.getUsername().toLowerCase(Locale.ROOT);
+        // trim() ca la căutarea după email: altfel „ ana@...” cu spații în față ar fi alt contor pentru același cont.
+        String account = loginRequest.getUsername().trim().toLowerCase(Locale.ROOT);
         Integer failures = failedLogins.getIfPresent(account);
         if (failures != null && failures >= MAX_FAILED_LOGINS) {
             throw new RateLimitExceededException("Too many wrong passwords for this account. Try again in 15 minutes.");

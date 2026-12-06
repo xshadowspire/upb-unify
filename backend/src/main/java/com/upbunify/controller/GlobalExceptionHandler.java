@@ -1,5 +1,6 @@
 package com.upbunify.controller;
 
+import com.upbunify.exception.EmailDomainNotAllowedException;
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.exception.ImageSizeExceededException;
 import com.upbunify.exception.RateLimitExceededException;
@@ -107,6 +108,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleRateLimitExceeded(RateLimitExceededException exception, HttpServletRequest request) {
         LOGGER.warn("Rate limit exceeded on {}: {}", request.getRequestURI(), exception.getMessage());
         return problem(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", exception.getMessage());
+    }
+
+    @ExceptionHandler(EmailDomainNotAllowedException.class)
+    public ProblemDetail handleEmailDomainNotAllowed(EmailDomainNotAllowedException exception, HttpServletRequest request) {
+        LOGGER.warn("Registration with a non-UPB email on {}", request.getRequestURI());
+        return problem(HttpStatus.UNPROCESSABLE_CONTENT, "EMAIL_DOMAIN_NOT_ALLOWED", exception.getMessage());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

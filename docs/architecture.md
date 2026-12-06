@@ -189,8 +189,8 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 
 | Tabel | Coloane principale | Note |
 |---|---|---|
-| `faculties` | `id`, `code` (`ACS`), `slug` (`acs`), `name`, `short_name`, `sort_order` | Seed: cele 15 facultăți (§5.3) |
-| `faculty_email_domains` | `id`, `faculty_id`, `domain` (`stud.acs.upb.ro`), `active` | `UNIQUE(domain)`; o facultate poate avea mai multe domenii |
+| `faculties` | `id` (ordinea din §5.3), `code` (`ACS`), `slug` (`acs`), `name` | ✅ V6, cu cele 15 facultăți (§5.3) |
+| `faculty_email_domains` | `domain` (`stud.acs.upb.ro`, cheie primară), `faculty_id` | ✅ V6; o facultate poate avea mai multe domenii. Un domeniu se dezactivează ștergându-i rândul |
 | `users` | `id`, `username`, `email`, `password_hash`, `display_name`, `avatar_key`, `faculty_id`, `role` (`STUDENT`/`ADMIN`), `status` (`PENDING_VERIFICATION`/`ACTIVE`/`SUSPENDED`/`DELETED`), `suspended_until`, `email_verified_at`, `study_year` (`1–4`, `M1`, `M2`), `locale` (`ro`/`en`), `theme` (`light`/`dark`/`system`), `created_at`, `deleted_at` | Înlocuiește `accounts`. `MODERATOR` nu e o coloană: se deduce din `faculty_moderators` |
 | `faculty_moderators` | `faculty_id`, `user_id`, `appointed_by`, `created_at` | PK compus; moderatorul acoperă și sub-comunitățile |
 | `email_verifications` | `id`, `user_id`, `purpose` (`VERIFY_EMAIL`/`RESET_PASSWORD`), `code_hash`, `expires_at`, `attempts`, `consumed_at`, `created_at` | Codul nu se salvează în clar |
@@ -293,7 +293,7 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 
 | Zonă | Metodă și rută | Cine |
 |---|---|---|
-| **Meta** | `GET /meta` → `{ demoMode, faculties, filters }` | public |
+| **Meta** | `GET /meta` → `{ demoMode, faculties, filters }` | public; vine odată cu modul demo. Până atunci, `GET /faculties` și `GET /filters` |
 | **Auth** | `POST /auth/register` → `{ verificationId }` | public |
 | | `POST /auth/verify` `{ verificationId, code }` → tokeni | public |
 | | `POST /auth/resend-code` | public, rate limit |
@@ -302,7 +302,7 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 | | `POST /auth/demo-login` `{ persona }` | doar în mod demo |
 | **Inbox demo** | `GET /demo-inbox?requestId=…` | doar în mod demo |
 | **Eu** | `GET/PATCH /me` · `PUT /me/password` · `PUT /me/avatar` · `DELETE /me` | logat |
-| **Facultăți** | `GET /faculties` · `GET /faculties/{slug}` | logat |
+| **Facultăți** | `GET /faculties` → `[{ code, slug, name, domains }]` ✅ · `GET /faculties/{slug}` | public (pagina de înregistrare arată facultatea dedusă din email) · logat |
 | **Comunități** | `GET /faculties/{slug}/communities` · `GET /communities/{fac}/{slug}` | logat |
 | | `POST /faculties/{slug}/communities` · `PATCH/DELETE /communities/{id}` | moderator |
 | | `PUT/DELETE /communities/{id}/follow` | logat |
@@ -519,7 +519,7 @@ public interface AiProvider {
 | Loguri | Fără parole, tokeni, coduri sau conținutul complet al postărilor |
 | AI | Ollama rulează doar în rețeaua internă Docker (nu are autentificare proprie); răspunsurile modelului se validează cu JSON Schema (§9.3) |
 | Secrete | Fișier `.env` pe VM (deja în `.gitignore`); secrete GitHub Actions pentru CI |
-| Ștergere cont | Cere parola. Contul se șterge din DB; postările și comentariile lui se marchează șterse și apar ca `[deleted]` (postările ies din feed), iar răspunsurile celorlalți rămân la locul lor. Pozele lui se șterg din storage, iar comunitățile lui în care nu s-a postat niciodată se șterg și ele. Numele și emailul se pot folosi din nou |
+| Ștergere cont | Cere parola. Rândul contului rămâne (postările îl referă), dar e marcat șters, iar numele și emailul devin `deleted-<id>`. Postările și comentariile lui se marchează șterse și apar ca `[deleted]` (postările ies din feed), iar răspunsurile celorlalți rămân la locul lor. Pozele lui se șterg din storage, iar comunitățile lui în care nu s-a postat niciodată se șterg și ele. Numele și emailul se pot folosi din nou |
 | Disclaimer | În footer: *„Proiect studențesc, neafiliat oficial cu Universitatea Politehnica din București.”* |
 
 ---
@@ -626,7 +626,7 @@ flowchart LR
 |---|---|---|
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
 | **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
-| **2. Identitate** | Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB; verificare + Inbox demo, refresh tokens, login demo și date demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
+| **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). Urmează: verificare + Inbox demo, refresh tokens, login demo și date demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
 | **3. Comunități și postări** | Ierarhia de comunități, urmăriri, cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |

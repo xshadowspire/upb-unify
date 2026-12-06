@@ -66,7 +66,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         AccountDto.RegistrationRequest request = new AccountDto.RegistrationRequest();
         request.setUsername("test_user");
         request.setPassword("Test_password1");
-        request.setEmail("test@email.com");
+        request.setEmail("test@stud.acs.upb.ro");
 
 
         mockMvc.perform(post("/api/v1/auth/register")
@@ -76,7 +76,51 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.user.username").value("test_user"))
                 .andExpect(jsonPath("$.accessToken").exists());
 
-        assertTrue(accountRepository.existsByUsername("test_user"));
+        assertEquals("ACS", accountRepository.findByUsername("test_user").orElseThrow().getFaculty().getCode());
+    }
+
+    // Contul se face doar cu adresa de student UPB; facultatea vine din domeniu și apare în profil.
+    @Test
+    @Transactional
+    public void testRegisterOnlyWithUpbAddress() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"outside_user\",\"email\":\"outside@gmail.com\",\"password\":\"Test_password1\"}"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("EMAIL_DOMAIN_NOT_ALLOWED"));
+        assertFalse(accountRepository.existsByUsername("outside_user"));
+
+        String token = JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"etti_user\",\"email\":\"etti@stud.etti.upb.ro\",\"password\":\"Test_password1\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.faculty.code").value("ETTI"))
+                .andExpect(jsonPath("$.faculty.domains").doesNotExist());
+    }
+
+    // Emailul merge la login în locul numelui, cu orice litere mari.
+    @Test
+    @Transactional
+    public void testLoginWithEmail() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"mail_user\",\"email\":\"mail@stud.acs.upb.ro\",\"password\":\"Test_password1\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"Mail@Stud.ACS.upb.ro\",\"password\":\"Test_password1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.username").value("mail_user"));
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"mail@stud.acs.upb.ro\",\"password\":\"Wrong_password1\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     /**

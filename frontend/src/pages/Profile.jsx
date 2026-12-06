@@ -79,6 +79,7 @@ export default function Profile() {
           <div className="meta mt-1">
             <span>{user.username}</span>
             <span>{user.email}</span>
+            {user.faculty && <span title={user.faculty.name}>{user.faculty.code}</span>}
           </div>
         </div>
         <button
