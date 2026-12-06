@@ -9,8 +9,8 @@
 #
 # Prinde ce testele de integrare nu pot: acolo fiecare test rulează într-o tranzacție, deci o asociere
 # lazy încărcată în controller (open-in-view e oprit) merge în teste și pică doar pe serverul real.
-# Creează conturi și postări de test și le șterge la final. Rămâne doar comunitatea smoke...c: postările
-# șterse o țin pe loc, ca pe orice comunitate. Local, fiecare cerere are alt X-Forwarded-For, ca limita
+# Creează conturi, comunități și postări de test și le șterge la final. Postările merg în comunitatea fixă
+# smoke_test, care rămâne între rulări: o postare, chiar ștearsă, ține comunitatea pe loc. Local, fiecare cerere are alt X-Forwarded-For, ca limita
 # pe IP să nu se declanșeze; pe live Caddy pune IP-ul real, iar o rulare stă sub limite (60 login/min).
 # AI-ul nu e atins. Codul de ieșire e 1 dacă a picat vreo verificare.
 # Poza se dă lui curl relativ la folderul scriptului: Git Bash nu traduce o cale /c/... aflată în "-F image=@...".
@@ -47,7 +47,7 @@ num()   { grep -o "\"$1\":[0-9-]*" "$W/b.json" | head -1 | cut -d: -f2; }
 pw()    { echo "Aa1!$(head -c 10 /dev/urandom | od -An -tx1 | tr -d ' \n')"; }
 postcount() { req GET /subreddits ""; tr '}' '\n' < "$W/b.json" | grep "\"name\":\"$1\"" | grep -o '"postCount":[0-9]*' | cut -d: -f2; }
 
-U="smoke$RANDOM$RANDOM"; P=$(pw); P2=$(pw); C="${U}c"
+U="smoke$RANDOM$RANDOM"; P=$(pw); P2=$(pw); C="${U}c"; F=smoke_test
 echo "== Accounts"
 req POST /auth/register "" "{\"username\":\"$U\",\"email\":\"$U@stud.acs.upb.ro\",\"password\":\"$P\"}"; check "register" 200
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login" 200; T=$(first accessToken)
@@ -66,6 +66,7 @@ V="smoke$RANDOM$RANDOM"; VP=$(pw)
 req POST /auth/register "" "{\"username\":\"$V\",\"email\":\"$V@stud.etti.upb.ro\",\"password\":\"$VP\"}"; check "register second user" 200; TV=$(first accessToken)
 req POST /auth/register "" "{\"username\":\"${U^^}\",\"email\":\"x$U@stud.acs.upb.ro\",\"password\":\"$VP\"}"; check "same username in capitals" 409
 req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"${U^^}@STUD.ACS.UPB.RO\",\"password\":\"$VP\"}"; check "same email in capitals" 409
+req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"x$U@stud.acs.upb.ro\",\"password\":\"parola123\"}"; check "password without an uppercase letter" 400
 req PUT /auth/me "$T" '{"avatarUrl":"https://tracker.example/pixel.png"}'; check "avatar link to another server" 400
 # Un nume care nu există: limita contează și pentru el, iar conturile de test rămân deblocate.
 L="smoke$RANDOM$RANDOM"; for i in 1 2 3 4 5 6 7 8 9 10; do req POST /auth/login "" "{\"username\":\"$L\",\"password\":\"wrong\"}"; done
@@ -87,6 +88,10 @@ expect "  400 lists the email field" "$(grep -o '"field":"email"' "$W/b.json" | 
 
 echo "== Communities"
 req POST /subreddits "$T" "{\"name\":\"$C\",\"displayName\":\"Smoke C\",\"description\":\"smoke\"}"; check "create community" 201
+req POST /subreddits "$T" "{\"name\":\"${C^^}\",\"displayName\":\"Smoke C\",\"description\":\"smoke\"}"; check "same community name in capitals" 409
+req POST /subreddits "$T" "{\"name\":\"$F\",\"displayName\":\"Smoke test\",\"description\":\"Posts from the smoke test, deleted at the end of each run.\"}"
+case $CODE in 201|409) CODE=ready;; esac; check "fixed community $F (201 or 409)" ready
+F0=$(postcount "$F"); F0=${F0:-0}
 req POST /subreddits "$T" "{\"name\":\"${U}x\",\"displayName\":\"$(printf 'x%.0s' $(seq 1 51))\",\"description\":\"d\"}"; check "community name 51 chars rejected" 400
 req GET /subreddits ""; check "list communities" 200
 req GET "/subreddits/$C" ""; check "get community" 200
@@ -101,18 +106,18 @@ echo "== Posts"
 req GET /filters ""; check "list filters" 200
 CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorization: Bearer $T" \
   --form-string "title=Smoke photo post" --form-string "content=Post with a sepia photo" \
-  --form-string "subreddit=$C" --form-string "filter=2" -F "image=@$IMG;type=image/jpeg")
+  --form-string "subreddit=$F" --form-string "filter=2" -F "image=@$IMG;type=image/jpeg")
 check "create post with image + sepia filter" 201
 P1=$(first id); IMGURL=$(first imageUrl)
 expect "  image status" "$(first imageStatus)" "COMPLETED"
 expect "  stored image served as JPEG" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$IMGURL")" "200 image/jpeg"
 CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorization: Bearer $T" \
-  --form-string "title=Smoke text post" --form-string "subreddit=$C" --form-string "filter=2")
+  --form-string "title=Smoke text post" --form-string "subreddit=$F" --form-string "filter=2")
 check "create post without content" 201; P2ID=$(first id)
 expect "  filter not kept without an image" "$(grep -o '"filter":null' "$W/b.json")" '"filter":null'
-expect "  post count after 2 posts" "$(postcount "$C")" "2"
+expect "  post count went up by 2" "$(postcount "$F")" "$((F0 + 2))"
 req GET /posts ""; check "feed" 200
-req GET "/subreddits/$C/posts" ""; check "community feed" 200
+req GET "/subreddits/$F/posts" ""; check "community feed" 200
 # Here, while both test posts are up: the live site may have no other posts.
 req GET "/posts?limit=1" ""; NC=$(first nextCursor); expect "  global feed page of 1 has a cursor" "$([ -n "$NC" ] && echo yes)" "yes"
 req GET "/posts?limit=1&cursor=$NC" ""; check "next page via cursor" 200
@@ -145,15 +150,14 @@ req GET "/comments/$C1" ""; [ "$CODE" != 200 ] && CODE=gone; check "GET /comment
 
 echo "== Deleting"
 req DELETE "/posts/$P2ID" "$T"; check "delete post" 204
-req GET "/subreddits/$C/posts" ""; expect "  deleted post left the community feed" "$(grep -c "$P2ID" "$W/b.json")" "0"
-req GET "/subreddits/$C/posts?limit=1" ""; check "community feed, page of 1" 200
+req GET "/subreddits/$F/posts" ""; expect "  deleted post left the community feed" "$(grep -c "$P2ID" "$W/b.json")" "0"
+# Pagina cere exact câte postări are comunitatea: e plină, dar e ultima, deci fără cursor.
+req GET "/subreddits/$F/posts?limit=$((F0 + 1))" ""; check "community feed, one full page" 200
 expect "  last page has no nextCursor" "$(grep -o '"nextCursor":null' "$W/b.json")" '"nextCursor":null'
 req GET "/posts?cursor=broken" ""; check "broken cursor" 400
-expect "  post count after delete" "$(postcount "$C")" "1"
+expect "  post count after delete" "$(postcount "$F")" "$((F0 + 1))"
 req POST "/posts/$P2ID/comments" "$T" '{"content":"late"}'; check "comment on deleted post" 400
-req DELETE "/subreddits/$C" "$T"; check "delete community that has posts" 400
-req POST /subreddits "$T" "{\"name\":\"${U}e\",\"displayName\":\"Smoke empty\",\"description\":\"d\"}"; check "create empty community" 201
-req DELETE "/subreddits/${U}e" "$T"; check "delete empty community" 204
+req DELETE "/subreddits/$C" "$T"; check "delete a community that never had posts" 204
 
 echo "== Races (5 requests at the same moment)"
 # One result file per request: parallel appends to a single file overwrite each other in Git Bash.
@@ -191,7 +195,7 @@ req POST /auth/login "" "{\"username\":\"$R\",\"password\":\"$RP\"}"; TR=$(first
 req DELETE /auth/me "$TR" "{\"password\":\"$RP\"}"; check "delete the race user" 204
 req DELETE /auth/me "$TV2" "{\"password\":\"$VP\"}"; check "delete the second user again" 204
 req DELETE /auth/me "$T" "{\"password\":\"$P2\"}"; check "delete the first user" 204
-echo "  left behind: community $C (its deleted posts keep it in place)"
+echo "  left behind: community $F, kept for the next run"
 
 echo
 echo "RESULT: $pass passed, $fail failed"

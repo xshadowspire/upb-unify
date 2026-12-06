@@ -247,6 +247,29 @@ public class SubredditServiceTest {
         assertTrue(mockSubredditReference.get() == null);
     }
 
+    // Postările șterse trimit tot spre comunitate, deci o comunitate cu postări nu se șterge.
+    @Test
+    public void testDeleteSubredditWithPostsIsRefused() {
+        SecurityContextHolder.setContext(securityContext);
+        when(securityContext.getAuthentication()).thenReturn(authentication);
+        when(authentication.isAuthenticated()).thenReturn(true);
+        when(authentication.getName()).thenReturn("test_user");
+
+        Account mockAccount = new Account();
+        mockAccount.setId(1L);
+        mockAccount.setUsername("test_user");
+        Subreddit mockSubreddit = new Subreddit();
+        mockSubreddit.setName("test_sub");
+        mockSubreddit.setCreator(mockAccount);
+
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
+        when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(mockSubreddit));
+        when(postRepository.existsBySubreddit_Id(any())).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class, () -> subredditService.deleteSubreddit("test_sub"));
+        verify(subredditRepository, never()).deleteByName(any());
+    }
+
     /**
      * Get all subreddits.
      * Expected result: returns a list that contains mockSubreddit with no errors.
