@@ -4,6 +4,7 @@ import { LogOut } from "lucide-react";
 import { authApi, setToken } from "../api/client";
 import { Alert, Avatar } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { PASSWORD_HINT, passwordProblem } from "../utils/password";
 
 export default function Profile() {
   const { user, loading, setUser, logout } = useAuth();
@@ -37,6 +38,12 @@ export default function Profile() {
     event.preventDefault();
     const formElement = event.currentTarget; // read before await: React clears currentTarget afterwards
     const form = new FormData(formElement);
+    const problem = passwordProblem(String(form.get("newPassword") || ""));
+    if (problem) {
+      setMessage("");
+      setError(problem);
+      return;
+    }
     try {
       // The new password ends every other session; this device keeps going with the fresh token.
       const data = await authApi.changePassword(form.get("currentPassword"), form.get("newPassword"));
@@ -122,11 +129,12 @@ export default function Profile() {
             type="password"
             required
             minLength={8}
+            maxLength={64}
             autoComplete="new-password"
             aria-describedby="new-password-hint"
           />
           <span id="new-password-hint" className="hint">
-            At least 8 characters.
+            {PASSWORD_HINT}
           </span>
         </div>
         <div className="form-actions">

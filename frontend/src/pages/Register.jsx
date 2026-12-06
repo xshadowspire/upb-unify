@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { PASSWORD_HINT, passwordProblem } from "../utils/password";
 
 export default function Register() {
   const { user, register } = useAuth();
@@ -15,8 +16,9 @@ export default function Register() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const password = String(form.get("password") || "");
-    if (password.length < 8) {
-      setError("The password needs at least 8 characters.");
+    const problem = passwordProblem(password);
+    if (problem) {
+      setError(problem);
       return;
     }
     setPending(true);
@@ -68,11 +70,12 @@ export default function Register() {
               type="password"
               required
               minLength={8}
+              maxLength={64}
               autoComplete="new-password"
               aria-describedby="password-hint"
             />
             <span id="password-hint" className="hint">
-              At least 8 characters.
+              {PASSWORD_HINT}
             </span>
           </div>
           <button className="btn btn-primary btn-block mt-6" disabled={pending} type="submit">
