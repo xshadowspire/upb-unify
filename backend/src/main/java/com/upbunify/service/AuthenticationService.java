@@ -1,14 +1,21 @@
 package com.upbunify.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.upbunify.dto.AccountDto.LoginRequest;
+import com.upbunify.exception.RateLimitExceededException;
 import com.upbunify.exception.UnauthorizedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.util.Locale;
 
 /**
  *  Handles operations with JWT authentication tokens
@@ -16,20 +23,42 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class AuthenticationService {
+    private static final int MAX_FAILED_LOGINS = 10;
+
     private final AuthenticationManager authenticationManager;
+
+    // Limita pe IP nu ajunge: cineva cu multe IP-uri ar putea ghici la nesfârșit parola unui singur cont.
+    // shortcut: numărat în memoria procesului, bun cât rulează un singur backend; cu mai multe, mută-l în baza de date.
+    private final Cache<String, Integer> failedLogins = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofMinutes(15))
+            .maximumSize(10_000)
+            .build();
 
     /**
      * Returns an Authentication object for a logged-in user
      * @param loginRequest LoginRequest object with username and password fields
      * @return Authentication object
+     * @throws RateLimitExceededException after 10 wrong passwords for the same account in 15 minutes
      */
     public Authentication getAuthentication(LoginRequest loginRequest) {
-        return authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        loginRequest.getUsername(),
-                        loginRequest.getPassword()
-                )
-        );
+        String account = loginRequest.getUsername().toLowerCase(Locale.ROOT);
+        Integer failures = failedLogins.getIfPresent(account);
+        if (failures != null && failures >= MAX_FAILED_LOGINS) {
+            throw new RateLimitExceededException("Too many wrong passwords for this account. Try again in 15 minutes.");
+        }
+        try {
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            loginRequest.getUsername(),
+                            loginRequest.getPassword()
+                    )
+            );
+            failedLogins.invalidate(account);
+            return authentication;
+        } catch (BadCredentialsException exception) {
+            failedLogins.asMap().merge(account, 1, Integer::sum);
+            throw exception;
+        }
     }
 
     /**
