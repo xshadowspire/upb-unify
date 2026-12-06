@@ -45,6 +45,11 @@ public class Account {
     @Column(name = "avatar_url")
     private String avatarUrl;
 
+    // Dedusă din domeniul emailului la înregistrare; null doar la conturile șterse.
+    @ManyToOne
+    @JoinColumn(name = "faculty_id")
+    private Faculty faculty;
+
     @Column(name = "deleted", nullable = false, columnDefinition = "boolean default false")
     private boolean deleted;
 
