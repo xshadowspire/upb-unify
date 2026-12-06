@@ -27,5 +27,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     boolean existsByEmail(String email);
 
+    // Emailurile se salvează cu litere mici (V3), deci căutarea exactă folosește indexul unic.
+    Optional<Account> findByEmail(String email);
+
     void deleteByUsername(String username);
 }

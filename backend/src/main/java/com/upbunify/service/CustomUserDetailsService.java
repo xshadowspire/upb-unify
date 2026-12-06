@@ -10,6 +10,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.util.Locale;
+
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
@@ -22,9 +24,11 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        // Înregistrarea tratează Ana_Pop și ana_pop ca același nume (V3), deci și login-ul:
-        // tastatura telefonului face des prima literă mare.
-        Account account = accountRepository.findByUsernameIgnoreCase(username)
+        // Login cu username sau email: un username nu poate conține „@”. Înregistrarea tratează Ana_Pop
+        // și ana_pop ca același nume (V3), deci și login-ul: tastatura telefonului face des prima literă mare.
+        Account account = (username.contains("@")
+                ? accountRepository.findByEmail(username.trim().toLowerCase(Locale.ROOT))
+                : accountRepository.findByUsernameIgnoreCase(username))
                 .orElseThrow(() -> {
                     LOGGER.warn(
                             "User not found with username: {}", username);

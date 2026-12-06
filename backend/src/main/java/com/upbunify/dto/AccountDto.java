@@ -27,7 +27,8 @@ public class AccountDto {
 
     @Data
     public static class LoginRequest {
-        @NotBlank(message = "Username cannot be blank")
+        // Username sau email: un username nu poate conține „@”, deci se deosebesc sigur.
+        @NotBlank(message = "Username or email cannot be blank")
         private String username;
 
         @NotBlank(message = "Password cannot be blank")
@@ -59,6 +60,7 @@ public class AccountDto {
         private String email;
         private String displayName;
         private String avatarUrl;
+        private FacultyDto faculty;
     }
 
     @Data

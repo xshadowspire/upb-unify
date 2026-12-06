@@ -29,6 +29,8 @@ public class AuthenticationService {
 
     // Limita pe IP nu ajunge: cineva cu multe IP-uri ar putea ghici la nesfârșit parola unui singur cont.
     // shortcut: numărat în memoria procesului, bun cât rulează un singur backend; cu mai multe, mută-l în baza de date.
+    // shortcut: cheia e ce s-a tastat, deci username-ul și emailul aceluiași cont au câte 10 încercări (20 în total);
+    // dacă vrei exact 10, rezolvă întâi contul și numără după id.
     private final Cache<String, Integer> failedLogins = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofMinutes(15))
             .maximumSize(10_000)

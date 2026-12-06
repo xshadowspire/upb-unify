@@ -1,9 +1,11 @@
 package com.upbunify.service;
 
 import com.upbunify.dto.AccountDto;
+import com.upbunify.dto.FacultyDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
+import com.upbunify.model.Faculty;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
 import com.upbunify.repository.PostRepository;
@@ -43,12 +45,16 @@ public class AccountService {
     @Autowired
     private SubredditRepository subredditRepository;
 
+    @Autowired
+    private FacultyService facultyService;
+
     private static final Logger LOGGER = LoggerFactory.getLogger(AccountService.class);
 
     public Account registerAccount(AccountDto.RegistrationRequest request) {
         LOGGER.info("Attempting to register account with username: {}", request.getUsername());
         // Un student = un cont: Ana@... și ana@... sunt aceeași căsuță, Ana_Pop și ana_pop același nume.
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        Faculty faculty = facultyService.requireFacultyFor(email);
         if (accountRepository.existsByUsernameIgnoreCase(request.getUsername())) {
             LOGGER.warn("Registration failed: username already exists: {}", request.getUsername());
             throw new IllegalArgumentException("Username already exists");
@@ -62,6 +68,7 @@ public class AccountService {
         newAccount.setUsername(request.getUsername());
         newAccount.setEmail(email);
         newAccount.setPassword(passwordEncoder.encode(request.getPassword()));
+        newAccount.setFaculty(faculty);
 
         Account saved = accountRepository.save(newAccount);
         LOGGER.info("Account registered successfully for username: {}", request.getUsername());
@@ -146,6 +153,7 @@ public class AccountService {
         userProfile.setEmail(account.getEmail());
         userProfile.setDisplayName(account.getDisplayName());
         userProfile.setAvatarUrl(account.getAvatarUrl());
+        userProfile.setFaculty(FacultyDto.of(account.getFaculty()));
         return userProfile;
     }
 }
