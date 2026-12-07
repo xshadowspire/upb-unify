@@ -21,7 +21,7 @@ UPB Unify este o platformă de comunitate pentru studenții Universității Poli
 | Cost de rulare 0 € | VM-ul gratuit din Azure for Students + Supabase Free + Netlify Free |
 | Doar studenți UPB | Validare pe domeniul emailului; facultatea se deduce din subdomeniu |
 | Fără emailuri reale | Verificarea folosește un „Inbox demo” în aplicație, înlocuibil ulterior cu SMTP |
-| Ușor de prezentat | Conturi demo cu login dintr-un click, Swagger UI, date seed |
+| Ușor de prezentat | Oricine își face cont cu o adresă UPB inventată (codul vine în Inbox demo), comunități seed, cont de admin, Swagger UI |
 
 **Non-obiective (deocamdată):** scalare la mii de utilizatori simultan, aplicație mobilă nativă, SSO cu Microsoft 365, trimitere de emailuri reale, căutare full-text (post-MVP).
 
@@ -223,7 +223,8 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 - **15 facultăți**, fiecare cu comunitatea ei principală (`kind = FACULTY`).
 - **Domenii de email**: toate cele 15 facultăți sunt active din Faza 2, cu domeniul din tabelul de mai jos. Sigur reale sunt `stud.acs.upb.ro` și `stud.etti.upb.ro`; celelalte urmează tiparul `stud.<cod>.upb.ro`. Un domeniu greșit nu strică nimic, pentru că nu se trimit emailuri reale (codurile ajung în Inbox demo). Tabelul permite mai multe domenii pe facultate, deci unul corect sau vechi se adaugă oricând.
 - **Filtrele** existente (`None`, `Grayscale`, `Sepia`, `Invert`, `Sketch`, `Pixel`).
-- **Date demo** (doar cu profilul `demo`): conturile `student.acs`, `student.etti`, `mod.acs`, câteva sub-comunități (An 2, PL, LSAC) și postări de exemplu.
+- **Date demo** (doar cu profilul `demo`, `DemoDataSeeder`): contul de admin (parola din `ADMIN_PASSWORD`, știută doar de proprietar, pusă din nou la fiecare pornire) și comunitățile `acs_an2`, `pl`, `lsac` cu postări și comentarii de la 4 studenți inventați (`ana_popescu`, `andrei_ionescu`, `vlad_stan`, `maria_dumitru`, cu adrese `@seed.upb-unify.invalid`), în conturile cărora nu se poate intra. La fiecare pornire se adaugă ce lipsește; ce au scris vizitatorii rămâne. Comunitățile sunt deocamdată simple; în Faza 3 trec sub ACS.
+- **Decis pe 7 decembrie:** fără conturi demo comune (`student.acs`, `mod.acs`) și fără `POST /auth/demo-login`. Vizitatorii își fac cont cu o adresă inventată pe domeniul unei facultăți (de exemplu `mihai.marcu@stud.etti.upb.ro`) și iau codul din Inbox demo, ca un student adevărat.
 
 | Cod (în interfață) | Slug | Facultatea de… | Domeniu email |
 |---|---|---|---|
@@ -254,7 +255,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 
 | Acțiune | Vizitator | Student (altă facultate) | Student (facultatea comunității) | Moderator (facultatea) | Admin |
 |---|:-:|:-:|:-:|:-:|:-:|
-| Vede landing page / login demo | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Vede landing page | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Vede comunități, postări, materiale | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Urmărește o comunitate | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Raportează o postare sau un comentariu | ❌ | ✅ | ✅ | ✅ | ✅ |
@@ -293,13 +294,12 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 
 | Zonă | Metodă și rută | Cine |
 |---|---|---|
-| **Meta** | `GET /meta` → `{ demoMode, faculties, filters }` | public; vine odată cu modul demo. Până atunci, `GET /faculties` și `GET /filters` |
+| **Meta** | `GET /meta` → `{ demoMode, faculties, filters }` | public; vine odată cu `SmtpMailSender`, când modul demo devine opțional. Până atunci, `GET /faculties` și `GET /filters` |
 | **Auth** | `POST /auth/register` → `201 { verificationId, email }` ✅ | public |
 | | `POST /auth/verify` `{ verificationId, code }` → `{ accessToken, refreshToken, user }` ✅ | public, rate limit |
 | | `POST /auth/resend-code` `{ verificationId }` → `204` ✅ | public, rate limit |
 | | `POST /auth/login` ✅ · `POST /auth/refresh` `{ refreshToken }` → tokeni noi ✅ · `POST /auth/logout` `{ refreshToken }` → `204` ✅ | public (refresh și logout merg și cu access token-ul expirat) |
 | | `POST /auth/forgot-password` → `{ requestId }` · `POST /auth/reset-password` | public |
-| | `POST /auth/demo-login` `{ persona }` | doar în mod demo |
 | **Inbox demo** | `GET /demo-inbox?requestId=…` → `[{ to, subject, body, createdAt }]` ✅ | doar în mod demo (azi mereu, până la `SmtpMailSender`) |
 | **Eu** | `GET/PATCH /me` · `PUT /me/password` · `PUT /me/avatar` · `DELETE /me` | logat |
 | **Facultăți** | `GET /faculties` → `[{ code, slug, name, domains }]` ✅ · `GET /faculties/{slug}` | public (pagina de înregistrare arată facultatea dedusă din email) · logat |
@@ -583,7 +583,8 @@ Pachetele `upb-unify-backend` și `upb-unify-image-processor` din GHCR se fac pu
 ### 12.3 Variabile de mediu (backend)
 
 ```dotenv
-SPRING_PROFILES_ACTIVE=prod            # + ",demo" pentru date și login demo
+SPRING_PROFILES_ACTIVE=prod            # + ",demo" pentru contul de admin și comunitățile de exemplu
+ADMIN_PASSWORD=…                       # doar cu profilul demo: parola contului admin (ADMIN_USERNAME, implicit admin), pusă din nou la fiecare pornire
 DB_URL=jdbc:postgresql://<pooler-host>:5432/postgres?sslmode=require
 DB_USER=postgres.<project-ref>
 DB_PASS=…
@@ -636,7 +637,7 @@ flowchart LR
 |---|---|---|
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
 | **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
-| **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. ✅ Refresh tokens și logout (V9, §11). Urmează: login demo și date demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
+| **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. ✅ Refresh tokens și logout (V9, §11). ✅ Contul de admin și datele demo (profilul `demo`, §5.3). Urmează: `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
 | **3. Comunități și postări** | Ierarhia de comunități, urmăriri, cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |
@@ -650,4 +651,4 @@ Frontend-ul se face **în paralel cu fiecare fază** (fiecare funcționalitate l
 
 1. **Modelul Ollama** exact, după testul din §9.4.
 2. **Domeniu**: DuckDNS (gratuit) sau un domeniu propriu (ex. din GitHub Student Pack, care permite și cookie `httpOnly` pentru refresh token).
-3. **Resetarea datelor demo**: un job nocturn care reface datele seed, ca vizitatorii să nu strice demo-ul?
+3. ~~**Resetarea datelor demo**~~: decis pe 7 decembrie, fără job nocturn. La fiecare pornire (deci la fiecare deploy) se adaugă ce lipsește din datele seed.

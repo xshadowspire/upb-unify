@@ -49,7 +49,12 @@ export default function Register() {
       <div className="mx-auto w-full max-w-[400px] md:pt-6">
         <h1>Create your account</h1>
         <p className="mt-1 text-muted">You need an account to post, comment and vote.</p>
-        <form className="panel panel-pad mt-6" onSubmit={onSubmit}>
+        {/* Visitors of the demo are rarely UPB students: any address on a faculty domain works, since no email is sent. */}
+        <p className="panel mt-4 px-3.5 py-2.5 text-[15px]">
+          Demo mode: no real emails are sent. No UPB address? Make one up, like mihai.marcu@stud.etti.upb.ro. Your
+          code shows up in the demo inbox.
+        </p>
+        <form className="panel panel-pad mt-4" onSubmit={onSubmit}>
           {error && <Alert className="mb-5">{error}</Alert>}
           <div className="field">
             <label htmlFor="username">Username</label>
