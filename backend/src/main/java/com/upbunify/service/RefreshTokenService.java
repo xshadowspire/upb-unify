@@ -28,6 +28,7 @@ import java.util.HexFormat;
 public class RefreshTokenService {
 
     static final Duration LIFETIME = Duration.ofDays(14);
+    static final Duration REUSE_GRACE = Duration.ofMinutes(1);
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Logger LOGGER = LoggerFactory.getLogger(RefreshTokenService.class);
 
@@ -50,23 +51,30 @@ public class RefreshTokenService {
     }
 
     /**
-     * Schimbă tokenul pe unul nou. Un token deja folosit înseamnă că și altcineva îl are, deci toate
-     * sesiunile contului se închid; ștergerea trebuie să rămână și după excepție.
+     * Schimbă tokenul pe unul nou. Un token folosit din nou la peste un minut înseamnă că și altcineva îl are,
+     * deci toate sesiunile contului se închid; ștergerea trebuie să rămână și după excepție.
      */
     @Transactional(noRollbackFor = UnauthorizedException.class)
     public Session rotate(String token) {
         String hash = hash(token);
         RefreshToken stored = refreshTokenRepository.findWithAccount(hash)
                 .orElseThrow(RefreshTokenService::sessionEnded);
+        Account account = stored.getAccount();
         Instant now = Instant.now();
         if (refreshTokenRepository.markUsed(hash, now) == 0) {
-            if (stored.getExpiresAt().isAfter(now)) {
-                LOGGER.warn("Refresh token used twice for account {}: closing all its sessions", stored.getAccount().getId());
-                refreshTokenRepository.deleteAllForAccount(stored.getAccount().getId());
+            if (!stored.getExpiresAt().isAfter(now)) {
+                throw sessionEnded();
             }
+            // Serverul a dat tokenul nou, dar browserul nu l-a primit (F5 în timpul cererii, Wi-Fi pierdut):
+            // în primul minut cererea repetată e a lui, nu a unui hoț. usedAt e null când ambele cereri au venit deodată.
+            if (stored.getUsedAt() == null || stored.getUsedAt().isAfter(now.minus(REUSE_GRACE))) {
+                return new Session(account, issue(account));
+            }
+            LOGGER.warn("Refresh token used again for account {}: closing all its sessions", account.getId());
+            refreshTokenRepository.deleteAllForAccount(account.getId());
             throw sessionEnded();
         }
-        return new Session(stored.getAccount(), issue(stored.getAccount()));
+        return new Session(account, issue(account));
     }
 
     /** Logout: tokenul nu mai poate fi folosit. Un token necunoscut nu e o eroare. */

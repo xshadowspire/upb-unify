@@ -1,7 +1,8 @@
 -- Faza 2, partea 3: access token de 30 de minute, reînnoit cu un refresh token de 14 zile.
 -- În baza de date stă doar hash-ul SHA-256 al tokenului: cine citește tabelul nu poate intra în nimeni.
--- Un token se folosește o singură dată (used_at); a doua folosire înseamnă că a fost furat și șterge
--- toate sesiunile contului. Logout-ul, schimbarea parolei și ștergerea contului șterg rândurile.
+-- Un token se folosește o singură dată (used_at). Folosit din nou în primul minut, e un răspuns pierdut și
+-- primește alt token; mai târziu, înseamnă că a fost furat și șterge toate sesiunile contului.
+-- Logout-ul, schimbarea parolei și ștergerea contului șterg rândurile.
 CREATE TABLE public.refresh_tokens (
     token_hash VARCHAR(64) PRIMARY KEY,
     account_id BIGINT NOT NULL REFERENCES public.accounts (id),

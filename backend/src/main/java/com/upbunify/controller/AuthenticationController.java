@@ -58,8 +58,10 @@ public class AuthenticationController {
         return ResponseEntity.ok(authResponse);
     }
 
-    // Public: access token-ul a expirat deja când se cere unul nou. Limita pe IP încape o sală de laborator.
-    @RateLimit(requests = 60)
+    // Public: access token-ul a expirat deja când se cere unul nou. Fiecare încărcare de pagină face un refresh,
+    // iar o sală de laborator iese printr-un singur IP; tokenul (256 de biți) nu se poate ghici, deci limita doar
+    // ține baza de date departe de cine trimite cereri în buclă.
+    @RateLimit(requests = 300)
     @PostMapping("/refresh")
     public ResponseEntity<AccountDto.AuthResponse> refresh(@Valid @RequestBody AccountDto.RefreshRequest request) {
         RefreshTokenService.Session session = refreshTokenService.rotate(request.getRefreshToken());

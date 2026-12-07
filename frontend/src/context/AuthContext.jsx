@@ -52,8 +52,9 @@ export function AuthProvider({ children }) {
       })
       .catch((err) => {
         if (cancelled) return;
-        // Only a rejected token ends the session; a restart or a Wi-Fi drop must not log everyone out.
-        if (err.status === 401) clearSession();
+        // The session is not cleared here: if the refresh failed (backend restarting, 429 in a full lab), this request
+        // went without a token and got 401, but the refresh token is still good for the next page load.
+        // refreshSession() clears the session itself when the server really refuses the token.
         setUser(null);
       })
       .finally(() => {
