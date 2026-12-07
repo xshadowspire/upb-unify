@@ -20,6 +20,10 @@ export default function Login() {
       await login(form.get("username"), form.get("password"));
       navigate("/");
     } catch (err) {
+      if (err.payload?.code === "EMAIL_NOT_VERIFIED") {
+        navigate("/verify");
+        return;
+      }
       setError(err.message || "Could not log in. Check your username or email and your password.");
     } finally {
       setPending(false);

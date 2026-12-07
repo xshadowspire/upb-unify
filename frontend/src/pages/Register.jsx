@@ -36,7 +36,7 @@ export default function Register() {
     setError("");
     try {
       await register(form.get("username"), form.get("email"), password);
-      navigate("/");
+      navigate("/verify");
     } catch (err) {
       setError(err.message || "Could not create the account. Try again.");
     } finally {
