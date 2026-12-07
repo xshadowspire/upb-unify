@@ -195,7 +195,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 | `faculty_moderators` | `faculty_id`, `user_id`, `appointed_by`, `created_at` | PK compus; moderatorul acoperă și sub-comunitățile |
 | `email_verifications` | `id`, `user_id`, `purpose` (`VERIFY_EMAIL`/`RESET_PASSWORD`), `code_hash`, `expires_at`, `attempts`, `consumed_at`, `created_at` | Codul nu se salvează în clar. ✅ V7, mai simplu: `id` (= `verificationId`), `account_id` (unic), `code_hash`, `attempts`, `sent_at`, `expires_at`; doar pentru verificarea emailului, rândul se șterge după cod. `purpose` vine cu resetarea parolei |
 | `demo_inbox_messages` | `id`, `request_id`, `to_email`, `subject`, `body`, `created_at` | ✅ V7. Mereu activ: `app.mail.provider` vine odată cu `SmtpMailSender` |
-| `refresh_tokens` | `id`, `user_id`, `token_hash`, `expires_at`, `revoked_at`, `replaced_by` | Rotație la fiecare refresh; revocare la logout/suspendare |
+| `refresh_tokens` | `id`, `user_id`, `token_hash`, `expires_at`, `revoked_at`, `replaced_by` | Rotație la fiecare refresh; revocare la logout/suspendare. ✅ V9, mai simplu: cheia e `token_hash` (SHA-256 al tokenului), plus `account_id`, `created_at`, `expires_at`, `used_at`. Un token se folosește o singură dată. Folosit din nou în primul minut (F5 în timpul cererii, Wi-Fi pierdut), primește alt token; mai târziu, înseamnă că a fost copiat și șterge toate sesiunile contului. Logout-ul, parola nouă și ștergerea contului șterg rândurile, deci nu trebuie `revoked_at`/`replaced_by`. Rândurile expirate ale unui cont pleacă la următorul lui login |
 
 **Comunități și conținut**
 
@@ -295,9 +295,9 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 |---|---|---|
 | **Meta** | `GET /meta` → `{ demoMode, faculties, filters }` | public; vine odată cu modul demo. Până atunci, `GET /faculties` și `GET /filters` |
 | **Auth** | `POST /auth/register` → `201 { verificationId, email }` ✅ | public |
-| | `POST /auth/verify` `{ verificationId, code }` → tokeni ✅ (deocamdată doar `accessToken`) | public, rate limit |
+| | `POST /auth/verify` `{ verificationId, code }` → `{ accessToken, refreshToken, user }` ✅ | public, rate limit |
 | | `POST /auth/resend-code` `{ verificationId }` → `204` ✅ | public, rate limit |
-| | `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` | public / logat |
+| | `POST /auth/login` ✅ · `POST /auth/refresh` `{ refreshToken }` → tokeni noi ✅ · `POST /auth/logout` `{ refreshToken }` → `204` ✅ | public (refresh și logout merg și cu access token-ul expirat) |
 | | `POST /auth/forgot-password` → `{ requestId }` · `POST /auth/reset-password` | public |
 | | `POST /auth/demo-login` `{ persona }` | doar în mod demo |
 | **Inbox demo** | `GET /demo-inbox?requestId=…` → `[{ to, subject, body, createdAt }]` ✅ | doar în mod demo (azi mereu, până la `SmtpMailSender`) |
@@ -373,7 +373,7 @@ sequenceDiagram
 **Cum e construit (V7, Faza 2 partea 2):**
 
 - Starea contului e `accounts.email_verified_at` (null = așteaptă codul), nu o coloană `status`. Conturile existente la migrare au fost marcate verificate.
-- `POST /auth/register` → `201 { verificationId, email }`, fără token. `POST /auth/verify` → `200 { accessToken, user }`; refresh token-ul vine odată cu refresh tokens.
+- `POST /auth/register` → `201 { verificationId, email }`, fără token. `POST /auth/verify` → `200 { accessToken, refreshToken, user }`, ca login-ul.
 - Login cu parola corectă pe un cont neverificat → `403 EMAIL_NOT_VERIFIED` cu `verificationId` și `email`, iar frontend-ul merge la `/verify`. Verificarea e după parolă, nu în `UserDetails.isEnabled()`: Spring verifică `isEnabled` înaintea parolei, deci oricine ar afla ce conturi sunt neverificate și le-ar putea trimite coduri.
 - `email_verifications` are un singur rând pe cont (`id` = `verificationId`). Un cod cerut din nou în primul minut (de exemplu la încă un login) nu pleacă; rămâne cel vechi. Rândul se șterge după cod.
 - Încercarea se numără cu un singur `UPDATE ... WHERE attempts < 5` înainte de comparare, ca cereri trimise în paralel să nu primească fiecare câte 5. Coduri de eroare: `INVALID_CODE` (cu încercările rămase), `CODE_EXPIRED` (15 minute trecute sau 5 greșeli), `404` dacă codul a fost deja folosit.
@@ -519,7 +519,7 @@ public interface AiProvider {
 | Zonă | Măsură |
 |---|---|
 | Parole | **BCrypt** (cost 12). `@ValidPassword` cere 8–64 caractere, cu cel puțin o literă mare și o cifră. În plus, parola are max. 72 de bytes în UTF-8, cât citește BCrypt (litere ca ă sau ș ocupă câte 2) |
-| Tokeni | Access JWT de 30 min (HS256, `JWT_SECRET` ≥ 256 biți din env) + refresh token opac de 14 zile, cu rotație, salvat ca hash în DB |
+| Tokeni | Access JWT de 30 min (HS256, `JWT_SECRET` ≥ 256 biți din env) + refresh token opac de 14 zile, cu rotație, salvat ca hash în DB. ✅ V9. Frontend-ul cere un access token nou la 90% din viața lui (un GET cu token expirat primește răspunsul anonim, fără 401) și, ca plasă, la un 401. Taburile fac refresh pe rând (`navigator.locks`), pentru că împart refresh token-ul și serverul ar lua o a doua folosire drept furt. Logout-ul într-un tab îi deloghează și pe celelalte (evenimentul `storage`) |
 | Stocare tokeni în browser | Access token în memorie, refresh token în `localStorage`. *Compromis acceptat pentru demo; cu un domeniu propriu comun pentru frontend și API se poate trece la cookie `httpOnly`* |
 | CORS | Doar `https://upb-unify.netlify.app` și `http://localhost:5173` |
 | Rate limiting | `register` 5/oră/IP · `verify` 10/15 min · `login` 10/min · `uploads` 30/oră · `reports` 20/oră |
@@ -636,7 +636,7 @@ flowchart LR
 |---|---|---|
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
 | **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
-| **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. Urmează: refresh tokens, login demo și date demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
+| **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. ✅ Refresh tokens și logout (V9, §11). Urmează: login demo și date demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
 | **3. Comunități și postări** | Ierarhia de comunități, urmăriri, cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |

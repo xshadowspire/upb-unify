@@ -1,19 +1,81 @@
 import axios from "axios";
 
-const TOKEN_KEY = "upbunify_token";
+export const REFRESH_KEY = "upbunify_refresh_token";
+// Fired when the server refuses the refresh token (logged out elsewhere, password changed, token expired).
+export const SESSION_ENDED = "upbunify:session-ended";
+
+// The access token (30 minutes) lives only in memory; the refresh token (14 days) is in localStorage,
+// so a page reload keeps the session. Before refresh tokens the 24-hour token sat under "upbunify_token".
+let accessToken = null;
+let renewAt = 0;
+localStorage.removeItem("upbunify_token");
+
+// A GET with an expired token is answered as anonymous (no 401), so the feed would quietly lose the
+// user's votes. The token is renewed before that, at 90% of its life. The life comes from the token
+// (exp - iat), so a wrong clock on this computer does not matter.
+function renewTime(token) {
+  const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+  return Date.now() + (payload.exp - payload.iat) * 900;
+}
 
 export function getApiBase() {
   const fromEnv = import.meta.env.VITE_API_BASE_URL;
   return fromEnv && String(fromEnv).trim() ? String(fromEnv).replace(/\/$/, "") : "";
 }
 
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY);
+export function hasSession() {
+  return Boolean(localStorage.getItem(REFRESH_KEY));
 }
 
-export function setToken(token) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+/** Keeps { accessToken, refreshToken } from login, verify, refresh or a password change. */
+export function setSession(data) {
+  accessToken = data.accessToken;
+  renewAt = renewTime(data.accessToken);
+  localStorage.setItem(REFRESH_KEY, data.refreshToken);
+}
+
+export function clearSession() {
+  accessToken = null;
+  localStorage.removeItem(REFRESH_KEY);
+}
+
+/** Logout: forget the tokens here and tell the server, so the refresh token stops working everywhere. */
+export function endSession() {
+  const refreshToken = localStorage.getItem(REFRESH_KEY);
+  clearSession();
+  if (refreshToken) http.post("/auth/logout", { refreshToken }, { skipAuth: true }).catch(() => {});
+}
+
+let refreshing = null;
+
+/**
+ * Gets a new access token with the refresh token. Resolves true when it worked and false when the server
+ * refused the token (the session is over); a network error rejects and keeps the session.
+ * One refresh at a time, across tabs too: they share the refresh token, and the server treats a token
+ * used twice as stolen and ends every session. The token is read inside the lock, after any other tab's refresh.
+ */
+export function refreshSession() {
+  refreshing ??= withRefreshLock(async () => {
+    const refreshToken = localStorage.getItem(REFRESH_KEY);
+    if (!refreshToken) return false;
+    try {
+      const response = await http.post("/auth/refresh", { refreshToken }, { skipAuth: true });
+      setSession(response.data);
+      return true;
+    } catch (error) {
+      if (error.response?.status !== 401) throw error;
+      clearSession();
+      window.dispatchEvent(new Event(SESSION_ENDED));
+      return false;
+    }
+  }).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+function withRefreshLock(task) {
+  return navigator.locks ? navigator.locks.request("upbunify-refresh", task) : task();
 }
 
 export class ApiError extends Error {
@@ -40,18 +102,22 @@ const http = axios.create({
   headers: { Accept: "application/json" },
 });
 
-http.interceptors.request.use((config) => {
-  const token = getToken();
-  if (token) config.headers.Authorization = "Bearer " + token;
+http.interceptors.request.use(async (config) => {
+  if (config.skipAuth) return config;
+  // After a page load only the refresh token is left, and near its end the access token is renewed.
+  if (hasSession() && (!accessToken || Date.now() >= renewAt)) await refreshSession().catch(() => false);
+  if (accessToken) config.headers.Authorization = "Bearer " + accessToken;
   return config;
 });
 
-export async function api(path, { method = "GET", body, headers = {}, isForm, timeout } = {}) {
+export async function api(path, options = {}) {
+  const { method = "GET", body, headers = {}, isForm, timeout, skipAuth, retried } = options;
   try {
     const response = await http.request({
       url: path,
       method,
       data: body,
+      skipAuth,
       timeout, // undefined keeps the 12 s default
       headers: {
         ...headers,
@@ -75,11 +141,13 @@ export async function api(path, { method = "GET", body, headers = {}, isForm, ti
     }
 
     if (axios.isAxiosError(error) && error.response) {
-      // A write refused with a token means the session ended (it expired, or the password changed on
-      // another device): drop the token and log in again. The check on page load is AuthContext's job.
-      if (error.response.status === 401 && error.config?.headers?.Authorization && method !== "GET") {
-        setToken(null);
-        window.location.assign("/login");
+      if (error.response.status === 401 && error.config?.headers?.Authorization && !retried) {
+        // The access token expired (30 minutes): get a new one and send the request once more.
+        const renewed = await refreshSession().catch(() => null);
+        if (renewed) return api(path, { ...options, retried: true });
+        // The session ended (password changed or logged out on another device): a write goes to the
+        // login page, so nothing typed is lost silently. For reads, AuthContext clears the user.
+        if (renewed === false && method !== "GET") window.location.assign("/login");
       }
       let payload = error.response.data;
       if (typeof payload === "string") {
@@ -113,8 +181,9 @@ export async function api(path, { method = "GET", body, headers = {}, isForm, ti
 }
 
 export const authApi = {
+  // skipAuth: a wrong password is a 401 too, and must not start a token refresh.
   login: (username, password) =>
-    api("/auth/login", { method: "POST", body: { username, password } }),
+    api("/auth/login", { method: "POST", body: { username, password }, skipAuth: true }),
   // Contul nou primește { verificationId, email }; tokenul vine abia de la verify, după codul din email.
   register: (username, email, password) =>
     api("/auth/register", { method: "POST", body: { username, email, password } }),

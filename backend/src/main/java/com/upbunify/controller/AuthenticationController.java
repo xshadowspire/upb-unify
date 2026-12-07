@@ -12,6 +12,7 @@ import com.upbunify.model.CustomUserDetails;
 import com.upbunify.service.AccountService;
 import com.upbunify.service.AuthenticationService;
 import com.upbunify.service.EmailVerificationService;
+import com.upbunify.service.RefreshTokenService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -31,6 +32,7 @@ public class AuthenticationController {
     private final AccountMapper accountMapper;
     private final AuthenticationService authenticationService;
     private final EmailVerificationService emailVerificationService;
+    private final RefreshTokenService refreshTokenService;
     private static final Logger LOGGER = LoggerFactory.getLogger(AuthenticationController.class);
 
     // Limita e pe IP, iar într-un laborator toți studenții ies prin același IP (NAT): 60/min încap o sală întreagă.
@@ -50,11 +52,29 @@ public class AuthenticationController {
         if (account.getEmailVerifiedAt() == null) {
             throw new EmailNotVerifiedException(emailVerificationService.start(account), account.getEmail());
         }
-        String jwt = jwtTokenProvider.generateToken(userDetails);
-        AccountDto.AuthResponse authResponse = accountMapper.toAuthResponse(userDetails.getAccount(), jwt);
+        AccountDto.AuthResponse authResponse = signIn(account);
 
         LOGGER.info("Login successful for username: {}", loginRequest.getUsername());
         return ResponseEntity.ok(authResponse);
+    }
+
+    // Public: access token-ul a expirat deja când se cere unul nou. Fiecare încărcare de pagină face un refresh,
+    // iar o sală de laborator iese printr-un singur IP; tokenul (256 de biți) nu se poate ghici, deci limita doar
+    // ține baza de date departe de cine trimite cereri în buclă.
+    @RateLimit(requests = 300)
+    @PostMapping("/refresh")
+    public ResponseEntity<AccountDto.AuthResponse> refresh(@Valid @RequestBody AccountDto.RefreshRequest request) {
+        RefreshTokenService.Session session = refreshTokenService.rotate(request.getRefreshToken());
+        return ResponseEntity.ok(tokensFor(session.account(), session.refreshToken()));
+    }
+
+    // Public, ca să meargă și cu access token-ul expirat: cine are refresh token-ul îl poate anula.
+    // Access token-ul rămâne valabil până expiră (max. 30 de minute); browserul îl uită la logout.
+    @RateLimit(requests = 60)
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@Valid @RequestBody AccountDto.RefreshRequest request) {
+        refreshTokenService.revoke(request.getRefreshToken());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")
@@ -92,7 +112,7 @@ public class AuthenticationController {
         return ResponseEntity.noContent().build();
     }
 
-    // Parola nouă invalidează toate tokenurile vechi; dispozitivul de pe care s-a schimbat primește unul nou.
+    // Parola nouă închide toate sesiunile (și access token-urile vechi); dispozitivul de pe care s-a schimbat primește una nouă.
     @RateLimit(requests = 5)
     @PutMapping("/me/password")
     public ResponseEntity<AccountDto.AuthResponse> changePassword(
@@ -101,10 +121,9 @@ public class AuthenticationController {
         LOGGER.info("PUT /auth/me/password request received for username: {}", username);
 
         Account account = accountService.changePassword(username, request);
-        String jwt = jwtTokenProvider.generateToken(new CustomUserDetails(account));
 
         LOGGER.info("PUT /auth/me/password request successful for username: {}", username);
-        return ResponseEntity.ok(accountMapper.toAuthResponse(account, jwt));
+        return ResponseEntity.ok(signIn(account));
     }
 
     // Limita e pe IP, iar într-un laborator toți studenții ies prin același IP (NAT): 60/min încap o sală întreagă.
@@ -130,9 +149,8 @@ public class AuthenticationController {
     @PostMapping("/verify")
     public ResponseEntity<AccountDto.AuthResponse> verify(@Valid @RequestBody AccountDto.VerifyRequest request) {
         Account account = emailVerificationService.verify(request.getVerificationId(), request.getCode());
-        String jwt = jwtTokenProvider.generateToken(new CustomUserDetails(account));
         LOGGER.info("Email confirmed for username: {}", account.getUsername());
-        return ResponseEntity.ok(accountMapper.toAuthResponse(account, jwt));
+        return ResponseEntity.ok(signIn(account));
     }
 
     @RateLimit(requests = 30)
@@ -140,5 +158,15 @@ public class AuthenticationController {
     public ResponseEntity<Void> resendCode(@Valid @RequestBody AccountDto.ResendCodeRequest request) {
         emailVerificationService.resend(request.getVerificationId());
         return ResponseEntity.noContent().build();
+    }
+
+    /** O sesiune nouă: access token de 30 de minute și refresh token de 14 zile. */
+    private AccountDto.AuthResponse signIn(Account account) {
+        return tokensFor(account, refreshTokenService.issue(account));
+    }
+
+    private AccountDto.AuthResponse tokensFor(Account account, String refreshToken) {
+        String accessToken = jwtTokenProvider.generateToken(new CustomUserDetails(account));
+        return accountMapper.toAuthResponse(account, accessToken, refreshToken);
     }
 }

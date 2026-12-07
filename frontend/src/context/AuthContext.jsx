@@ -1,5 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { authApi, getToken, setToken } from "../api/client";
+import {
+  authApi,
+  clearSession,
+  endSession,
+  hasSession,
+  REFRESH_KEY,
+  SESSION_ENDED,
+  setSession,
+} from "../api/client";
 
 const AuthContext = createContext(null);
 
@@ -20,7 +28,7 @@ export function pendingVerification() {
 }
 
 async function startSession(data, setUser) {
-  setToken(data.accessToken);
+  setSession(data);
   const profile = await authApi.me().catch(() => data.user);
   setUser(profile);
   return profile;
@@ -32,10 +40,11 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let cancelled = false;
-    if (!getToken()) {
+    if (!hasSession()) {
       setLoading(false);
       return undefined;
     }
+    // The client gets an access token with the refresh token before this request.
     authApi
       .me()
       .then((profile) => {
@@ -43,8 +52,9 @@ export function AuthProvider({ children }) {
       })
       .catch((err) => {
         if (cancelled) return;
-        // Only a rejected token ends the session; a restart or a Wi-Fi drop must not log everyone out.
-        if (err.status === 401) setToken(null);
+        // The session is not cleared here: if the refresh failed (backend restarting, 429 in a full lab), this request
+        // went without a token and got 401, but the refresh token is still good for the next page load.
+        // refreshSession() clears the session itself when the server really refuses the token.
         setUser(null);
       })
       .finally(() => {
@@ -52,6 +62,23 @@ export function AuthProvider({ children }) {
       });
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  // The server refused the refresh token, or another tab logged out: this tab is logged out too.
+  useEffect(() => {
+    const ended = () => setUser(null);
+    const otherTab = (event) => {
+      if (event.key === REFRESH_KEY && !event.newValue) {
+        clearSession();
+        setUser(null);
+      }
+    };
+    window.addEventListener(SESSION_ENDED, ended);
+    window.addEventListener("storage", otherTab);
+    return () => {
+      window.removeEventListener(SESSION_ENDED, ended);
+      window.removeEventListener("storage", otherTab);
     };
   }, []);
 
@@ -81,7 +108,7 @@ export function AuthProvider({ children }) {
         return startSession(data, setUser);
       },
       logout() {
-        setToken(null);
+        endSession();
         setUser(null);
       },
       setUser,

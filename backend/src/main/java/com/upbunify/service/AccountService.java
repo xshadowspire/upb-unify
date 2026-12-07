@@ -9,6 +9,7 @@ import com.upbunify.model.Faculty;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
 import com.upbunify.repository.PostRepository;
+import com.upbunify.repository.RefreshTokenRepository;
 import com.upbunify.repository.SubredditRepository;
 import com.upbunify.storage.StorageService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +48,9 @@ public class AccountService {
 
     @Autowired
     private FacultyService facultyService;
+
+    @Autowired
+    private RefreshTokenRepository refreshTokenRepository;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AccountService.class);
 
@@ -113,6 +117,8 @@ public class AccountService {
 
         account.setPassword(passwordEncoder.encode(request.getNewPassword()));
         accountRepository.save(account);
+        // Cine a aflat parola veche nu mai rămâne logat pe alt dispozitiv.
+        refreshTokenRepository.deleteAllForAccount(account.getId());
         LOGGER.info("Password changed successfully for username: {}", username);
         return account;
     }
@@ -134,6 +140,7 @@ public class AccountService {
         subredditRepository.recountPostCountsForAuthor(account.getId());
         // După ștergere nimeni nu le mai poate administra; cele cu postări așteaptă panoul de admin.
         subredditRepository.deleteEmptyByCreatorId(account.getId());
+        refreshTokenRepository.deleteAllForAccount(account.getId());
         accountRepository.deleteByUsername(username);
         images.forEach(storageService::deleteByUrl);
         LOGGER.info("Account deleted successfully for username: {}", username);

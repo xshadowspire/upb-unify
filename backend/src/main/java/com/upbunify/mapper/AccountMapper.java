@@ -14,9 +14,10 @@ public class AccountMapper {
         return userInfo;
     }
 
-    public AccountDto.AuthResponse toAuthResponse(Account account, String accessToken) {
+    public AccountDto.AuthResponse toAuthResponse(Account account, String accessToken, String refreshToken) {
         AccountDto.AuthResponse authResponse = new AccountDto.AuthResponse();
         authResponse.setAccessToken(accessToken);
+        authResponse.setRefreshToken(refreshToken);
         authResponse.setUser(toUserInfo(account));
         return authResponse;
     }

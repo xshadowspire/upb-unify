@@ -6,6 +6,7 @@ import com.upbunify.model.Faculty;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
 import com.upbunify.repository.PostRepository;
+import com.upbunify.repository.RefreshTokenRepository;
 import com.upbunify.repository.SubredditRepository;
 import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,8 @@ public class AccountServiceTest {
     private SubredditRepository subredditRepository;
     @Mock
     private FacultyService facultyService;
+    @Mock
+    private RefreshTokenRepository refreshTokenRepository;
 
     /**
      * Register a valid account.
@@ -159,6 +162,7 @@ public class AccountServiceTest {
         assertEquals("new_hashed_password", mockAccount.getPassword());
         verify(passwordEncoder).encode("new_test_password");
         verify(accountRepository).save(any(Account.class));
+        verify(refreshTokenRepository).deleteAllForAccount(1L);
     }
 
     /**
@@ -189,6 +193,7 @@ public class AccountServiceTest {
         verify(commentRepository).softDeleteByAuthorId(eq(1L), any());
         verify(subredditRepository).recountPostCountsForAuthor(1L);
         verify(subredditRepository).deleteEmptyByCreatorId(1L);
+        verify(refreshTokenRepository).deleteAllForAccount(1L);
         verify(storageService).deleteByUrl("https://cdn.example/images/a.jpg");
     }
 

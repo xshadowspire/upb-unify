@@ -57,6 +57,14 @@ public class AccountDto {
         private UUID verificationId;
     }
 
+    /** Pentru /auth/refresh și /auth/logout. Un token are 43 de caractere; limita oprește doar cererile uriașe. */
+    @Data
+    public static class RefreshRequest {
+        @NotBlank(message = "Refresh token cannot be blank")
+        @Size(max = 100, message = "Refresh token is too long")
+        private String refreshToken;
+    }
+
     @Data
     public static class DeleteAccountRequest {
 
@@ -73,6 +81,7 @@ public class AccountDto {
     @Data
     public static class AuthResponse {
         private String accessToken;
+        private String refreshToken;
         private UserInfo user;
     }
 
