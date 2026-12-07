@@ -87,7 +87,7 @@ expect "  and a new refresh token" "$([ -n "$RT2" ] && [ "$RT2" != "$RT" ] && ec
 req GET /auth/me "$(first accessToken)"; check "  the new access token works" 200
 req POST /auth/logout "" "{\"refreshToken\":\"$RT2\"}"; check "logout" 204
 req POST /auth/refresh "" "{\"refreshToken\":\"$RT2\"}"; check "  refresh after logout" 401
-req POST /auth/refresh "" "{\"refreshToken\":\"$RT\"}"; check "used refresh token sent again is refused" 401
+req POST /auth/refresh "" "{\"refreshToken\":\"$RT\"}"; check "used token again within a minute (lost answer) still works" 200
 req PUT /auth/me "$T" '{"displayName":"Smoke Test"}'; check "update profile" 200
 expect "  display name saved" "$(first displayName)" "Smoke Test"
 req PUT /auth/me "$T" "{\"displayName\":\"$(printf 'x%.0s' $(seq 1 51))\"}"; check "profile name 51 chars rejected" 400

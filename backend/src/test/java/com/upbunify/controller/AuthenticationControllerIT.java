@@ -524,14 +524,15 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     }
 
     /**
-     * Get a new access token with the refresh token, then use the old refresh token again.
-     * Expected result: the first refresh gives new tokens; the second use of the old token means it was copied,
-     * so it is refused and every session of the account ends, the new one too.
+     * Get a new access token with the refresh token, then use the old refresh token again: once within a minute
+     * (the browser lost the answer), once after more than a minute (someone copied it).
+     * Expected result: the first refresh gives new tokens; the repeat within a minute gets new tokens too and ends
+     * nothing; the use after a minute is refused and every session of the account ends.
      * @throws Exception
      */
     @Test
     @Transactional
-    public void testRefreshRotatesTheTokenAndASecondUseEndsAllSessions() throws Exception {
+    public void testRefreshRotatesTheTokenAndALateSecondUseEndsAllSessions() throws Exception {
         String first = JsonPath.read(signUp("refresh_user", "refresh@stud.acs.upb.ro"), "$.refreshToken");
 
         String body = refresh(first).andExpect(status().isOk())
@@ -542,8 +543,17 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + JsonPath.read(body, "$.accessToken")))
                 .andExpect(status().isOk());
 
+        // F5 while the refresh was on its way: the same token comes back within a minute.
+        String third = JsonPath.read(refresh(first).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.refreshToken");
+        assertNotEquals(second, third);
+        refresh(second).andExpect(status().isOk());
+
+        entityManager.createQuery("UPDATE RefreshToken t SET t.usedAt = :old WHERE t.usedAt IS NOT NULL")
+                .setParameter("old", Instant.now().minusSeconds(120))
+                .executeUpdate();
         refresh(first).andExpect(status().isUnauthorized());
-        refresh(second).andExpect(status().isUnauthorized());
+        refresh(third).andExpect(status().isUnauthorized());
     }
 
     /**
