@@ -73,14 +73,13 @@ flowchart LR
 flowchart TD
     A["Landing page<br/>ce e UPB Unify + capturi"] --> B{"Are email de student UPB?"}
     B -- da --> C["Creează cont → §3.2"]
-    B -- nu --> D["Încearcă demo"]
-    D --> E["Alege persona:<br/>Student ACS · Student ETTI · Moderator ACS"]
-    E --> F["Login instant<br/>POST /auth/demo-login"]
-    F --> G["Feed + banner discret:<br/>Mod demo · ești Student ACS · Schimbă persona"]
+    B -- nu --> D["Inventează o adresă pe domeniul unei facultăți<br/>ex. mihai.marcu@stud.etti.upb.ro"]
+    D --> C
 ```
 
-- Butoanele demo apar doar dacă `GET /meta` întoarce `demoMode: true`.
-- Nu există persona demo **Admin**, ca vizitatorii să nu poată strica datele. Admin-ul se loghează cu contul propriu.
+- Decis pe 7 decembrie: fără persona demo și fără login dintr-un click. Pagina de înregistrare spune că emailurile nu pleacă nicăieri și că o adresă inventată merge; codul apare în Inbox demo (§3.2).
+- Feed-ul nu e gol la prima vizită: profilul `demo` aduce comunitățile `acs_an2`, `pl` și `lsac`, cu postări și comentarii de la studenți inventați.
+- Contul de admin e creat la pornire, cu parola din `ADMIN_PASSWORD`, știută doar de proprietar. Vizitatorii nu pot deveni admin.
 
 ### 3.2 Înregistrare și verificare
 
