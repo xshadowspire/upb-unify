@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test end-to-end pe API-ul pornit local: conturi, comunități, postări cu imagine și filtru,
+# Smoke test end-to-end pe API-ul pornit local: conturi și sesiuni (refresh, logout), comunități, postări cu imagine și filtru,
 # comentarii, voturi, paginare, ștergeri, cereri simultane.
 #
 #   docker compose up -d db image-processor
@@ -81,12 +81,20 @@ req POST /auth/login "" "{\"username\":\"${U^^}@STUD.ACS.UPB.RO\",\"password\":\
 expect "  stored name returned" "$(first username)" "$U"
 req GET /auth/me "$T"; check "GET /auth/me" 200
 expect "  faculty from the email domain" "$(first code)" "ACS"
+req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; RT=$(first refreshToken)
+req POST /auth/refresh "" "{\"refreshToken\":\"$RT\"}"; check "refresh gives a new access token" 200; RT2=$(first refreshToken)
+expect "  and a new refresh token" "$([ -n "$RT2" ] && [ "$RT2" != "$RT" ] && echo new)" "new"
+req GET /auth/me "$(first accessToken)"; check "  the new access token works" 200
+req POST /auth/logout "" "{\"refreshToken\":\"$RT2\"}"; check "logout" 204
+req POST /auth/refresh "" "{\"refreshToken\":\"$RT2\"}"; check "  refresh after logout" 401
+req POST /auth/refresh "" "{\"refreshToken\":\"$RT\"}"; check "used refresh token sent again is refused" 401
 req PUT /auth/me "$T" '{"displayName":"Smoke Test"}'; check "update profile" 200
 expect "  display name saved" "$(first displayName)" "Smoke Test"
 req PUT /auth/me "$T" "{\"displayName\":\"$(printf 'x%.0s' $(seq 1 51))\"}"; check "profile name 51 chars rejected" 400
-req PUT /auth/me/password "$T" "{\"currentPassword\":\"$P\",\"newPassword\":\"$P2\"}"; check "change password" 200; NT=$(first accessToken)
+req PUT /auth/me/password "$T" "{\"currentPassword\":\"$P\",\"newPassword\":\"$P2\"}"; check "change password" 200; NT=$(first accessToken); NRT=$(first refreshToken)
 req GET /auth/me "$T"; check "  old token stops after a password change" 401
 req GET /auth/me "$NT"; check "  new token from the password change works" 200
+req POST /auth/refresh "" "{\"refreshToken\":\"$NRT\"}"; check "  so does its refresh token" 200
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login with old password" 401
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P2\"}"; check "login with new password" 200; T=$(first accessToken)
 V="smoke$RANDOM$RANDOM"; VP=$(pw)

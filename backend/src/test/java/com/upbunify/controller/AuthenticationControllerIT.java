@@ -31,6 +31,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -66,10 +67,24 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
 
     // Ca un student: înregistrare, codul din Inbox-ul demo, apoi tokenul de la /auth/verify.
     private String registerAndVerify(String username, String email) throws Exception {
+        return JsonPath.read(signUp(username, email), "$.accessToken");
+    }
+
+    // Răspunsul întreg de la /auth/verify: { accessToken, refreshToken, user }.
+    private String signUp(String username, String email) throws Exception {
         String verificationId = register(username, email);
-        return JsonPath.read(sendCode(verificationId, codeFromDemoInbox(verificationId))
+        return sendCode(verificationId, codeFromDemoInbox(verificationId))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private ResultActions refresh(String refreshToken) throws Exception {
+        ResultActions result = mockMvc.perform(post("/api/v1/auth/refresh")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"%s\"}".formatted(refreshToken)));
+        entityManager.flush();
+        entityManager.clear();
+        return result;
     }
 
     private String register(String username, String email) throws Exception {
@@ -486,19 +501,84 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     @Test
     @Transactional
     public void testChangePasswordEndsOldSessions() throws Exception {
-        String oldToken = registerAndVerify("lab_user", "lab@stud.acs.upb.ro");
+        String oldSession = signUp("lab_user", "lab@stud.acs.upb.ro");
+        String oldToken = JsonPath.read(oldSession, "$.accessToken");
 
-        String newToken = JsonPath.read(mockMvc.perform(put("/api/v1/auth/me/password")
+        String newSession = mockMvc.perform(put("/api/v1/auth/me/password")
                         .header("Authorization", "Bearer " + oldToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\":\"Test_password1\",\"newPassword\":\"New_password1\"}"))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+                .andReturn().getResponse().getContentAsString();
+        String newToken = JsonPath.read(newSession, "$.accessToken");
+        entityManager.flush();
+        entityManager.clear();
 
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + oldToken))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + newToken))
                 .andExpect(status().isOk());
+        // Calculatorul din laborator nu mai poate lua nici un access token nou.
+        refresh(JsonPath.read(oldSession, "$.refreshToken")).andExpect(status().isUnauthorized());
+        refresh(JsonPath.read(newSession, "$.refreshToken")).andExpect(status().isOk());
+    }
+
+    /**
+     * Get a new access token with the refresh token, then use the old refresh token again.
+     * Expected result: the first refresh gives new tokens; the second use of the old token means it was copied,
+     * so it is refused and every session of the account ends, the new one too.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testRefreshRotatesTheTokenAndASecondUseEndsAllSessions() throws Exception {
+        String first = JsonPath.read(signUp("refresh_user", "refresh@stud.acs.upb.ro"), "$.refreshToken");
+
+        String body = refresh(first).andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.username").value("refresh_user"))
+                .andReturn().getResponse().getContentAsString();
+        String second = JsonPath.read(body, "$.refreshToken");
+        assertNotEquals(first, second);
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + JsonPath.read(body, "$.accessToken")))
+                .andExpect(status().isOk());
+
+        refresh(first).andExpect(status().isUnauthorized());
+        refresh(second).andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * Log out, then try to refresh with the same token.
+     * Expected result: 204, then 401.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testLogoutEndsTheSession() throws Exception {
+        String refreshToken = JsonPath.read(signUp("logout_user", "logout@stud.acs.upb.ro"), "$.refreshToken");
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"%s\"}".formatted(refreshToken)))
+                .andExpect(status().isNoContent());
+
+        refresh(refreshToken).andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * Refresh with an expired token and with a made-up one.
+     * Expected result: both get 401.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testExpiredOrUnknownRefreshTokenIsRefused() throws Exception {
+        String refreshToken = JsonPath.read(signUp("expired_user", "expired@stud.acs.upb.ro"), "$.refreshToken");
+        entityManager.createQuery("UPDATE RefreshToken t SET t.expiresAt = :past")
+                .setParameter("past", Instant.now().minusSeconds(1))
+                .executeUpdate();
+
+        refresh(refreshToken).andExpect(status().isUnauthorized());
+        refresh("not-a-real-token").andExpect(status().isUnauthorized());
     }
 
     /**

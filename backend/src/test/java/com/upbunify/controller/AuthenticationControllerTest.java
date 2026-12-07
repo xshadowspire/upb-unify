@@ -8,6 +8,7 @@ import com.upbunify.model.CustomUserDetails;
 import com.upbunify.service.AccountService;
 import com.upbunify.service.AuthenticationService;
 import com.upbunify.service.EmailVerificationService;
+import com.upbunify.service.RefreshTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -51,6 +52,8 @@ public class AuthenticationControllerTest {
     private UserDetailsService userDetailsService;
     @MockitoBean
     private EmailVerificationService emailVerificationService;
+    @MockitoBean
+    private RefreshTokenService refreshTokenService;
 
     /**
      * Login into an existent account.
@@ -78,19 +81,22 @@ public class AuthenticationControllerTest {
         AccountDto.AuthResponse response = new AccountDto.AuthResponse();
         response.setUser(mockUser);
         response.setAccessToken("mock_token");
+        response.setRefreshToken("mock_refresh");
 
         when(authenticationService.getAuthentication(any(AccountDto.LoginRequest.class)))
                 .thenReturn(mockAuthentication);
         when(mockAuthentication.getPrincipal()).thenReturn(mockUserDetails);
-        when(jwtTokenProvider.generateToken(mockUserDetails)).thenReturn("mock_token");
-        when(accountMapper.toAuthResponse(mockAccount, "mock_token")).thenReturn(response);
+        when(jwtTokenProvider.generateToken(any(UserDetails.class))).thenReturn("mock_token");
+        when(refreshTokenService.issue(mockAccount)).thenReturn("mock_refresh");
+        when(accountMapper.toAuthResponse(mockAccount, "mock_token", "mock_refresh")).thenReturn(response);
 
         mockMvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.username").value("test_user"))
-                .andExpect(jsonPath("$.accessToken").value("mock_token"));
+                .andExpect(jsonPath("$.accessToken").value("mock_token"))
+                .andExpect(jsonPath("$.refreshToken").value("mock_refresh"));
     }
 
     /**

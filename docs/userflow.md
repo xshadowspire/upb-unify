@@ -129,6 +129,8 @@ flowchart TD
 3. Dacă refresh token-ul e invalid sau revocat: mesajul „Sesiunea a expirat”, apoi `/login?next=<pagina curentă>`.
 4. **Logout** revocă refresh token-ul curent. Din Setări → Securitate se poate face și „Deconectează toate dispozitivele”.
 
+Construit (V9): refresh-ul automat (puțin înainte să expire access token-ul), logout-ul care revocă tokenul și îi deloghează și celelalte taburi, schimbarea parolei care închide celelalte sesiuni. Încă nu: bifa „Ține-mă minte” (sesiunea ține mereu 14 zile), mesajul „Sesiunea a expirat” cu `?next=` (o scriere fără sesiune duce la `/login`, o citire continuă fără cont) și „Deconectează toate dispozitivele”.
+
 ### 3.4 Resetare parolă
 
 ```mermaid
