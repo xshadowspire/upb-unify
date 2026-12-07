@@ -18,4 +18,7 @@ public interface FacultyRepository extends JpaRepository<Faculty, Short> {
 
     @Query("SELECT f FROM Faculty f JOIN f.domains d WHERE d = :domain")
     Optional<Faculty> findByDomain(@Param("domain") String domain);
+
+    // Codurile au și litere mici (Tr), deci nu se pot face pur și simplu majuscule.
+    Optional<Faculty> findByCodeIgnoreCase(String code);
 }

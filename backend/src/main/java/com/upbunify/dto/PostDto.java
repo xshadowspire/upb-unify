@@ -19,6 +19,8 @@ public class PostDto {
             String userVote,
             String createdAt,
             String updatedAt,
-            boolean deleted
+            boolean deleted,
+            // Codul facultății comunității (ACS); null = deschisă tuturor. Frontend-ul arată după el butoanele.
+            String faculty
     ) {}
 }

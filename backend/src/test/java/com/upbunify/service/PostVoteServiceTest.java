@@ -39,6 +39,8 @@ public class PostVoteServiceTest {
     private PostRepository postRepository;
     @Mock
     private AccountRepository accountRepository;
+    @Mock
+    private PermissionService permissionService;
 
     /**
      * Leave a vote on an existing post, existing vote is an upvote.
@@ -58,9 +60,9 @@ public class PostVoteServiceTest {
         mockPost.setContent("This post is for testing");
         mockPost.setAuthor(mockAccount);
 
-        when(accountRepository.findIdByUsername("test_user")).thenReturn(Optional.of(1L));
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
         when(postVoteRepository.findVoteTypeByPostIdAndAccountId(mockPost.getId(), 1L)).thenReturn(Optional.of((short) 1));
-        when(postRepository.existsByIdAndDeletedAtIsNull(mockPost.getId())).thenReturn(true);
+        when(postRepository.findById(mockPost.getId())).thenReturn(Optional.of(mockPost));
 
         VoteResponse response = postVoteService.voteOnPost(mockPost.getId(), "test_user", "down");
 
@@ -75,13 +77,40 @@ public class PostVoteServiceTest {
      */
     @Test
     public void testVoteOnPost_DeletedPostIsRejected() {
-        UUID postId = UUID.randomUUID();
-        when(accountRepository.findIdByUsername("test_user")).thenReturn(Optional.of(1L));
-        when(postVoteRepository.findVoteTypeByPostIdAndAccountId(postId, 1L)).thenReturn(Optional.empty());
-        when(postRepository.existsByIdAndDeletedAtIsNull(postId)).thenReturn(false);
+        Post deletedPost = new Post();
+        deletedPost.setId(UUID.randomUUID());
+        deletedPost.setDeletedAt(java.time.Instant.now());
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(accountWithId(1L)));
+        when(postVoteRepository.findVoteTypeByPostIdAndAccountId(deletedPost.getId(), 1L)).thenReturn(Optional.empty());
+        when(postRepository.findById(deletedPost.getId())).thenReturn(Optional.of(deletedPost));
 
         assertThrows(ResourceNotFoundException.class,
-                () -> postVoteService.voteOnPost(postId, "test_user", "up"));
+                () -> postVoteService.voteOnPost(deletedPost.getId(), "test_user", "up"));
         verify(postVoteRepository, never()).upsertVote(anyLong(), any(), anyShort());
+    }
+
+    /**
+     * A student votes on a post in a community of another faculty.
+     * Expected result: ForbiddenException from PermissionService, and no vote is written.
+     */
+    @Test
+    public void testVoteOnPost_OtherFacultyIsRejected() {
+        Post post = new Post();
+        post.setId(UUID.randomUUID());
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(accountWithId(1L)));
+        when(postVoteRepository.findVoteTypeByPostIdAndAccountId(post.getId(), 1L)).thenReturn(Optional.empty());
+        when(postRepository.findById(post.getId())).thenReturn(Optional.of(post));
+        org.mockito.Mockito.doThrow(new com.upbunify.exception.ForbiddenException("Only ACS students can vote"))
+                .when(permissionService).requireParticipation(any(), any());
+
+        assertThrows(com.upbunify.exception.ForbiddenException.class,
+                () -> postVoteService.voteOnPost(post.getId(), "test_user", "up"));
+        verify(postVoteRepository, never()).upsertVote(anyLong(), any(), anyShort());
+    }
+
+    private static Account accountWithId(Long id) {
+        Account account = new Account();
+        account.setId(id);
+        return account;
     }
 }

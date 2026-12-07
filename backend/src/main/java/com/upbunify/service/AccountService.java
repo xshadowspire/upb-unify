@@ -8,6 +8,7 @@ import com.upbunify.model.Account;
 import com.upbunify.model.Faculty;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.FacultyModeratorRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.RefreshTokenRepository;
 import com.upbunify.repository.SubredditRepository;
@@ -51,6 +52,9 @@ public class AccountService {
 
     @Autowired
     private RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    private FacultyModeratorRepository facultyModeratorRepository;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AccountService.class);
 
@@ -141,6 +145,8 @@ public class AccountService {
         // După ștergere nimeni nu le mai poate administra; cele cu postări așteaptă panoul de admin.
         subredditRepository.deleteEmptyByCreatorId(account.getId());
         refreshTokenRepository.deleteAllForAccount(account.getId());
+        // Contul rămâne în tabel ca [deleted], dar nu mai moderează nimic.
+        facultyModeratorRepository.deleteAllForAccount(account.getId());
         accountRepository.deleteByUsername(username);
         images.forEach(storageService::deleteByUrl);
         LOGGER.info("Account deleted successfully for username: {}", username);
@@ -154,13 +160,16 @@ public class AccountService {
                 });
     }
 
-    private static AccountDto.UserProfile toProfile(Account account) {
+    // Rolul și facultățile moderate spun frontend-ului ce butoane să arate; serverul verifică oricum (PermissionService).
+    private AccountDto.UserProfile toProfile(Account account) {
         AccountDto.UserProfile userProfile = new AccountDto.UserProfile();
         userProfile.setUsername(account.getUsername());
         userProfile.setEmail(account.getEmail());
         userProfile.setDisplayName(account.getDisplayName());
         userProfile.setAvatarUrl(account.getAvatarUrl());
         userProfile.setFaculty(FacultyDto.of(account.getFaculty()));
+        userProfile.setRole(account.getRole());
+        userProfile.setModeratorOf(facultyModeratorRepository.findFacultyCodesByAccountId(account.getId()));
         return userProfile;
     }
 }

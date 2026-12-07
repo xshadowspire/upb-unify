@@ -51,7 +51,6 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             """)
     Optional<Post> findByIdWithAuthorAndSubreddit(@Param("id") UUID id);
 
-    boolean existsByIdAndDeletedAtIsNull(UUID id);
 
     boolean existsBySubreddit_Id(UUID subredditId);
 

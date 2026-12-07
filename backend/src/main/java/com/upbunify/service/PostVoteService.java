@@ -5,6 +5,8 @@ import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.exception.UnauthorizedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.upbunify.model.Account;
+import com.upbunify.model.Post;
 import com.upbunify.model.PostVote;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.PostRepository;
@@ -21,25 +23,29 @@ public class PostVoteService {
     private final PostVoteRepository postVoteRepository;
     private final PostRepository postRepository;
     private final AccountRepository accountRepository;
+    private final PermissionService permissionService;
     private static final Logger LOGGER = LoggerFactory.getLogger(PostVoteService.class);
 
     public PostVoteService(PostVoteRepository postVoteRepository,
                            PostRepository postRepository,
-                           AccountRepository accountRepository) {
+                           AccountRepository accountRepository,
+                           PermissionService permissionService) {
         this.postVoteRepository = postVoteRepository;
         this.postRepository = postRepository;
         this.accountRepository = accountRepository;
+        this.permissionService = permissionService;
     }
 
     @Transactional
     public VoteResponse voteOnPost(UUID postId, String currentUsername, String voteType) {
         // postId, utilizatorul și voteType (up|down|none) vin deja validate din controller.
-        Long accountId = accountRepository.findIdByUsername(currentUsername)
+        Account account = accountRepository.findByUsername(currentUsername)
                 .orElseThrow(() -> {
                     LOGGER.warn(
                             "Vote failed: account not found with username: {}", currentUsername);
                     return new UnauthorizedException("User not found");
                 });
+        Long accountId = account.getId();
 
         Optional<Short> existingVoteType =
                 postVoteRepository.findVoteTypeByPostIdAndAccountId(postId, accountId);
@@ -59,10 +65,13 @@ public class PostVoteService {
             case "up", "down" -> {
                 short newVoteType = "up".equals(voteType) ? PostVote.UPVOTE : PostVote.DOWNVOTE;
                 // O postare ștearsă nu mai primește voturi.
-                if (!postRepository.existsByIdAndDeletedAtIsNull(postId)) {
-                    LOGGER.warn("Vote failed: post not found with ID: {}", postId);
-                    throw new ResourceNotFoundException("Post not found: " + postId);
-                }
+                Post post = postRepository.findById(postId).filter(found -> !found.isDeleted())
+                        .orElseThrow(() -> {
+                            LOGGER.warn("Vote failed: post not found with ID: {}", postId);
+                            return new ResourceNotFoundException("Post not found: " + postId);
+                        });
+                // Doar votul nou se verifică: un vot vechi se poate retrage oricând ("none" de mai sus).
+                permissionService.requireParticipation(account, post.getSubreddit());
                 if (existingVoteType.isEmpty() || existingVoteType.get() != newVoteType) {
                     postVoteRepository.upsertVote(accountId, postId, newVoteType);
                     LOGGER.info(

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
+import java.util.List;
 import java.util.UUID;
 
 public class AccountDto {
@@ -92,6 +93,10 @@ public class AccountDto {
         private String displayName;
         private String avatarUrl;
         private FacultyDto faculty;
+        /** USER sau ADMIN. */
+        private String role;
+        /** Codurile facultăților pe care le moderează (de obicei niciuna). */
+        private List<String> moderatorOf;
     }
 
     @Data

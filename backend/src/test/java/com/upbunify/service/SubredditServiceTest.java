@@ -44,6 +44,8 @@ public class SubredditServiceTest {
     @Mock
     private AccountRepository accountRepository;
     @Mock
+    private PermissionService permissionService;
+    @Mock
     private PostRepository postRepository;
     // Serviciul real: citește utilizatorul din SecurityContextHolder, pe care testele îl setează.
     @Spy
