@@ -223,7 +223,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 - **15 facultăți**, fiecare cu comunitatea ei principală (`kind = FACULTY`).
 - **Domenii de email**: toate cele 15 facultăți sunt active din Faza 2, cu domeniul din tabelul de mai jos. Sigur reale sunt `stud.acs.upb.ro` și `stud.etti.upb.ro`; celelalte urmează tiparul `stud.<cod>.upb.ro`. Un domeniu greșit nu strică nimic, pentru că nu se trimit emailuri reale (codurile ajung în Inbox demo). Tabelul permite mai multe domenii pe facultate, deci unul corect sau vechi se adaugă oricând.
 - **Filtrele** existente (`None`, `Grayscale`, `Sepia`, `Invert`, `Sketch`, `Pixel`).
-- **Date demo** (doar cu profilul `demo`, `DemoDataSeeder`): contul de admin (parola din `ADMIN_PASSWORD`, știută doar de proprietar) și comunitățile `acs_an2`, `pl`, `lsac` cu postări și comentarii de la 4 studenți inventați (`ana_popescu`, `andrei_ionescu`, `vlad_stan`, `maria_dumitru`, cu adrese `@seed.upb-unify.invalid`), în conturile cărora nu se poate intra. La fiecare pornire se adaugă ce lipsește; ce au scris vizitatorii rămâne. Comunitățile sunt deocamdată simple; în Faza 3 trec sub ACS.
+- **Date demo** (doar cu profilul `demo`, `DemoDataSeeder`): contul de admin (parola din `ADMIN_PASSWORD`, știută doar de proprietar, pusă din nou la fiecare pornire) și comunitățile `acs_an2`, `pl`, `lsac` cu postări și comentarii de la 4 studenți inventați (`ana_popescu`, `andrei_ionescu`, `vlad_stan`, `maria_dumitru`, cu adrese `@seed.upb-unify.invalid`), în conturile cărora nu se poate intra. La fiecare pornire se adaugă ce lipsește; ce au scris vizitatorii rămâne. Comunitățile sunt deocamdată simple; în Faza 3 trec sub ACS.
 - **Decis pe 7 decembrie:** fără conturi demo comune (`student.acs`, `mod.acs`) și fără `POST /auth/demo-login`. Vizitatorii își fac cont cu o adresă inventată pe domeniul unei facultăți (de exemplu `mihai.marcu@stud.etti.upb.ro`) și iau codul din Inbox demo, ca un student adevărat.
 
 | Cod (în interfață) | Slug | Facultatea de… | Domeniu email |
@@ -584,7 +584,7 @@ Pachetele `upb-unify-backend` și `upb-unify-image-processor` din GHCR se fac pu
 
 ```dotenv
 SPRING_PROFILES_ACTIVE=prod            # + ",demo" pentru contul de admin și comunitățile de exemplu
-ADMIN_PASSWORD=…                       # doar cu profilul demo: parola contului admin (ADMIN_USERNAME, implicit admin)
+ADMIN_PASSWORD=…                       # doar cu profilul demo: parola contului admin (ADMIN_USERNAME, implicit admin), pusă din nou la fiecare pornire
 DB_URL=jdbc:postgresql://<pooler-host>:5432/postgres?sslmode=require
 DB_USER=postgres.<project-ref>
 DB_PASS=…

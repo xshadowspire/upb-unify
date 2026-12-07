@@ -11,6 +11,7 @@ import com.upbunify.repository.CommentRepository;
 import com.upbunify.repository.FacultyRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.PostVoteRepository;
+import com.upbunify.repository.RefreshTokenRepository;
 import com.upbunify.repository.SubredditRepository;
 import com.upbunify.repository.VoteRepository;
 import org.slf4j.Logger;
@@ -49,6 +50,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final PostVoteRepository postVoteRepository;
     private final CommentRepository commentRepository;
     private final VoteRepository commentVoteRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
     private final String adminUsername;
@@ -58,8 +60,8 @@ public class DemoDataSeeder implements ApplicationRunner {
     public DemoDataSeeder(AccountRepository accountRepository, FacultyRepository facultyRepository,
                           SubredditRepository subredditRepository, PostRepository postRepository,
                           PostVoteRepository postVoteRepository, CommentRepository commentRepository,
-                          VoteRepository commentVoteRepository, PasswordEncoder passwordEncoder,
-                          PlatformTransactionManager transactionManager,
+                          VoteRepository commentVoteRepository, RefreshTokenRepository refreshTokenRepository,
+                          PasswordEncoder passwordEncoder, PlatformTransactionManager transactionManager,
                           @Value("${app.demo.admin.username}") String adminUsername,
                           @Value("${app.demo.admin.email}") String adminEmail,
                           @Value("${app.demo.admin.password}") String adminPassword) {
@@ -70,6 +72,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         this.postVoteRepository = postVoteRepository;
         this.commentRepository = commentRepository;
         this.commentVoteRepository = commentVoteRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.adminUsername = adminUsername;
@@ -101,6 +104,13 @@ public class DemoDataSeeder implements ApplicationRunner {
             // Un vizitator care și-a luat deja numele nu devine admin.
             if (!"ADMIN".equals(existing.getRole())) {
                 LOGGER.warn("The admin name '{}' belongs to a normal account; set ADMIN_USERNAME to another name", adminUsername);
+            } else if (!passwordEncoder.matches(adminPassword, existing.getPassword())) {
+                // ADMIN_PASSWORD câștigă mereu: o parolă schimbată din profil (sau aflată de altcineva) se pierde la
+                // repornire, ca proprietarul să nu rămână pe dinafară. Ca la schimbarea parolei, sesiunile se închid.
+                existing.setPassword(passwordEncoder.encode(adminPassword));
+                accountRepository.save(existing);
+                refreshTokenRepository.deleteAllForAccount(existing.getId());
+                LOGGER.info("Demo admin password reset to ADMIN_PASSWORD");
             }
         }, () -> {
             Account admin = new Account(adminUsername, adminEmail, passwordEncoder.encode(adminPassword));

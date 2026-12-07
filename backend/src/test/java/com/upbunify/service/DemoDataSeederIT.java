@@ -7,6 +7,7 @@ import com.upbunify.repository.CommentRepository;
 import com.upbunify.repository.FacultyRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.PostVoteRepository;
+import com.upbunify.repository.RefreshTokenRepository;
 import com.upbunify.repository.SubredditRepository;
 import com.upbunify.repository.VoteRepository;
 import jakarta.persistence.EntityManager;
@@ -46,6 +47,10 @@ public class DemoDataSeederIT extends BaseIntegrationTest {
     @Autowired
     private VoteRepository commentVoteRepository;
     @Autowired
+    private RefreshTokenRepository refreshTokenRepository;
+    @Autowired
+    private RefreshTokenService refreshTokenService;
+    @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -54,7 +59,8 @@ public class DemoDataSeederIT extends BaseIntegrationTest {
 
     private void startWithAdminPassword(String adminPassword) {
         new DemoDataSeeder(accountRepository, facultyRepository, subredditRepository, postRepository,
-                postVoteRepository, commentRepository, commentVoteRepository, passwordEncoder, transactionManager,
+                postVoteRepository, commentRepository, commentVoteRepository, refreshTokenRepository, passwordEncoder,
+                transactionManager,
                 "admin", "admin@upb-unify.invalid", adminPassword).run(null);
         entityManager.flush();
         entityManager.clear();
@@ -94,6 +100,24 @@ public class DemoDataSeederIT extends BaseIntegrationTest {
         Account ana = accountRepository.findByUsername("ana_popescu").orElseThrow();
         assertEquals("ACS", ana.getFaculty().getCode());
         assertTrue(ana.getEmail().endsWith(DemoDataSeeder.SEED_EMAIL_DOMAIN));
+    }
+
+    /**
+     * The admin is logged in, then the server starts again with another ADMIN_PASSWORD
+     * (the owner changed it in .env, or the admin password was changed from the profile).
+     * Expected result: the admin password is the new ADMIN_PASSWORD and the admin's sessions are closed.
+     */
+    @Test
+    public void testAdminPasswordComesFromAdminPasswordAtEveryStart() {
+        startWithAdminPassword("Admin_password1");
+        Account admin = accountRepository.findByUsername("admin").orElseThrow();
+        refreshTokenService.issue(admin);
+
+        startWithAdminPassword("Admin_password2");
+
+        assertTrue(passwordEncoder.matches("Admin_password2", accountRepository.findByUsername("admin").orElseThrow().getPassword()));
+        assertEquals(0L, entityManager.createQuery("SELECT count(t) FROM RefreshToken t WHERE t.account.id = :id", Long.class)
+                .setParameter("id", admin.getId()).getSingleResult());
     }
 
     /**
