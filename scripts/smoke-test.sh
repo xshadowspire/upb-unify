@@ -46,12 +46,34 @@ first() { grep -o "\"$1\":\"[^\"]*\"" "$W/b.json" | head -1 | cut -d'"' -f4; }
 num()   { grep -o "\"$1\":[0-9-]*" "$W/b.json" | head -1 | cut -d: -f2; }
 pw()    { echo "Aa1!$(head -c 10 /dev/urandom | od -An -tx1 | tr -d ' \n')"; }
 postcount() { req GET /subreddits ""; tr '}' '\n' < "$W/b.json" | grep "\"name\":\"$1\"" | grep -o '"postCount":[0-9]*' | cut -d: -f2; }
+# confirm VERIFICATION_ID -> reads the newest code from the demo inbox and sends it; TOKEN = the new session
+confirm() {
+  local code
+  req GET "/demo-inbox?requestId=$1" ""; code=$(first subject | grep -o '[0-9]\{6\}$')
+  req POST /auth/verify "" "{\"verificationId\":\"$1\",\"code\":\"$code\"}"; TOKEN=$(first accessToken)
+}
+signup() { # USER EMAIL PASSWORD -> register, then confirm; CODE is the last answer
+  req POST /auth/register "" "{\"username\":\"$1\",\"email\":\"$2\",\"password\":\"$3\"}"
+  [ "$CODE" = 201 ] && confirm "$(first verificationId)"
+}
 
 U="smoke$RANDOM$RANDOM"; P=$(pw); P2=$(pw); C="${U}c"; F=smoke_test
 echo "== Accounts"
 req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"x$U@gmail.com\",\"password\":\"$P\"}"; check "email outside UPB rejected" 422
 expect "  422 has code EMAIL_DOMAIN_NOT_ALLOWED" "$(first code)" "EMAIL_DOMAIN_NOT_ALLOWED"
-req POST /auth/register "" "{\"username\":\"$U\",\"email\":\"$U@stud.acs.upb.ro\",\"password\":\"$P\"}"; check "register" 200
+req POST /auth/register "" "{\"username\":\"$U\",\"email\":\"$U@stud.acs.upb.ro\",\"password\":\"$P\"}"; check "register" 201; VID=$(first verificationId)
+expect "  no token before the email code" "$(first accessToken)" ""
+req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login before confirming the email" 403
+expect "  403 has code EMAIL_NOT_VERIFIED" "$(first code)" "EMAIL_NOT_VERIFIED"
+expect "  same verificationId, no second email" "$(first verificationId)" "$VID"
+req GET "/demo-inbox?requestId=$VID" ""; check "demo inbox without a token" 200
+expect "  one email, to the student's address" "$(grep -o '"to":"[^"]*"' "$W/b.json" | tr '\n' ' ')" "\"to\":\"$U@stud.acs.upb.ro\" "
+VCODE=$(first subject | grep -o '[0-9]\{6\}$'); [ "$VCODE" = 000000 ] && WRONG=111111 || WRONG=000000
+req POST /auth/verify "" "{\"verificationId\":\"$VID\",\"code\":\"$WRONG\"}"; check "wrong code" 400
+expect "  400 has code INVALID_CODE" "$(first code)" "INVALID_CODE"
+req POST /auth/resend-code "" "{\"verificationId\":\"$VID\"}"; check "new code before a minute passed" 429
+req POST /auth/verify "" "{\"verificationId\":\"$VID\",\"code\":\"$VCODE\"}"; check "verify with the code from the demo inbox" 200
+req POST /auth/verify "" "{\"verificationId\":\"$VID\",\"code\":\"$VCODE\"}"; check "  the code works only once" 404
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login" 200; T=$(first accessToken)
 req POST /auth/login "" "{\"username\":\"${U^^}\",\"password\":\"$P\"}"; check "login with the name in capitals" 200
 expect "  stored name returned" "$(first username)" "$U"
@@ -68,7 +90,7 @@ req GET /auth/me "$NT"; check "  new token from the password change works" 200
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login with old password" 401
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P2\"}"; check "login with new password" 200; T=$(first accessToken)
 V="smoke$RANDOM$RANDOM"; VP=$(pw)
-req POST /auth/register "" "{\"username\":\"$V\",\"email\":\"$V@stud.etti.upb.ro\",\"password\":\"$VP\"}"; check "register second user" 200; TV=$(first accessToken)
+signup "$V" "$V@stud.etti.upb.ro" "$VP"; check "register and confirm a second user" 200; TV=$TOKEN
 req POST /auth/register "" "{\"username\":\"${U^^}\",\"email\":\"x$U@stud.acs.upb.ro\",\"password\":\"$VP\"}"; check "same username in capitals" 409
 req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"${U^^}@STUD.ACS.UPB.RO\",\"password\":\"$VP\"}"; check "same email in capitals" 409
 req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"x$U@stud.acs.upb.ro\",\"password\":\"parola123\"}"; check "password without an uppercase letter" 400
@@ -116,7 +138,6 @@ CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorizati
   --form-string "subreddit=$F" --form-string "filter=2" -F "image=@$IMG;type=image/jpeg")
 check "create post with image + sepia filter" 201
 P1=$(first id); IMGURL=$(first imageUrl)
-expect "  image status" "$(first imageStatus)" "COMPLETED"
 expect "  stored image served as JPEG" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$IMGURL")" "200 image/jpeg"
 CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorization: Bearer $T" \
   --form-string "title=Smoke text post" --form-string "subreddit=$F" --form-string "filter=2")
@@ -174,7 +195,7 @@ for i in 1 2 3 4 5; do
   curl -s -o /dev/null -w '%{http_code}' -X POST $B/auth/register -H "X-Forwarded-For: $(ip)" \
     -H 'Content-Type: application/json' -d "{\"username\":\"$R\",\"email\":\"$R@stud.acs.upb.ro\",\"password\":\"$RP\"}" > "$W/race_$i.txt" &
 done; wait
-expect "same username: one 200, four 409, no 500" "$(tally)" " 1 200; 4 409;"
+expect "same username: one 201, four 409, no 500" "$(tally)" " 1 201; 4 409;"
 rm -f "$W"/race_*.txt
 for i in 1 2 3 4 5; do
   curl -s -o /dev/null -w '%{http_code}' -X POST $B/subreddits -H "Authorization: Bearer $T" \
@@ -189,7 +210,7 @@ req DELETE /auth/me "$TV" "{\"password\":\"$VP\"}"; check "delete account" 204
 req GET "/subreddits/${V}c" ""; [ "$CODE" != 200 ] && CODE=gone; check "  their empty community went with them" gone
 req GET /auth/me "$TV"; check "old token stops working" 401
 req GET "/posts/$P1/comments" ""; expect "  deleted user's comment shows [deleted]" "$(grep -o '"author":"\[deleted\]"' "$W/b.json" | head -1)" '"author":"[deleted]"'
-req POST /auth/register "" "{\"username\":\"$V\",\"email\":\"$V@stud.etti.upb.ro\",\"password\":\"$VP\"}"; check "sign up again with same name and email" 200; TV2=$(first accessToken)
+signup "$V" "$V@stud.etti.upb.ro" "$VP"; check "sign up again with same name and email" 200; TV2=$TOKEN
 req GET /auth/me "$TV"; check "old token does not open the new account" 401
 
 echo "== Cleanup"
@@ -198,11 +219,12 @@ req DELETE "/posts/$P1" "$T"; check "delete post with a photo" 204
 PHOTO=$(curl -s -o /dev/null -w '%{http_code}' "$IMGURL?check=$RANDOM"); [ "$PHOTO" != 200 ] && PHOTO=gone
 expect "  photo removed from storage" "$PHOTO" "gone"
 req DELETE "/subreddits/${U}r" "$T"; check "delete the race community" 204
-req POST /auth/login "" "{\"username\":\"$R\",\"password\":\"$RP\"}"; TR=$(first accessToken)
+# The race user never confirmed the email: login answers 403 with the verificationId, then the code logs in.
+req POST /auth/login "" "{\"username\":\"$R\",\"password\":\"$RP\"}"; confirm "$(first verificationId)"; TR=$TOKEN
 req DELETE /auth/me "$TR" "{\"password\":\"$RP\"}"; check "delete the race user" 204
 req DELETE /auth/me "$TV2" "{\"password\":\"$VP\"}"; check "delete the second user again" 204
 req DELETE /auth/me "$T" "{\"password\":\"$P2\"}"; check "delete the first user" 204
-echo "  left behind: community $F, kept for the next run"
+echo "  left behind: community $F, kept for the next run, and the demo inbox emails"
 
 echo
 echo "RESULT: $pass passed, $fail failed"

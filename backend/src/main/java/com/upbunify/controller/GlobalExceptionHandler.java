@@ -1,11 +1,13 @@
 package com.upbunify.controller;
 
 import com.upbunify.exception.EmailDomainNotAllowedException;
+import com.upbunify.exception.EmailNotVerifiedException;
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.exception.ImageSizeExceededException;
 import com.upbunify.exception.RateLimitExceededException;
 import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.exception.UnauthorizedException;
+import com.upbunify.exception.VerificationCodeException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -114,6 +116,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleEmailDomainNotAllowed(EmailDomainNotAllowedException exception, HttpServletRequest request) {
         LOGGER.warn("Registration with a non-UPB email on {}", request.getRequestURI());
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, "EMAIL_DOMAIN_NOT_ALLOWED", exception.getMessage());
+    }
+
+    @ExceptionHandler(EmailNotVerifiedException.class)
+    public ProblemDetail handleEmailNotVerified(EmailNotVerifiedException exception, HttpServletRequest request) {
+        LOGGER.warn("Login before the email was confirmed on {}", request.getRequestURI());
+        ProblemDetail problem = problem(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", exception.getMessage());
+        problem.setProperty("verificationId", exception.getVerificationId());
+        problem.setProperty("email", exception.getEmail());
+        return problem;
+    }
+
+    @ExceptionHandler(VerificationCodeException.class)
+    public ProblemDetail handleVerificationCode(VerificationCodeException exception, HttpServletRequest request) {
+        LOGGER.warn("Verification code refused on {}: {}", request.getRequestURI(), exception.getCode());
+        return problem(HttpStatus.BAD_REQUEST, exception.getCode(), exception.getMessage());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

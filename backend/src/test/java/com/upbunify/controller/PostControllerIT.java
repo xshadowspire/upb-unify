@@ -9,6 +9,7 @@ import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
+import com.upbunify.util.TextFormatterUtil;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -128,6 +129,16 @@ public class PostControllerIT extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.content").value("new_content"));
 
         assertEquals("new_title", postRepository.findAll().get(0).getTitle());
+
+        // Ca formularul de editare: un titlu salvat cu 80 de litere îngroșate (160 de char-uri) revine neschimbat.
+        String boldTitle = TextFormatterUtil.formatText("/b{" + "a".repeat(80) + "}");
+        request.setTitle(boldTitle);
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/posts/{id}", postId)
+                        .with(user(details))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value(boldTitle));
     }
 
     /**

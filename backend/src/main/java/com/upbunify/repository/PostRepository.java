@@ -59,6 +59,14 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     @Query("SELECT p.imageUrl FROM Post p WHERE p.author.id = :authorId AND p.deletedAt IS NULL AND p.imageUrl IS NOT NULL")
     List<String> findImageUrlsByAuthorId(@Param("authorId") Long authorId);
 
+    /**
+     * Șterge o postare încă vizibilă, într-un singur UPDATE: din două ștergeri simultane (două taburi), doar una
+     * primește 1 și scade numărul de postări al comunității.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Post p SET p.deletedAt = :now WHERE p.id = :id AND p.deletedAt IS NULL")
+    int softDeleteIfLive(@Param("id") UUID id, @Param("now") Instant now);
+
     /** Ștergerea contului: postările lui apar ca [deleted], comentariile celorlalți de sub ele rămân. */
     @Modifying
     @Query("UPDATE Post p SET p.deletedAt = :now WHERE p.author.id = :authorId AND p.deletedAt IS NULL")

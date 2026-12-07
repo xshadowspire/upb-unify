@@ -11,6 +11,7 @@ import NotFound from "./pages/NotFound";
 import PostDetail from "./pages/PostDetail";
 import Profile from "./pages/Profile";
 import Register from "./pages/Register";
+import Verify from "./pages/Verify";
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/verify" element={<Verify />} />
             <Route path="/communities" element={<Communities />} />
             <Route path="/communities/new" element={<CreateCommunity />} />
             <Route path="/c/:name" element={<Community />} />

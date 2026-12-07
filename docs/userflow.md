@@ -113,6 +113,15 @@ flowchart TD
 
 **Utilizator neverificat care încearcă să se logheze:** e trimis direct la `/verify`, cu un cod nou generat automat.
 
+**Cum e construit (Faza 2, partea 2):**
+
+- Codul se scrie într-un singur câmp cu cifre mari, nu în 6 căsuțe: lipirea merge direct (și „481 920”, spațiile se scot), iar telefonul propune codul (`autocomplete="one-time-code"`).
+- Inbox-ul demo se deschide ca panou lângă formular pe desktop și sub el pe telefon. Butonul „Use this code” de la ultimul email completează câmpul.
+- După cod, studentul e logat și ajunge în feed; `/welcome` vine odată cu onboarding-ul (§4).
+- La login, un cod nou pleacă doar dacă ultimul are peste un minut; altfel rămâne cel din inbox.
+- Codul în așteptare (`verificationId` și emailul) stă în `sessionStorage`: pe un calculator din laborator dispare odată cu tabul.
+- Curățarea conturilor neverificate (§11.1) nu e făcută încă: un cont neconfirmat își ține numele și emailul, iar cine revine se loghează și primește alt cod.
+
 ### 3.3 Autentificare și sesiune
 
 1. `/login`: username **sau** email + parolă, cu orice litere mari. Opțiunea „Ține-mă minte” e implicit activă (refresh token de 14 zile).

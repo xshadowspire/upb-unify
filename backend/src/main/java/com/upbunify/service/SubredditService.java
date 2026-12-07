@@ -42,11 +42,6 @@ public class SubredditService {
     }
 
     public Subreddit createSubreddit(SubredditDto.CreateSubredditRequest request) {
-        if (request == null) {
-            LOGGER.warn("Create subreddit failed: request is null");
-            throw new IllegalArgumentException("Request cannot be null");
-        }
-
         String currentUsername = authenticationService.requireAuthenticatedUsername();
         requireStoredIcon(request.iconUrl());
         // Numele apare în link (/r/nume) și nu se mai poate schimba, deci îl refuzăm în loc să-l umplem cu steluțe.
@@ -72,7 +67,6 @@ public class SubredditService {
         subreddit.setDescription(contentFilterService.sanitize(request.description()));
         subreddit.setIconURL(request.iconUrl());
         subreddit.setCreator(creator);
-        subreddit.setMemberCount(1);
 
         Subreddit savedSubreddit = subredditRepository.save(subreddit);
         LOGGER.info("Subreddit created successfully with name: {} by user: {}", savedSubreddit.getName(), currentUsername);
@@ -96,15 +90,6 @@ public class SubredditService {
     }
 
     public Subreddit editSubreddit(String name, SubredditDto.EditSubredditRequest request) {
-        if (name == null) {
-            LOGGER.warn("Edit subreddit failed: subreddit name is null");
-            throw new IllegalArgumentException("Subreddit name cannot be null");
-        }
-        if (request == null) {
-            LOGGER.warn("Edit subreddit failed: request is null");
-            throw new IllegalArgumentException("Request cannot be null");
-        }
-
         Subreddit subreddit = findOwnedByCurrentUser(name, "edit");
 
         // Only update fields that are provided in the request
@@ -126,11 +111,6 @@ public class SubredditService {
 
     @Transactional
     public void deleteSubreddit(String name) {
-        if (name == null) {
-            LOGGER.warn("Delete subreddit failed: subreddit name is null");
-            throw new IllegalArgumentException("Subreddit name cannot be null");
-        }
-
         Subreddit subreddit = findOwnedByCurrentUser(name, "delete");
 
         // Postările șterse rămân în tabel și trimit tot spre comunitate, deci și ele blochează ștergerea.

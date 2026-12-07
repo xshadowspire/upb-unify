@@ -19,7 +19,6 @@ public class SubredditDto {
         private String name;
         private String displayName;
         private String description;
-        private long memberCount;
         private long postCount;
         private String iconUrl;
         private Instant createdAt;

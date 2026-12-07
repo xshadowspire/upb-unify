@@ -3,9 +3,12 @@ package com.upbunify.dto;
 import com.upbunify.validator.ValidPassword;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
+
+import java.util.UUID;
 
 public class AccountDto {
 
@@ -33,6 +36,25 @@ public class AccountDto {
 
         @NotBlank(message = "Password cannot be blank")
         private String password;
+    }
+
+    // Contul nou primește token abia după cod: răspunsul la înregistrare spune unde a plecat codul.
+    public record VerificationResponse(UUID verificationId, String email) {}
+
+    @Data
+    public static class VerifyRequest {
+        @NotNull(message = "Verification id cannot be blank")
+        private UUID verificationId;
+
+        @NotNull(message = "Code cannot be blank")
+        @Pattern(regexp = "^\\d{6}$", message = "The code has 6 digits")
+        private String code;
+    }
+
+    @Data
+    public static class ResendCodeRequest {
+        @NotNull(message = "Verification id cannot be blank")
+        private UUID verificationId;
     }
 
     @Data

@@ -115,8 +115,11 @@ export async function api(path, { method = "GET", body, headers = {}, isForm, ti
 export const authApi = {
   login: (username, password) =>
     api("/auth/login", { method: "POST", body: { username, password } }),
+  // Contul nou primește { verificationId, email }; tokenul vine abia de la verify, după codul din email.
   register: (username, email, password) =>
     api("/auth/register", { method: "POST", body: { username, email, password } }),
+  verify: (verificationId, code) => api("/auth/verify", { method: "POST", body: { verificationId, code } }),
+  resendCode: (verificationId) => api("/auth/resend-code", { method: "POST", body: { verificationId } }),
   me: () => api("/auth/me"),
   updateMe: (body) => api("/auth/me", { method: "PUT", body }),
   changePassword: (currentPassword, newPassword) =>
@@ -165,4 +168,9 @@ export const filtersApi = {
 
 export const facultiesApi = {
   list: () => api("/faculties"),
+};
+
+// Mod demo: emailurile pe care aplicația le-ar trimite, cel mai nou primul.
+export const demoInboxApi = {
+  list: (requestId) => api(`/demo-inbox?requestId=${encodeURIComponent(requestId)}`),
 };

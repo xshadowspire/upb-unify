@@ -1,6 +1,6 @@
 # UPB Unify — Arhitectură
 
-> **Status:** v0.2, fazele 0 și 1 sunt gata, urmează Faza 2 · **Actualizat:** 2026-12-06
+> **Status:** v0.2, fazele 0 și 1 sunt gata, Faza 2 e în lucru · **Actualizat:** 2026-12-07
 > **Documente înrudite:** [userflow.md](userflow.md) · [DESIGN.md](DESIGN.md) · [techstack.md](techstack.md)
 
 ---
@@ -193,8 +193,8 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 | `faculty_email_domains` | `domain` (`stud.acs.upb.ro`, cheie primară), `faculty_id` | ✅ V6; o facultate poate avea mai multe domenii. Un domeniu se dezactivează ștergându-i rândul |
 | `users` | `id`, `username`, `email`, `password_hash`, `display_name`, `avatar_key`, `faculty_id`, `role` (`STUDENT`/`ADMIN`), `status` (`PENDING_VERIFICATION`/`ACTIVE`/`SUSPENDED`/`DELETED`), `suspended_until`, `email_verified_at`, `study_year` (`1–4`, `M1`, `M2`), `locale` (`ro`/`en`), `theme` (`light`/`dark`/`system`), `created_at`, `deleted_at` | Înlocuiește `accounts`. `MODERATOR` nu e o coloană: se deduce din `faculty_moderators` |
 | `faculty_moderators` | `faculty_id`, `user_id`, `appointed_by`, `created_at` | PK compus; moderatorul acoperă și sub-comunitățile |
-| `email_verifications` | `id`, `user_id`, `purpose` (`VERIFY_EMAIL`/`RESET_PASSWORD`), `code_hash`, `expires_at`, `attempts`, `consumed_at`, `created_at` | Codul nu se salvează în clar |
-| `demo_inbox_messages` | `id`, `request_id`, `to_email`, `subject`, `body`, `created_at` | Folosit doar când `app.mail.provider=demo` |
+| `email_verifications` | `id`, `user_id`, `purpose` (`VERIFY_EMAIL`/`RESET_PASSWORD`), `code_hash`, `expires_at`, `attempts`, `consumed_at`, `created_at` | Codul nu se salvează în clar. ✅ V7, mai simplu: `id` (= `verificationId`), `account_id` (unic), `code_hash`, `attempts`, `sent_at`, `expires_at`; doar pentru verificarea emailului, rândul se șterge după cod. `purpose` vine cu resetarea parolei |
+| `demo_inbox_messages` | `id`, `request_id`, `to_email`, `subject`, `body`, `created_at` | ✅ V7. Mereu activ: `app.mail.provider` vine odată cu `SmtpMailSender` |
 | `refresh_tokens` | `id`, `user_id`, `token_hash`, `expires_at`, `revoked_at`, `replaced_by` | Rotație la fiecare refresh; revocare la logout/suspendare |
 
 **Comunități și conținut**
@@ -270,7 +270,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 
 **Reguli suplimentare**
 
-- Un cont `PENDING_VERIFICATION` se poate loga, dar e redirecționat la verificare și nu are acces la conținut.
+- Un cont `PENDING_VERIFICATION` se poate loga, dar e redirecționat la verificare și nu are acces la conținut. Construit (V7): login-ul cu parola corectă răspunde `403 EMAIL_NOT_VERIFIED`, iar contul nu primește token până la cod (§8.1).
 - Un cont `SUSPENDED` poate citi, dar nu poate participa până la `suspended_until`.
 - Rolul de moderator se verifică prin `faculty_moderators`, cu cache Caffeine de 1 minut.
 - Rolul `ADMIN` nu se poate obține din interfață; se setează direct în DB sau prin seed.
@@ -294,13 +294,13 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 | Zonă | Metodă și rută | Cine |
 |---|---|---|
 | **Meta** | `GET /meta` → `{ demoMode, faculties, filters }` | public; vine odată cu modul demo. Până atunci, `GET /faculties` și `GET /filters` |
-| **Auth** | `POST /auth/register` → `{ verificationId }` | public |
-| | `POST /auth/verify` `{ verificationId, code }` → tokeni | public |
-| | `POST /auth/resend-code` | public, rate limit |
+| **Auth** | `POST /auth/register` → `201 { verificationId, email }` ✅ | public |
+| | `POST /auth/verify` `{ verificationId, code }` → tokeni ✅ (deocamdată doar `accessToken`) | public, rate limit |
+| | `POST /auth/resend-code` `{ verificationId }` → `204` ✅ | public, rate limit |
 | | `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` | public / logat |
 | | `POST /auth/forgot-password` → `{ requestId }` · `POST /auth/reset-password` | public |
 | | `POST /auth/demo-login` `{ persona }` | doar în mod demo |
-| **Inbox demo** | `GET /demo-inbox?requestId=…` | doar în mod demo |
+| **Inbox demo** | `GET /demo-inbox?requestId=…` → `[{ to, subject, body, createdAt }]` ✅ | doar în mod demo (azi mereu, până la `SmtpMailSender`) |
 | **Eu** | `GET/PATCH /me` · `PUT /me/password` · `PUT /me/avatar` · `DELETE /me` | logat |
 | **Facultăți** | `GET /faculties` → `[{ code, slug, name, domains }]` ✅ · `GET /faculties/{slug}` | public (pagina de înregistrare arată facultatea dedusă din email) · logat |
 | **Comunități** | `GET /faculties/{slug}/communities` · `GET /communities/{fac}/{slug}` | logat |
@@ -369,6 +369,16 @@ sequenceDiagram
 **Trecerea la email real:** se adaugă `SmtpMailSender implements MailSender`, se setează `app.mail.provider=smtp` și se dezactivează endpoint-ul `/demo-inbox`. Restul codului rămâne neschimbat.
 
 **Securitatea Inbox-ului demo:** `verificationId`/`requestId` e un UUID aleator, primit doar de browserul care a făcut cererea, așa că nimeni nu poate citi inbox-ul altcuiva ghicind un email. `forgot-password` răspunde mereu cu `202 { requestId }`, chiar dacă emailul nu există, ca să nu dezvăluie ce conturi există.
+
+**Cum e construit (V7, Faza 2 partea 2):**
+
+- Starea contului e `accounts.email_verified_at` (null = așteaptă codul), nu o coloană `status`. Conturile existente la migrare au fost marcate verificate.
+- `POST /auth/register` → `201 { verificationId, email }`, fără token. `POST /auth/verify` → `200 { accessToken, user }`; refresh token-ul vine odată cu refresh tokens.
+- Login cu parola corectă pe un cont neverificat → `403 EMAIL_NOT_VERIFIED` cu `verificationId` și `email`, iar frontend-ul merge la `/verify`. Verificarea e după parolă, nu în `UserDetails.isEnabled()`: Spring verifică `isEnabled` înaintea parolei, deci oricine ar afla ce conturi sunt neverificate și le-ar putea trimite coduri.
+- `email_verifications` are un singur rând pe cont (`id` = `verificationId`). Un cod cerut din nou în primul minut (de exemplu la încă un login) nu pleacă; rămâne cel vechi. Rândul se șterge după cod.
+- Încercarea se numără cu un singur `UPDATE ... WHERE attempts < 5` înainte de comparare, ca cereri trimise în paralel să nu primească fiecare câte 5. Coduri de eroare: `INVALID_CODE` (cu încercările rămase), `CODE_EXPIRED` (15 minute trecute sau 5 greșeli), `404` dacă codul a fost deja folosit.
+- `POST /auth/resend-code` → `204`; în primul minut `429`. `/auth/verify` și `/auth/resend-code` au și limită pe IP (30/min).
+- Scurtături, cu pragul de schimbare: limita de 5 retrimiteri pe oră nu există (vine cu emailul real, când un email chiar costă); conturile neconfirmate își țin numele și emailul (cine revine se loghează și primește alt cod; cu email real, un job le șterge după o zi); mesajele din `demo_inbox_messages` nu se șterg.
 
 ### 8.2 Upload și publicare
 
@@ -626,7 +636,7 @@ flowchart LR
 |---|---|---|
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
 | **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
-| **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). Urmează: verificare + Inbox demo, refresh tokens, login demo și date demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
+| **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. Urmează: refresh tokens, login demo și date demo, `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
 | **3. Comunități și postări** | Ierarhia de comunități, urmăriri, cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |

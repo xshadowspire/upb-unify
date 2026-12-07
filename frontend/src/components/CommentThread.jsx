@@ -40,7 +40,7 @@ function CommentItem({ comment, level, user, freshId, onVote, onReply, onEdit, o
           <label className="sr-only" htmlFor={`edit-${comment.id}`}>
             Edit comment
           </label>
-          <textarea id={`edit-${comment.id}`} className="input" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} />
+          <textarea id={`edit-${comment.id}`} className="input" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} />
           <div className="mt-2 flex gap-2">
             <button className="btn btn-primary btn-sm" type="submit">
               Save

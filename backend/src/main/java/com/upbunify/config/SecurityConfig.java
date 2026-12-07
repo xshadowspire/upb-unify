@@ -65,7 +65,7 @@ public class SecurityConfig {
                 // Citire publică (în Faza 2 devine doar pentru utilizatori logați)
                 .requestMatchers(HttpMethod.GET, API_PREFIX + "/posts", API_PREFIX + "/posts/**").permitAll()
                 .requestMatchers(HttpMethod.GET, API_PREFIX + "/subreddits", API_PREFIX + "/subreddits/**").permitAll()
-                .requestMatchers(HttpMethod.GET, API_PREFIX + "/filters", API_PREFIX + "/faculties").permitAll()
+                .requestMatchers(HttpMethod.GET, API_PREFIX + "/filters", API_PREFIX + "/faculties", API_PREFIX + "/demo-inbox").permitAll()
                 // Fișiere urcate local (doar cu app.storage.provider=local)
                 .requestMatchers(HttpMethod.GET, "/files/**").permitAll()
                 // Infrastructură
