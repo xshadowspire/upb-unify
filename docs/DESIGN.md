@@ -575,7 +575,9 @@ Foile de pe landing sunt ușor rotite (±1°) și suprapuse, ca pe un avizier re
 └──────────────────────────────────────────────────────────┘
 ```
 
-### Verificare + Inbox demo (planificat)
+### Verificare + Inbox demo
+
+Livrat în Faza 2 (`/verify`), cu trei diferențe față de schiță: codul e un singur câmp cu cifre mari și spațiere largă (lipirea și `one-time-code` merg direct), butonul din Inbox e „Use this code” (completează câmpul, fără clipboard), iar textele sunt în engleză, ca restul interfeței. Banner-ul de mod demo e un `panel` simplu, fără culoarea `warning`.
 
 ```
 ┌───────────────────────────────┐  ┌──────────────────────────────┐
