@@ -111,11 +111,12 @@ export default function PostDetail() {
           <form className="reveal mt-5" onSubmit={savePost}>
             <div className="field">
               <label htmlFor="title">Title</label>
-              <input id="title" className="input" name="title" defaultValue={post.title} required minLength={3} maxLength={150} />
+              {/* Saved formatting takes 2 chars per bold letter, so the edit fields allow twice the length; the server counts characters. */}
+              <input id="title" className="input" name="title" defaultValue={post.title} required minLength={3} maxLength={300} />
             </div>
             <div className="field">
               <label htmlFor="content">Text</label>
-              <textarea id="content" className="input" name="content" defaultValue={post.content || ""} maxLength={10000} />
+              <textarea id="content" className="input" name="content" defaultValue={post.content || ""} maxLength={20000} />
             </div>
             <div className="form-actions">
               <button className="btn btn-primary" type="submit">

@@ -36,9 +36,6 @@ public class Subreddit {
     @Column(nullable = false)
     private long postCount = 0;
 
-    @Column(nullable = false)
-    private long memberCount = 0;
-
     // Nume explicit: strategia implicită ar genera "iconurl", iar schema are "icon_url".
     @Column(name = "icon_url")
     private String iconURL;

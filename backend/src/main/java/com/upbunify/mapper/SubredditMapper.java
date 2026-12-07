@@ -13,7 +13,6 @@ public class SubredditMapper {
                 subreddit.getName(),
                 subreddit.getDisplayName(),
                 subreddit.getDescription(),
-                subreddit.getMemberCount(),
                 subreddit.getPostCount(),
                 subreddit.getIconURL(),
                 subreddit.getCreatedAt()

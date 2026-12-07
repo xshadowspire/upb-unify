@@ -89,18 +89,18 @@ public class TextFormatterUtil {
     }
 
     private static String toStrikethrough(String text) {
-        StringBuilder sb = new StringBuilder();
-        for (char c : text.toCharArray()) {
-            sb.append(c).append('\u0336');
-        }
-        return sb.toString();
+        return withMarkAfterEach(text, '\u0336');
     }
 
     private static String toUnderline(String text) {
+        return withMarkAfterEach(text, '\u0332');
+    }
+
+    // Pe code point, nu pe char: un emoji sau o literă îngroșată ocupă două char-uri, iar semnul pus între ele
+    // le strică pe amândouă (în baza de date ajung „??”).
+    private static String withMarkAfterEach(String text, char mark) {
         StringBuilder sb = new StringBuilder();
-        for (char c : text.toCharArray()) {
-            sb.append(c).append('\u0332');
-        }
+        text.codePoints().forEach(codePoint -> sb.appendCodePoint(codePoint).append(mark));
         return sb.toString();
     }
 
@@ -109,14 +109,10 @@ public class TextFormatterUtil {
         String upside  = "ɐqɔpǝɟƃɥᴉɾʞlɯuodbɹsʇnʌʍxʎz∀qƆpƎℲפHIſʞ˥WNOԀQᴚS┴∩ΛMX⅄Z0ƖᄅƐㄣϛ9ㄥ86¡¿'˙";
 
         StringBuilder sb = new StringBuilder();
-        for (int i = text.length() - 1; i >= 0; i--) {
-            char c = text.charAt(i);
+        // reverse() păstrează perechile de char-uri (emoji, litere îngroșate) în ordinea lor.
+        for (char c : new StringBuilder(text).reverse().toString().toCharArray()) {
             int index = normal.indexOf(c);
-            if (index != -1) {
-                sb.append(upside.charAt(index));
-            } else {
-                sb.append(c);
-            }
+            sb.append(index == -1 ? c : upside.charAt(index));
         }
         return sb.toString();
     }

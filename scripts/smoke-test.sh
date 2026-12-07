@@ -138,7 +138,6 @@ CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorizati
   --form-string "subreddit=$F" --form-string "filter=2" -F "image=@$IMG;type=image/jpeg")
 check "create post with image + sepia filter" 201
 P1=$(first id); IMGURL=$(first imageUrl)
-expect "  image status" "$(first imageStatus)" "COMPLETED"
 expect "  stored image served as JPEG" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$IMGURL")" "200 image/jpeg"
 CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "Authorization: Bearer $T" \
   --form-string "title=Smoke text post" --form-string "subreddit=$F" --form-string "filter=2")

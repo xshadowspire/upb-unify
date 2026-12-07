@@ -5,7 +5,6 @@ import com.upbunify.dto.PostDto;
 import com.upbunify.dto.UpdatePostRequest;
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.model.Account;
-import com.upbunify.model.ImageStatus;
 import com.upbunify.model.Post;
 import com.upbunify.model.PostVote;
 import com.upbunify.model.Subreddit;
@@ -33,6 +32,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -165,7 +165,6 @@ public class PostServiceTest {
         );
 
         assertEquals(imageUrl, createdPost.getImageUrl());
-        assertEquals(ImageStatus.COMPLETED, createdPost.getImageStatus());
         verify(imageOptimizationService).validateUpload(image);
         verify(imageOptimizationService).downscaleForFiltering(image);
         verify(imageEditService).applyFilter(imageBytes, 2);
@@ -173,7 +172,6 @@ public class PostServiceTest {
         ArgumentCaptor<Post> savedPost = ArgumentCaptor.forClass(Post.class);
         verify(postRepository).save(savedPost.capture());
         assertEquals(imageUrl, savedPost.getValue().getImageUrl());
-        assertEquals(ImageStatus.COMPLETED, savedPost.getValue().getImageStatus());
     }
 
     /**
@@ -206,6 +204,31 @@ public class PostServiceTest {
 
         assertEquals("Image upload failed. Please try again.", exception.getMessage());
         verifyNoInteractions(postRepository);
+    }
+
+    /**
+     * Create a post with an image when the community is deleted while the image uploads.
+     * Expected result: the save fails and the uploaded image is deleted, so it does not stay public with no post.
+     */
+    @Test
+    public void testCreatePost_SaveFailureDeletesUploadedImage() {
+        byte[] imageBytes = new byte[]{1, 2, 3, 4};
+        MockMultipartFile image = new MockMultipartFile("image", "photo.jpg", "image/jpeg", imageBytes);
+        String imageUrl = "https://cdn.example/images/photo.jpg";
+
+        when(subredditRepository.existsByName("test_sub")).thenReturn(true);
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(new Account()));
+        when(subredditRepository.findByName("test_sub")).thenReturn(Optional.empty());
+        when(imageOptimizationService.downscaleForFiltering(image)).thenReturn(imageBytes);
+        when(imageOptimizationService.optimize(imageBytes, "image/jpeg", imageBytes.length))
+                .thenReturn(new OptimizedImageResult(imageBytes, imageBytes.length, "image/jpeg"));
+        when(imageUploadService.upload(any(), eq((long) imageBytes.length), eq("image/jpeg"), eq(".jpg")))
+                .thenReturn(imageUrl);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> postService.createPost("Test post", "content", "test_user", "test_sub", image, null));
+        verify(imageUploadService).delete(imageUrl);
+        verify(postRepository, never()).save(any(Post.class));
     }
 
     /**
@@ -410,15 +433,19 @@ public class PostServiceTest {
         mockPost.setSubreddit(subreddit);
 
         when(postRepository.findById(mockPost.getId())).thenReturn(Optional.of(mockPost));
-        when(postRepository.save(any(Post.class))).thenReturn(mockPost);
+        when(postRepository.softDeleteIfLive(eq(mockPost.getId()), any(Instant.class))).thenReturn(1);
 
         postService.deletePost(mockPost.getId(), "test_user");
 
-        assertTrue(mockPost.isDeleted());
         // Contorul comunității scade, altfel comunitatea nu mai poate fi ștearsă niciodată.
         verify(subredditRepository).changePostCount(subreddit.getId(), -1);
         // Poza nu mai e afișată nicăieri, deci nu rămâne publică în bucket.
         verify(imageUploadService).delete("https://cdn.example/images/a.jpg");
+
+        // A doua ștergere (alt tab, în același moment) nu mai găsește postarea vizibilă: nu scade încă o dată.
+        when(postRepository.softDeleteIfLive(eq(mockPost.getId()), any(Instant.class))).thenReturn(0);
+        postService.deletePost(mockPost.getId(), "test_user");
+        verify(subredditRepository, times(1)).changePostCount(subreddit.getId(), -1);
     }
 
     /**

@@ -11,11 +11,9 @@ import com.upbunify.dto.UpdatePostRequest;
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.exception.ImageSizeExceededException;
 import com.upbunify.exception.ResourceNotFoundException;
-import com.upbunify.exception.UnauthorizedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
-import com.upbunify.model.ImageStatus;
 import com.upbunify.model.Post;
 import com.upbunify.model.PostVote;
 import com.upbunify.model.Subreddit;
@@ -136,26 +134,32 @@ public class PostService {
                 ? censoredContent
                 : appendImageOptimizationBadge(censoredContent, optimizedImage);
 
-        Post savedPost = transactionTemplate.execute(status -> {
-            Account author = accountRepository.findByUsername(authorUsername)
-                    .orElseThrow(() -> {
-                        LOGGER.warn("Create post failed: author not found with username: {}", authorUsername);
-                        return new IllegalArgumentException("Author not found");
-                    });
-            Subreddit subreddit = subredditRepository.findByName(subredditName)
-                    .orElseThrow(() -> {
-                        LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
-                        return new IllegalArgumentException("Subreddit not found");
-                    });
+        Post savedPost;
+        try {
+            savedPost = transactionTemplate.execute(status -> {
+                Account author = accountRepository.findByUsername(authorUsername)
+                        .orElseThrow(() -> {
+                            LOGGER.warn("Create post failed: author not found with username: {}", authorUsername);
+                            return new IllegalArgumentException("Author not found");
+                        });
+                Subreddit subreddit = subredditRepository.findByName(subredditName)
+                        .orElseThrow(() -> {
+                            LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
+                            return new IllegalArgumentException("Subreddit not found");
+                        });
 
-            // Fără imagine filtrul nu s-a aplicat pe nimic, deci nu-l salvăm.
-            Post post = new Post(censoredTitle, postContent, author, subreddit, imageUrl, imageUrl == null ? null : filter);
-            post.setImageStatus(imageUrl == null ? null : ImageStatus.COMPLETED);
-            Post saved = postRepository.save(post);
-            postVoteRepository.save(new PostVote(author, saved, PostVote.UPVOTE));
-            subredditRepository.changePostCount(subreddit.getId(), 1);
-            return saved;
-        });
+                // Fără imagine filtrul nu s-a aplicat pe nimic, deci nu-l salvăm.
+                Post post = new Post(censoredTitle, postContent, author, subreddit, imageUrl, imageUrl == null ? null : filter);
+                Post saved = postRepository.save(post);
+                postVoteRepository.save(new PostVote(author, saved, PostVote.UPVOTE));
+                subredditRepository.changePostCount(subreddit.getId(), 1);
+                return saved;
+            });
+        } catch (RuntimeException exception) {
+            // Poza e deja urcată, dar nicio postare nu o mai arată: altfel ar rămâne publică în bucket.
+            imageUploadService.delete(imageUrl);
+            throw exception;
+        }
 
         LOGGER.info("Post created successfully with ID: {} in subreddit: {} by author: {}", savedPost.getId(), subredditName, authorUsername);
         return savedPost;
@@ -163,9 +167,6 @@ public class PostService {
 
     @Transactional(readOnly = true)
     public Post getPostById(UUID postId) {
-        if (postId == null) {
-            throw new IllegalArgumentException("Post ID cannot be null");
-        }
         return postRepository.findByIdWithAuthorAndSubreddit(postId)
                 .orElseThrow(() -> new IllegalArgumentException("Post not found"));
     }
@@ -210,19 +211,6 @@ public class PostService {
     // Fără @Transactional, ca createPost: autorul se verifică într-o citire scurtă (înaintea AI-ului, ca un străin
     // să nu consume apeluri AI), cenzura rulează fără conexiune ocupată, iar scrierea are tranzacția ei.
     public Post updatePost(UUID id, UpdatePostRequest request, String currentUsername) {
-        if (id == null) {
-            LOGGER.warn("Update post failed: post ID is null");
-            throw new IllegalArgumentException("Post ID cannot be null");
-        }
-        if (currentUsername == null || currentUsername.isBlank()) {
-            LOGGER.warn("Update post failed: missing authenticated username");
-            throw new UnauthorizedException("Authentication is required");
-        }
-        if (request == null) {
-            LOGGER.warn("Update post failed: request body is null");
-            throw new IllegalArgumentException("Request body cannot be null");
-        }
-
         findOwnPost(id, currentUsername);
         String newTitle = request.getTitle() == null ? null : censoredTitle(request.getTitle());
         String newContent = request.getContent() == null ? null : censoredContent(request.getContent());
@@ -275,15 +263,6 @@ public class PostService {
 
     @Transactional
     public void deletePost(UUID id, String currentUsername) {
-        if (id == null) {
-            LOGGER.warn("Delete post failed: post ID is null");
-            throw new IllegalArgumentException("Post ID cannot be null");
-        }
-        if (currentUsername == null || currentUsername.isBlank()) {
-            LOGGER.warn("Delete post failed: missing authenticated username");
-            throw new UnauthorizedException("Authentication is required");
-        }
-
         Post post = postRepository.findById(id)
                 .orElseThrow(() -> {
                     LOGGER.warn(
@@ -297,9 +276,7 @@ public class PostService {
             throw new ForbiddenException("Only the post author can delete it");
         }
 
-        if(!post.isDeleted()){
-            post.softDelete();
-            postRepository.save(post);
+        if (postRepository.softDeleteIfLive(id, Instant.now()) == 1) {
             if (post.getSubreddit() != null) {
                 subredditRepository.changePostCount(post.getSubreddit().getId(), -1);
             }
@@ -314,13 +291,15 @@ public class PostService {
         if (title == null || title.isBlank()) {
             throw new IllegalArgumentException("Title is required and cannot be blank");
         }
-        if (title.length() < 3 || title.length() > MAX_TITLE_LENGTH) {
+        // În caractere, ca baza de date: un titlu deja formatat (litere îngroșate) revine la editare neschimbat.
+        int length = title.codePointCount(0, title.length());
+        if (length < 3 || length > MAX_TITLE_LENGTH) {
             throw new IllegalArgumentException("Title must be between 3 and " + MAX_TITLE_LENGTH + " characters");
         }
     }
 
     private void validateContent(String content) {
-        if (content != null && content.length() > 10000) {
+        if (content != null && content.codePointCount(0, content.length()) > 10000) {
             throw new IllegalArgumentException("Content must not exceed 10000 characters");
         }
     }
@@ -427,7 +406,6 @@ public class PostService {
         String title = post.getTitle();
         String content = post.getContent();
         String imageUrl = post.getImageUrl();
-        String imageStatus = post.getImageStatus() != null ? post.getImageStatus().name() : null;
         String authorName = "unknown";
 
 
@@ -443,7 +421,6 @@ public class PostService {
             title = "[deleted]";
             content = "[deleted]";
             imageUrl = null;
-            imageStatus = null;
             authorName = "[deleted]";
         }
 
@@ -454,7 +431,6 @@ public class PostService {
                 title,
                 content,
                 imageUrl,
-                imageStatus,
                 post.getFilter(),
                 authorName,
                 subredditName,
