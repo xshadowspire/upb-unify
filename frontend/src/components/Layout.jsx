@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, House, LogIn, LogOut, Plus, Search, User, UserPlus, Users } from "lucide-react";
+import { ChevronDown, House, LogIn, LogOut, Plus, Search, ShieldCheck, User, UserPlus, Users } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 import { Avatar } from "./ui";
+import { isAdmin } from "../utils/permissions";
 
 const icon = { size: 22, strokeWidth: 1.75, "aria-hidden": true };
 
@@ -177,6 +178,12 @@ function AccountMenu({ user }) {
             <User size={18} strokeWidth={1.75} aria-hidden="true" />
             Profile
           </Link>
+          {isAdmin(user) && (
+            <Link className="menu-item" to="/admin" onClick={() => setOpen(false)}>
+              <ShieldCheck size={18} strokeWidth={1.75} aria-hidden="true" />
+              Admin
+            </Link>
+          )}
           <button
             type="button"
             className="menu-item"

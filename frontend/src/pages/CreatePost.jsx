@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { communitiesApi, filtersApi, postsApi } from "../api/client";
 import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { canParticipate } from "../utils/permissions";
 
 export default function CreatePost() {
   const { user, loading } = useAuth();
@@ -50,7 +51,8 @@ export default function CreatePost() {
             <option value="" disabled>
               Choose a community
             </option>
-            {communities.map((community) => (
+            {/* Only where the server lets you post: your faculty's communities and the open ones. */}
+            {communities.filter((community) => canParticipate(user, community.faculty)).map((community) => (
               <option key={community.name} value={community.name}>
                 {community.displayName ? `${community.displayName} (${community.name})` : community.name}
               </option>

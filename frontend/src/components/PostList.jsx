@@ -1,7 +1,7 @@
 import PostCard from "./PostCard";
 
 // Shared by the feed and the community page: loading rows, empty state, list, "load more".
-export default function PostList({ posts, loading, canVote, onVote, empty, nextCursor, loadingMore, onLoadMore }) {
+export default function PostList({ posts, loading, user, onVote, empty, nextCursor, loadingMore, onLoadMore }) {
   if (loading) {
     return (
       <div className="post-stack" aria-busy="true" aria-label="Loading posts">
@@ -34,7 +34,7 @@ export default function PostList({ posts, loading, canVote, onVote, empty, nextC
       {posts.length ? (
         <div className="post-stack">
           {posts.map((post) => (
-            <PostCard key={post.id} post={post} canVote={canVote} onVote={(type) => onVote(post.id, type)} />
+            <PostCard key={post.id} post={post} user={user} onVote={(type) => onVote(post.id, type)} />
           ))}
         </div>
       ) : (

@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { MessageCircle } from "lucide-react";
 import VoteBar from "./VoteBar";
 import { CommunityCode, TimeAgo, commentsLabel } from "./ui";
+import { participationLock } from "../utils/permissions";
 
 // One post in the feed: a flat sheet with a 1 px border, 12 px from the next (docs/DESIGN.md, Layout).
-export default function PostCard({ post, onVote, canVote }) {
+export default function PostCard({ post, onVote, user }) {
   // The entrance plays once: React re-inserts cards on a re-sort, which would restart it and blink the feed.
   const [entered, setEntered] = useState(false);
   return (
@@ -13,7 +14,13 @@ export default function PostCard({ post, onVote, canVote }) {
       className={entered ? "post-row" : "post-row is-entering"}
       onAnimationEnd={(e) => e.target === e.currentTarget && setEntered(true)}
     >
-      <VoteBar score={post.score} userVote={post.userVote} onVote={onVote} disabled={!canVote} />
+      <VoteBar
+        score={post.score}
+        userVote={post.userVote}
+        onVote={onVote}
+        disabled={!user}
+        lockedReason={participationLock(user, post.faculty)}
+      />
       <div className="min-w-0">
         <div className="meta">
           <CommunityCode name={post.subreddit} />

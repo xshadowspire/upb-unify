@@ -5,6 +5,7 @@ import { communitiesApi, postsApi } from "../api/client";
 import PostList from "../components/PostList";
 import { Alert, CommunityCode, EmptyState } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { canModerate, canParticipate } from "../utils/permissions";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
 
@@ -92,6 +93,10 @@ export default function Community() {
     }
   }
 
+  // The creator edits their community; a moderator of its faculty (or the admin) may too.
+  const manages = owned || canModerate(user, community?.faculty);
+  const member = canParticipate(user, community?.faculty);
+
   const back = (
     <Link to="/communities" className="mb-4 inline-flex min-h-6 items-center gap-1.5 text-sm text-muted hover:text-fg">
       <ArrowLeft {...small} />
@@ -121,18 +126,19 @@ export default function Community() {
                 <span className="num text-sm text-muted">
                   {community.postCount || 0} {community.postCount === 1 ? "post" : "posts"}
                 </span>
+                <span className="text-sm text-muted">{community.faculty ? `${community.faculty} students` : "Open to all faculties"}</span>
               </div>
               <h1 className="mt-4">{community.displayName || community.name}</h1>
               {community.description && <p className="prose-body mt-2 text-muted">{community.description}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
-              {user && (
+              {member && (
                 <Link className="btn btn-secondary" to={`/submit?community=${encodeURIComponent(community.name)}`}>
                   <Plus {...small} />
                   Post here
                 </Link>
               )}
-              {owned && (
+              {manages && (
                 <>
                   <button className="btn btn-ghost" type="button" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
                     <Pencil {...small} />
@@ -184,13 +190,13 @@ export default function Community() {
         <PostList
           posts={posts}
           loading={!community}
-          canVote={Boolean(user)}
+          user={user}
           onVote={vote}
           empty={
             <EmptyState
               icon={MessagesSquare}
               action={
-                user && (
+                member && (
                   <Link className="btn btn-secondary" to={`/submit?community=${encodeURIComponent(name)}`}>
                     Write the first post
                   </Link>

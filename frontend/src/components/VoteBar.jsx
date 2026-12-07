@@ -5,7 +5,8 @@ import { scoreLabel } from "../utils/format";
 
 // layout: "column" (feed row), "row" (post page), "inline" (comments).
 // disabled means logged out: the arrows then link to /login, so keyboard, touch and screen-reader users learn why.
-export default function VoteBar({ score, userVote, onVote, disabled, layout = "column" }) {
+// lockedReason means logged in, but another faculty's community: the arrows stay focusable and say why.
+export default function VoteBar({ score, userVote, onVote, disabled, lockedReason, layout = "column" }) {
   const previous = useRef(score);
   const direction = score > previous.current ? "up" : score < previous.current ? "down" : null;
   useEffect(() => {
@@ -23,6 +24,13 @@ export default function VoteBar({ score, userVote, onVote, disabled, layout = "c
         <Link className={className} to="/login" aria-label={`Log in to ${label.toLowerCase()}`} title="Log in to vote">
           {icon}
         </Link>
+      );
+    }
+    if (lockedReason) {
+      return (
+        <button type="button" className={className} aria-disabled="true" aria-label={`${label}: ${lockedReason}`} title={lockedReason}>
+          {icon}
+        </button>
       );
     }
     return (

@@ -7,6 +7,7 @@ import { PostImage } from "../components/PostCard";
 import VoteBar from "../components/VoteBar";
 import { Alert, CommunityCode, TimeAgo, commentsLabel } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { canModerate, canParticipate, participationLock } from "../utils/permissions";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
 
@@ -91,6 +92,10 @@ export default function PostDetail() {
   }
 
   const mine = user?.username === post.author;
+  // Moderators of the post's faculty and the admin may delete anyone's post and comments there.
+  const moderator = canModerate(user, post.faculty);
+  const member = canParticipate(user, post.faculty);
+  const lock = participationLock(user, post.faculty);
   const total = countComments(comments);
 
   return (
@@ -135,17 +140,21 @@ export default function PostDetail() {
         )}
         <PostImage post={post} />
         <div className="mt-6 flex flex-wrap items-center gap-2">
-          {!post.deleted && <VoteBar layout="row" score={post.score} userVote={post.userVote} disabled={!user} onVote={votePost} />}
+          {!post.deleted && (
+            <VoteBar layout="row" score={post.score} userVote={post.userVote} disabled={!user} lockedReason={lock} onVote={votePost} />
+          )}
           <a href="#comments" className="btn btn-ghost btn-sm">
             <MessageCircle {...small} />
             {commentsLabel(total)}
           </a>
-          {mine && !editing && (
+          {(mine || (moderator && !post.deleted)) && !editing && (
             <div className="ml-auto flex gap-1">
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
-                <Pencil {...small} />
-                Edit
-              </button>
+              {mine && (
+                <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
+                  <Pencil {...small} />
+                  Edit
+                </button>
+              )}
               <button className="btn btn-ghost btn-sm" type="button" onClick={removePost}>
                 <Trash2 {...small} />
                 Delete
@@ -161,6 +170,8 @@ export default function PostDetail() {
         </h2>
         {post.deleted ? (
           <p className="mt-3 text-muted">This post is deleted. Its comments stay, but no new ones can be added.</p>
+        ) : lock ? (
+          <p className="mt-3 text-muted">{lock}. Everyone can read.</p>
         ) : user ? (
           <form
             className="mt-4"
@@ -197,6 +208,9 @@ export default function PostDetail() {
         <CommentThread
           comments={comments}
           user={user}
+          canReply={member}
+          canModerate={moderator}
+          voteLock={lock}
           freshId={freshId}
           onVote={act(async (commentId, voteType) => {
             await commentsApi.vote(commentId, voteType);
