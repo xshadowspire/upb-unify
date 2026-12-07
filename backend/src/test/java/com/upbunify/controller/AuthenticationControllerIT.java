@@ -5,10 +5,12 @@ import com.upbunify.dto.AccountDto;
 import com.upbunify.model.Account;
 import com.upbunify.model.Comment;
 import com.upbunify.model.CustomUserDetails;
+import com.upbunify.model.EmailVerification;
 import com.upbunify.model.Post;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.EmailVerificationRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
 import jakarta.persistence.EntityManager;
@@ -20,11 +22,16 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -54,10 +61,50 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     private PostRepository postRepository;
     @Autowired
     private CommentRepository commentRepository;
+    @Autowired
+    private EmailVerificationRepository verificationRepository;
+
+    // Ca un student: înregistrare, codul din Inbox-ul demo, apoi tokenul de la /auth/verify.
+    private String registerAndVerify(String username, String email) throws Exception {
+        String verificationId = register(username, email);
+        return JsonPath.read(sendCode(verificationId, codeFromDemoInbox(verificationId))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+    }
+
+    private String register(String username, String email) throws Exception {
+        return JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"%s\",\"email\":\"%s\",\"password\":\"Test_password1\"}".formatted(username, email)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.verificationId");
+    }
+
+    // Cel mai nou email e primul; subiectul se termină cu codul.
+    private String codeFromDemoInbox(String verificationId) throws Exception {
+        String subject = JsonPath.read(mockMvc.perform(get("/api/v1/demo-inbox").param("requestId", verificationId))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$[0].subject");
+        return subject.substring(subject.length() - 6);
+    }
+
+    private ResultActions sendCode(String verificationId, String code) throws Exception {
+        ResultActions result = mockMvc.perform(post("/api/v1/auth/verify")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"verificationId\":\"%s\",\"code\":\"%s\"}".formatted(verificationId, code)));
+        // Fiecare cerere reală are cache-ul JPA ei; în test îl golim, ca următoarea să citească încercările din baza de date.
+        entityManager.flush();
+        entityManager.clear();
+        return result;
+    }
+
+    private static String wrongCode(String code) {
+        return code.equals("000000") ? "111111" : "000000";
+    }
 
     /**
      * Register a valid account.
-     * Expected result: account persists with no errors.
+     * Expected result: 201 with a verificationId and no token; the account waits for the email code.
      * @throws Exception
      */
     @Test
@@ -72,11 +119,116 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.user.username").value("test_user"))
-                .andExpect(jsonPath("$.accessToken").exists());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.verificationId").exists())
+                .andExpect(jsonPath("$.email").value("test@stud.acs.upb.ro"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist());
 
-        assertEquals("ACS", accountRepository.findByUsername("test_user").orElseThrow().getFaculty().getCode());
+        Account account = accountRepository.findByUsername("test_user").orElseThrow();
+        assertEquals("ACS", account.getFaculty().getCode());
+        assertNull(account.getEmailVerifiedAt());
+    }
+
+    /**
+     * Register, try to log in, then confirm the email with the code from the demo inbox.
+     * Expected result: login waits for the code (same verificationId, no second email), the code logs the
+     * student in, and the code cannot be used twice.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testVerifyWithTheDemoInboxCode() throws Exception {
+        String verificationId = register("new_student", "new@stud.acs.upb.ro");
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"new_student\",\"password\":\"Test_password1\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"))
+                .andExpect(jsonPath("$.verificationId").value(verificationId))
+                .andExpect(jsonPath("$.accessToken").doesNotExist());
+        mockMvc.perform(get("/api/v1/demo-inbox").param("requestId", verificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].to").value("new@stud.acs.upb.ro"));
+
+        String code = codeFromDemoInbox(verificationId);
+        sendCode(verificationId, wrongCode(code))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CODE"))
+                .andExpect(jsonPath("$.detail").value("Wrong code. You have 4 tries left."));
+        String token = JsonPath.read(sendCode(verificationId, code)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.username").value("new_student"))
+                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"new_student\",\"password\":\"Test_password1\"}"))
+                .andExpect(status().isOk());
+        sendCode(verificationId, code).andExpect(status().isNotFound());
+    }
+
+    /**
+     * Send five wrong codes, then ask for a new code.
+     * Expected result: the fifth wrong code ends the code (even the right one is refused), a new code waits a minute,
+     * and the new code works.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testFiveWrongCodesEndTheCodeUntilANewOneIsSent() throws Exception {
+        String verificationId = register("guess_user", "guess@stud.acs.upb.ro");
+        String code = codeFromDemoInbox(verificationId);
+
+        for (int left = 4; left >= 1; left--) {
+            sendCode(verificationId, wrongCode(code))
+                    .andExpect(jsonPath("$.code").value("INVALID_CODE"))
+                    .andExpect(jsonPath("$.detail").value("Wrong code. You have " + left + (left == 1 ? " try" : " tries") + " left."));
+        }
+        sendCode(verificationId, wrongCode(code))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
+        sendCode(verificationId, code)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
+
+        String resend = "{\"verificationId\":\"" + verificationId + "\"}";
+        mockMvc.perform(post("/api/v1/auth/resend-code").contentType(MediaType.APPLICATION_JSON).content(resend))
+                .andExpect(status().isTooManyRequests());
+        // Un minut mai târziu:
+        EmailVerification verification = verificationRepository.findById(UUID.fromString(verificationId)).orElseThrow();
+        verification.setSentAt(Instant.now().minusSeconds(61));
+        entityManager.flush();
+        mockMvc.perform(post("/api/v1/auth/resend-code").contentType(MediaType.APPLICATION_JSON).content(resend))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/demo-inbox").param("requestId", verificationId))
+                .andExpect(jsonPath("$.length()").value(2));
+        sendCode(verificationId, codeFromDemoInbox(verificationId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").exists());
+    }
+
+    /**
+     * Send the right code after its 15 minutes are over.
+     * Expected result: 400 CODE_EXPIRED.
+     * @throws Exception
+     */
+    @Test
+    @Transactional
+    public void testExpiredCodeIsRefused() throws Exception {
+        String verificationId = register("late_user", "late@stud.acs.upb.ro");
+        String code = codeFromDemoInbox(verificationId);
+        verificationRepository.findById(UUID.fromString(verificationId)).orElseThrow()
+                .setExpiresAt(Instant.now().minusSeconds(1));
+        entityManager.flush();
+
+        sendCode(verificationId, code)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
     }
 
     // Contul se face doar cu adresa de student UPB; facultatea vine din domeniu și apare în profil.
@@ -90,11 +242,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.code").value("EMAIL_DOMAIN_NOT_ALLOWED"));
         assertFalse(accountRepository.existsByUsername("outside_user"));
 
-        String token = JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"etti_user\",\"email\":\"etti@stud.etti.upb.ro\",\"password\":\"Test_password1\"}"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+        String token = registerAndVerify("etti_user", "etti@stud.etti.upb.ro");
 
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -106,10 +254,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     @Test
     @Transactional
     public void testLoginWithEmail() throws Exception {
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"mail_user\",\"email\":\"mail@stud.acs.upb.ro\",\"password\":\"Test_password1\"}"))
-                .andExpect(status().isOk());
+        registerAndVerify("mail_user", "mail@stud.acs.upb.ro");
 
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -134,8 +279,8 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"Case_User\",\"email\":\"Case@Stud.Acs.Upb.Ro\",\"password\":\"Test_password1\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.user.email").value("case@stud.acs.upb.ro"));
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value("case@stud.acs.upb.ro"));
 
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -164,6 +309,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
         account.setUsername("test_user");
         account.setPassword(passwordEncoder.encode("Test_password1"));
         account.setEmail("test@email.com");
+        account.setEmailVerifiedAt(Instant.now());
 
         accountRepository.save(account);
 
@@ -340,11 +486,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     @Test
     @Transactional
     public void testChangePasswordEndsOldSessions() throws Exception {
-        String oldToken = JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"lab_user\",\"email\":\"lab@stud.acs.upb.ro\",\"password\":\"Test_password1\"}"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+        String oldToken = registerAndVerify("lab_user", "lab@stud.acs.upb.ro");
 
         String newToken = JsonPath.read(mockMvc.perform(put("/api/v1/auth/me/password")
                         .header("Authorization", "Bearer " + oldToken)
@@ -367,12 +509,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
     @Test
     @Transactional
     public void testOldTokenDoesNotOpenNewAccountWithSameName() throws Exception {
-        String registration = "{\"username\":\"reused_name\",\"email\":\"%s@stud.acs.upb.ro\",\"password\":\"Test_password1\"}";
-        String oldToken = JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registration.formatted("first")))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+        String oldToken = registerAndVerify("reused_name", "first@stud.acs.upb.ro");
 
         mockMvc.perform(delete("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + oldToken)
@@ -380,10 +517,7 @@ public class AuthenticationControllerIT extends BaseIntegrationTest {
                         .content("{\"password\":\"Test_password1\"}"))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registration.formatted("second")))
-                .andExpect(status().isOk());
+        register("reused_name", "second@stud.acs.upb.ro");
 
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + oldToken))
                 .andExpect(status().isUnauthorized());

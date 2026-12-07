@@ -3,6 +3,7 @@ package com.upbunify.controller;
 import com.upbunify.annotation.RateLimit;
 import com.upbunify.config.JwtTokenProvider;
 import com.upbunify.dto.AccountDto;
+import com.upbunify.exception.EmailNotVerifiedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.mapper.AccountMapper;
@@ -10,12 +11,15 @@ import com.upbunify.model.Account;
 import com.upbunify.model.CustomUserDetails;
 import com.upbunify.service.AccountService;
 import com.upbunify.service.AuthenticationService;
+import com.upbunify.service.EmailVerificationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/auth")
@@ -26,6 +30,7 @@ public class AuthenticationController {
     private final AccountService accountService;
     private final AccountMapper accountMapper;
     private final AuthenticationService authenticationService;
+    private final EmailVerificationService emailVerificationService;
     private static final Logger LOGGER = LoggerFactory.getLogger(AuthenticationController.class);
 
     // Limita e pe IP, iar într-un laborator toți studenții ies prin același IP (NAT): 60/min încap o sală întreagă.
@@ -39,6 +44,12 @@ public class AuthenticationController {
 
         // Contul vine din autentificare: numele tastat poate avea alte litere mari decât cel salvat.
         CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
+        Account account = userDetails.getAccount();
+        // După parolă, nu în isEnabled(): Spring verifică isEnabled înaintea parolei, și atunci oricine
+        // ar afla ce conturi n-au confirmat emailul și le-ar putea trimite coduri.
+        if (account.getEmailVerifiedAt() == null) {
+            throw new EmailNotVerifiedException(emailVerificationService.start(account), account.getEmail());
+        }
         String jwt = jwtTokenProvider.generateToken(userDetails);
         AccountDto.AuthResponse authResponse = accountMapper.toAuthResponse(userDetails.getAccount(), jwt);
 
@@ -97,19 +108,37 @@ public class AuthenticationController {
     }
 
     // Limita e pe IP, iar într-un laborator toți studenții ies prin același IP (NAT): 60/min încap o sală întreagă.
+    // Fără token aici: contul intră abia după codul trimis pe email (POST /auth/verify).
+    // shortcut: un cont neconfirmat își ține numele și emailul; cine revine se loghează și primește alt cod.
+    // Cu email real, adaugă un job care șterge conturile neconfirmate după o zi.
     @RateLimit(requests = 60)
     @PostMapping("/register")
-    public ResponseEntity<AccountDto.AuthResponse> register(
+    public ResponseEntity<AccountDto.VerificationResponse> register(
             @Valid @RequestBody AccountDto.RegistrationRequest registrationRequest) {
         LOGGER.info("Registration attempt for username: {}", registrationRequest.getUsername());
 
         Account account = accountService.registerAccount(registrationRequest);
+        UUID verificationId = emailVerificationService.start(account);
 
-        UserDetails userDetails = new CustomUserDetails(account);
-        String jwt = jwtTokenProvider.generateToken(userDetails);
-        AccountDto.AuthResponse authResponse = accountMapper.toAuthResponse(account, jwt);
+        LOGGER.info("Registration successful for username: {}, waiting for the email code", account.getUsername());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new AccountDto.VerificationResponse(verificationId, account.getEmail()));
+    }
 
-        LOGGER.info("Registration successful for username: {}", account.getUsername());
-        return ResponseEntity.ok(authResponse);
+    // 5 încercări pe cod opresc ghicitul; limita pe IP ține BCrypt-ul departe de cine trimite cereri în buclă.
+    @RateLimit(requests = 30)
+    @PostMapping("/verify")
+    public ResponseEntity<AccountDto.AuthResponse> verify(@Valid @RequestBody AccountDto.VerifyRequest request) {
+        Account account = emailVerificationService.verify(request.getVerificationId(), request.getCode());
+        String jwt = jwtTokenProvider.generateToken(new CustomUserDetails(account));
+        LOGGER.info("Email confirmed for username: {}", account.getUsername());
+        return ResponseEntity.ok(accountMapper.toAuthResponse(account, jwt));
+    }
+
+    @RateLimit(requests = 30)
+    @PostMapping("/resend-code")
+    public ResponseEntity<Void> resendCode(@Valid @RequestBody AccountDto.ResendCodeRequest request) {
+        emailVerificationService.resend(request.getVerificationId());
+        return ResponseEntity.noContent().build();
     }
 }
