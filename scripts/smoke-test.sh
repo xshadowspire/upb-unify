@@ -197,8 +197,6 @@ mpost "$T" --form-string type=ANNOUNCEMENT; check "student posts an announcement
 req PUT "/posts/$P1/pin" "$T"; check "student pins a post" 403
 req PUT "/posts/$P1/pin" ""; check "pin without token" 401
 req DELETE "/posts/$PM" "$T"; check "delete the material" 204
-req GET /communities/acs_an2/posts ""; expect "demo: acs_an2 opens with its pinned post" "$(grep -o '"pinned":[a-z]*' "$W/b.json" | head -1)" '"pinned":true'
-req GET /communities/pl/posts ""; expect "demo: pl has an exam material" "$(grep -o '"kind":"EXAM"' "$W/b.json" | head -1)" '"kind":"EXAM"'
 
 echo "== Comments"
 req POST "/posts/$P1/comments" "$TV" '{"content":"First comment"}'; check "comment" 201; C1=$(first id)

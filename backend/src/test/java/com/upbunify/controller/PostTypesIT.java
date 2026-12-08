@@ -136,7 +136,8 @@ public class PostTypesIT extends BaseIntegrationTest {
     /**
      * A community with an announcement from last week, one from today and three discussions; the admin pins posts.
      * Expected result: the first page starts with the pinned post and the fresh announcement and lists every post
-     * once; a student cannot pin; a 4th pin gets 400 until one is unpinned; pinning twice changes nothing.
+     * once; a student cannot pin; pinning twice changes nothing; a 4th pin gets 400 until a pinned post is deleted;
+     * unpinning works.
      */
     @Test
     public void testPinnedPostsAndFreshAnnouncementsComeFirst() throws Exception {
@@ -167,11 +168,15 @@ public class PostTypesIT extends BaseIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("A community can have at most 3 pinned posts. Unpin one first."));
 
-        mockMvc.perform(delete("/api/v1/posts/" + first.getId() + "/pin").with(as(admin)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.pinned").value(false));
+        // A deleted post loses its Unpin button, so it must not keep one of the 3 places.
+        mockMvc.perform(delete("/api/v1/posts/" + second.getId()).with(as(admin)))
+                .andExpect(status().isNoContent());
         mockMvc.perform(put("/api/v1/posts/" + oldNews.getId() + "/pin").with(as(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pinned").value(true));
+
+        mockMvc.perform(delete("/api/v1/posts/" + first.getId() + "/pin").with(as(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pinned").value(false));
     }
 }

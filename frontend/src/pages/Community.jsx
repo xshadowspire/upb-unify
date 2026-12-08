@@ -46,7 +46,8 @@ export default function Community() {
     setLoadingMore(true);
     try {
       const page = await postsApi.byCommunity(name, nextCursor);
-      setPosts((current) => [...current, ...page.items]);
+      // An announcement that turned 7 days old since page 1 leaves the top and comes again further down: skip it.
+      setPosts((current) => [...current, ...page.items.filter((post) => !current.some((shown) => shown.id === post.id))]);
       setNextCursor(page.nextCursor);
     } catch (err) {
       setError(err.message);
