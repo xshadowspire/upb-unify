@@ -81,13 +81,15 @@ public class PermissionIT extends BaseIntegrationTest {
 
     /**
      * An ETTI student opens a post in an ACS community.
-     * Expected result: they can read it (200, faculty ACS), but voting, commenting, posting and deleting get 403.
+     * Expected result: they can read it (200, faculty ACS), but voting on the post or a comment, commenting,
+     * posting, deleting and editing the community get 403.
      */
     @Test
     public void testStudentsOfAnotherFacultyReadButDoNotParticipate() throws Exception {
         Account ana = account("perm_ana", "ACS");
         Account mihai = account("perm_mihai", "ETTI");
         Post post = acsPost(ana);
+        Comment comment = commentRepository.save(new Comment("A comment by Ana", ana, post));
 
         mockMvc.perform(get("/api/v1/posts/" + post.getId()).with(as(mihai)))
                 .andExpect(status().isOk())
@@ -103,16 +105,25 @@ public class PermissionIT extends BaseIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(mihai)))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/comments/" + comment.getId() + "/vote").with(as(mihai))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"voteType\":\"up\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/subreddits/perm_acs").with(as(mihai))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Taken over by ETTI\"}"))
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(put("/api/v1/posts/" + post.getId() + "/vote").with(as(ana))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"voteType\":\"up\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/comments/" + comment.getId() + "/vote").with(as(ana))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"voteType\":\"down\"}"))
                 .andExpect(status().isOk());
     }
 
     /**
      * The admin makes an ETTI student moderator of ACS, then removes them.
-     * Expected result: only the admin may use /admin; while appointed, the moderator sees ACS in moderatorOf and
-     * deletes another student's post and comment; after removal, deleting is forbidden again.
+     * Expected result: only the admin may use /admin; while appointed, the moderator sees ACS in moderatorOf,
+     * edits the ACS community and deletes another student's post and comment; after removal, both are forbidden again.
      */
     @Test
     public void testAdminAppointsAModeratorWhoDeletesOtherStudentsContent() throws Exception {
@@ -138,12 +149,19 @@ public class PermissionIT extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.role").value("USER"))
                 .andExpect(jsonPath("$.moderatorOf[0]").value("ACS"));
 
+        mockMvc.perform(put("/api/v1/subreddits/perm_acs").with(as(mihai))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Edited by a moderator\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Edited by a moderator"));
         mockMvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(mihai))).andExpect(status().isNoContent());
         mockMvc.perform(delete("/api/v1/comments/" + comment.getId()).with(as(mihai))).andExpect(status().isNoContent());
 
         mockMvc.perform(delete("/api/v1/admin/faculties/ACS/moderators/perm_mihai").with(as(admin)))
                 .andExpect(status().isNoContent());
         mockMvc.perform(delete("/api/v1/posts/" + second.getId()).with(as(mihai))).andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/subreddits/perm_acs").with(as(mihai))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Still a moderator?\"}"))
+                .andExpect(status().isForbidden());
     }
 
     /**
