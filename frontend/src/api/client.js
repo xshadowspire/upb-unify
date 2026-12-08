@@ -239,6 +239,15 @@ export const facultiesApi = {
   list: () => api("/faculties"),
 };
 
+// Only the admin may call these (PermissionService); the /admin page shows them.
+export const adminApi = {
+  moderators: () => api("/admin/moderators"),
+  appoint: (faculty, username) =>
+    api(`/admin/faculties/${encodeURIComponent(faculty)}/moderators/${encodeURIComponent(username)}`, { method: "PUT" }),
+  remove: (faculty, username) =>
+    api(`/admin/faculties/${encodeURIComponent(faculty)}/moderators/${encodeURIComponent(username)}`, { method: "DELETE" }),
+};
+
 // Mod demo: emailurile pe care aplicația le-ar trimite, cel mai nou primul.
 export const demoInboxApi = {
   list: (requestId) => api(`/demo-inbox?requestId=${encodeURIComponent(requestId)}`),

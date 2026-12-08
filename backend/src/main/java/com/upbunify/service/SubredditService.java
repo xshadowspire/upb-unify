@@ -24,6 +24,7 @@ public class SubredditService {
     private final AuthenticationService authenticationService;
     private final StorageService storageService;
     private final FastContentFilterService contentFilterService;
+    private final PermissionService permissionService;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SubredditService.class);
 
@@ -32,13 +33,15 @@ public class SubredditService {
                             PostRepository postRepository,
                             AuthenticationService authenticationService,
                             StorageService storageService,
-                            FastContentFilterService contentFilterService) {
+                            FastContentFilterService contentFilterService,
+                            PermissionService permissionService) {
         this.subredditRepository = subredditRepository;
         this.accountRepository = accountRepository;
         this.postRepository = postRepository;
         this.authenticationService = authenticationService;
         this.storageService = storageService;
         this.contentFilterService = contentFilterService;
+        this.permissionService = permissionService;
     }
 
     public Subreddit createSubreddit(SubredditDto.CreateSubredditRequest request) {
@@ -67,6 +70,8 @@ public class SubredditService {
         subreddit.setDescription(contentFilterService.sanitize(request.description()));
         subreddit.setIconURL(request.iconUrl());
         subreddit.setCreator(creator);
+        // Comunitatea e a facultății celui care o face; a adminului (fără facultate) e deschisă tuturor.
+        subreddit.setFaculty(creator.getFaculty());
 
         Subreddit savedSubreddit = subredditRepository.save(subreddit);
         LOGGER.info("Subreddit created successfully with name: {} by user: {}", savedSubreddit.getName(), currentUsername);
@@ -138,9 +143,10 @@ public class SubredditService {
                     return new IllegalArgumentException("Subreddit not found");
                 });
 
-        if (subreddit.getCreator() == null || !subreddit.getCreator().getId().equals(currentUser.getId())) {
-            LOGGER.warn("{} subreddit failed: user {} is not the creator of {}", action, currentUsername, name);
-            throw new ForbiddenException("Only the subreddit creator can " + action + " it");
+        boolean creator = subreddit.getCreator() != null && subreddit.getCreator().getId().equals(currentUser.getId());
+        if (!creator && !permissionService.canModerate(currentUser, subreddit)) {
+            LOGGER.warn("{} subreddit failed: user {} is neither the creator nor a moderator of {}", action, currentUsername, name);
+            throw new ForbiddenException("Only the community creator or a moderator of its faculty can " + action + " it");
         }
         return subreddit;
     }

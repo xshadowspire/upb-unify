@@ -15,7 +15,8 @@ public class SubredditMapper {
                 subreddit.getDescription(),
                 subreddit.getPostCount(),
                 subreddit.getIconURL(),
-                subreddit.getCreatedAt()
+                subreddit.getCreatedAt(),
+                subreddit.getFaculty() == null ? null : subreddit.getFaculty().getCode()
         );
     }
 }

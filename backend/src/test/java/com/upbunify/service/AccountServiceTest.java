@@ -51,6 +51,8 @@ public class AccountServiceTest {
     private FacultyService facultyService;
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
+    @Mock
+    private com.upbunify.repository.FacultyModeratorRepository facultyModeratorRepository;
 
     /**
      * Register a valid account.

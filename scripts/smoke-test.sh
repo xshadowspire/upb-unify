@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test end-to-end pe API-ul pornit local: conturi și sesiuni (refresh, logout), comunități, postări cu imagine și filtru,
-# comentarii, voturi, paginare, ștergeri, cereri simultane.
+# comentarii, voturi, permisiuni pe facultate, paginare, ștergeri, cereri simultane.
 #
 #   docker compose up -d db image-processor
 #   cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
@@ -98,7 +98,8 @@ req POST /auth/refresh "" "{\"refreshToken\":\"$NRT\"}"; check "  so does its re
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P\"}"; check "login with old password" 401
 req POST /auth/login "" "{\"username\":\"$U\",\"password\":\"$P2\"}"; check "login with new password" 200; T=$(first accessToken)
 V="smoke$RANDOM$RANDOM"; VP=$(pw)
-signup "$V" "$V@stud.etti.upb.ro" "$VP"; check "register and confirm a second user" 200; TV=$TOKEN
+# Tot de la ACS: votează și comentează la postările primului, iar asta e voie doar în aceeași facultate.
+signup "$V" "$V@stud.acs.upb.ro" "$VP"; check "register and confirm a second user" 200; TV=$TOKEN
 req POST /auth/register "" "{\"username\":\"${U^^}\",\"email\":\"x$U@stud.acs.upb.ro\",\"password\":\"$VP\"}"; check "same username in capitals" 409
 req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"${U^^}@STUD.ACS.UPB.RO\",\"password\":\"$VP\"}"; check "same email in capitals" 409
 req POST /auth/register "" "{\"username\":\"x$U\",\"email\":\"x$U@stud.acs.upb.ro\",\"password\":\"parola123\"}"; check "password without an uppercase letter" 400
@@ -184,6 +185,21 @@ expect "  reply nested under comment" "$(grep -o "\"parentId\":\"$C1\"" "$W/b.js
 req DELETE "/comments/$C2" "$T"; check "delete own comment" 204
 req GET "/comments/$C1" ""; [ "$CODE" != 200 ] && CODE=gone; check "GET /comments/{id} no longer exists" gone
 
+echo "== Faculties and permissions"
+# $C e a facultății creatorului (ACS). Postarea refuzată nu se salvează, deci $C rămâne goală și se poate șterge.
+E="smoke$RANDOM$RANDOM"; EP=$(pw)
+signup "$E" "$E@stud.etti.upb.ro" "$EP"; check "register a student from ETTI" 200; TE=$TOKEN
+req GET "/subreddits/$C" ""; expect "  the smoke community belongs to ACS" "$(first faculty)" "ACS"
+CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST "$B/posts" -H "X-Forwarded-For: $(ip)" -H "Authorization: Bearer $TE" \
+  --form-string "title=From ETTI" --form-string "content=hello" --form-string "subreddit=$C")
+check "ETTI student posts in an ACS community" 403
+req GET "/subreddits/$C" "$TE"; check "  but can read it" 200
+req GET /auth/me "$TE"; expect "  profile: role USER, moderator of nothing" "$(first role) $(grep -o '"moderatorOf":\[\]' "$W/b.json")" 'USER "moderatorOf":[]'
+req GET /admin/moderators "$TE"; check "student opens the moderator list" 403
+req PUT "/admin/faculties/ACS/moderators/$E" "$TE"; check "student appoints a moderator" 403
+req GET /admin/moderators ""; check "moderator list without login" 401
+req DELETE /auth/me "$TE" "{\"password\":\"$EP\"}"; check "delete the ETTI student" 204
+
 echo "== Deleting"
 req DELETE "/posts/$P2ID" "$T"; check "delete post" 204
 req GET "/subreddits/$F/posts" ""; expect "  deleted post left the community feed" "$(grep -c "$P2ID" "$W/b.json")" "0"
@@ -218,7 +234,7 @@ req DELETE /auth/me "$TV" "{\"password\":\"$VP\"}"; check "delete account" 204
 req GET "/subreddits/${V}c" ""; [ "$CODE" != 200 ] && CODE=gone; check "  their empty community went with them" gone
 req GET /auth/me "$TV"; check "old token stops working" 401
 req GET "/posts/$P1/comments" ""; expect "  deleted user's comment shows [deleted]" "$(grep -o '"author":"\[deleted\]"' "$W/b.json" | head -1)" '"author":"[deleted]"'
-signup "$V" "$V@stud.etti.upb.ro" "$VP"; check "sign up again with same name and email" 200; TV2=$TOKEN
+signup "$V" "$V@stud.acs.upb.ro" "$VP"; check "sign up again with same name and email" 200; TV2=$TOKEN
 req GET /auth/me "$TV"; check "old token does not open the new account" 401
 
 echo "== Cleanup"

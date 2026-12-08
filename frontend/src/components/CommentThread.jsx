@@ -7,7 +7,8 @@ const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
 // Same limit as CommentService.MAX_COMMENT_LEVEL: the API refuses replies below the 15th level.
 const MAX_LEVEL = 15;
 
-function CommentItem({ comment, level, user, freshId, onVote, onReply, onEdit, onDelete }) {
+// canReply: the viewer may take part in this post's community; canModerate: they may delete anyone's comment.
+function CommentItem({ comment, level, user, canReply, canModerate, voteLock, freshId, onVote, onReply, onEdit, onDelete }) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
   const [editing, setEditing] = useState(false);
@@ -56,25 +57,32 @@ function CommentItem({ comment, level, user, freshId, onVote, onReply, onEdit, o
       <div className="comment-actions">
         {/* A deleted comment keeps its place for the replies, but takes no votes or new replies. */}
         {!comment.deleted && (
-          <VoteBar layout="inline" score={comment.score} userVote={comment.userVote} disabled={!user} onVote={(type) => onVote(comment.id, type)} />
+          <VoteBar
+            layout="inline"
+            score={comment.score}
+            userVote={comment.userVote}
+            disabled={!user}
+            lockedReason={voteLock}
+            onVote={(type) => onVote(comment.id, type)}
+          />
         )}
-        {user && onReply && !comment.deleted && level < MAX_LEVEL && (
+        {user && canReply && onReply && !comment.deleted && level < MAX_LEVEL && (
           <button className="btn btn-ghost btn-sm" type="button" aria-expanded={replyOpen} onClick={() => setReplyOpen((v) => !v)}>
             <Reply {...small} />
             Reply
           </button>
         )}
         {mine && !editing && (
-          <>
-            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
-              <Pencil {...small} />
-              Edit
-            </button>
-            <button className="btn btn-ghost btn-sm" type="button" onClick={() => onDelete(comment.id)}>
-              <Trash2 {...small} />
-              Delete
-            </button>
-          </>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
+            <Pencil {...small} />
+            Edit
+          </button>
+        )}
+        {(mine || canModerate) && !comment.deleted && !editing && (
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => onDelete(comment.id)}>
+            <Trash2 {...small} />
+            Delete
+          </button>
         )}
       </div>
       {replyOpen && (
@@ -118,6 +126,9 @@ function CommentItem({ comment, level, user, freshId, onVote, onReply, onEdit, o
               comment={child}
               level={level + 1}
               user={user}
+              canReply={canReply}
+              canModerate={canModerate}
+              voteLock={voteLock}
               freshId={freshId}
               onVote={onVote}
               onReply={onReply}

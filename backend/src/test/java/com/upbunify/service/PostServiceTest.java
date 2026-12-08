@@ -55,6 +55,8 @@ public class PostServiceTest {
     @Mock
     private AccountRepository accountRepository;
     @Mock
+    private PermissionService permissionService;
+    @Mock
     private PostVoteRepository postVoteRepository;
     @Mock
     private CommentRepository commentRepository;
@@ -104,7 +106,6 @@ public class PostServiceTest {
         mockPost.setSubreddit(mockSubreddit);
 
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
-        when(subredditRepository.existsByName("test_sub")).thenReturn(true);
         when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(mockSubreddit));
         when(postRepository.save(any(Post.class))).thenReturn(mockPost);
 
@@ -146,7 +147,6 @@ public class PostServiceTest {
         String imageUrl = "https://bucket.s3.eu-central-1.amazonaws.com/images/photo.jpg";
 
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(mockAccount));
-        when(subredditRepository.existsByName("test_sub")).thenReturn(true);
         when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(mockSubreddit));
         when(imageOptimizationService.downscaleForFiltering(image)).thenReturn(imageBytes);
         when(imageEditService.applyFilter(imageBytes, 2)).thenReturn(imageBytes);
@@ -185,8 +185,9 @@ public class PostServiceTest {
                 "image", "photo.jpg", "image/jpeg", imageBytes);
         OptimizedImageResult optimizedImage = new OptimizedImageResult(imageBytes, imageBytes.length, "image/jpeg");
 
-        // Contul și comunitatea se încarcă abia după upload, deci aici nu se ajunge la ele.
-        when(subredditRepository.existsByName("test_sub")).thenReturn(true);
+        // Comunitatea și contul se verifică înaintea pozei (PermissionService); postarea nu se mai salvează.
+        when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(new Subreddit()));
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(new Account()));
         when(imageOptimizationService.downscaleForFiltering(image)).thenReturn(imageBytes);
         when(imageOptimizationService.optimize(imageBytes, "image/jpeg", imageBytes.length)).thenReturn(optimizedImage);
         when(imageUploadService.upload(any(), eq((long) imageBytes.length), eq("image/jpeg"), eq(".jpg")))
@@ -216,9 +217,8 @@ public class PostServiceTest {
         MockMultipartFile image = new MockMultipartFile("image", "photo.jpg", "image/jpeg", imageBytes);
         String imageUrl = "https://cdn.example/images/photo.jpg";
 
-        when(subredditRepository.existsByName("test_sub")).thenReturn(true);
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(new Account()));
-        when(subredditRepository.findByName("test_sub")).thenReturn(Optional.empty());
+        when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(new Subreddit()), Optional.empty());
         when(imageOptimizationService.downscaleForFiltering(image)).thenReturn(imageBytes);
         when(imageOptimizationService.optimize(imageBytes, "image/jpeg", imageBytes.length))
                 .thenReturn(new OptimizedImageResult(imageBytes, imageBytes.length, "image/jpeg"));
@@ -241,7 +241,7 @@ public class PostServiceTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> postService.createPost("Test post", "content", "test_user", "missing_sub", image, null));
-        verifyNoInteractions(imageOptimizationService, imageUploadService, transactionManager);
+        verifyNoInteractions(imageOptimizationService, imageUploadService, aiService);
     }
 
     /**

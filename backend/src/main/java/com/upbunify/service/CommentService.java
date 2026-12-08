@@ -19,9 +19,6 @@ import com.upbunify.repository.VoteRepository;
 import com.upbunify.util.TextFormatterUtil;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +51,7 @@ public class CommentService {
     private final FastContentFilterService contentFilterService;
     private final AiService aiService;
     private final AuthenticationService authenticationService;
+    private final PermissionService permissionService;
     private final TransactionTemplate transactionTemplate;
 
     public CommentService(CommentRepository commentRepository,
@@ -63,6 +61,7 @@ public class CommentService {
                           FastContentFilterService contentFilterService,
                           AiService aiService,
                           AuthenticationService authenticationService,
+                          PermissionService permissionService,
                           PlatformTransactionManager transactionManager) {
         this.commentRepository = commentRepository;
         this.voteRepository = voteRepository;
@@ -71,18 +70,22 @@ public class CommentService {
         this.contentFilterService = contentFilterService;
         this.aiService = aiService;
         this.authenticationService = authenticationService;
+        this.permissionService = permissionService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     // Fără @Transactional: cenzura AI poate dura secunde, deci rulează înainte de orice acces la baza de date
     // și nu ține ocupată o conexiune.
     public CommentResponse createComment(UUID postId, CreateCommentRequest request) {
-        String censoredContent = censoredComment(request.content());
+        String formattedContent = formattedComment(request.content());
+        // Cine nu poate comenta aici (altă facultate) e refuzat înainte să consume un apel AI.
+        transactionTemplate.executeWithoutResult(status ->
+                permissionService.requireParticipation(requireCurrentAccount(), findPost(postId).getSubreddit()));
+        String censoredContent = aiService.censorText(formattedContent);
 
         return transactionTemplate.execute(status -> {
             Account author = requireCurrentAccount();
-            Post post = postRepository.findById(postId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Post not found: " + postId));
+            Post post = findPost(postId);
             if (post.isDeleted()) {
                 throw new IllegalArgumentException("Comments cannot be added to a deleted post");
             }
@@ -128,10 +131,15 @@ public class CommentService {
     }
 
     private String censoredComment(String content) {
+        return aiService.censorText(formattedComment(content));
+    }
+
+    // Fără AI și fără baza de date: un text prea lung e refuzat înainte de orice altceva.
+    private String formattedComment(String content) {
         // Filtrul înaintea formatării: /b{...} transformă literele în alte caractere, pe care filtrul nu le mai vede.
         String formattedContent = TextFormatterUtil.formatText(contentFilterService.sanitize(content.trim()));
         TextFormatterUtil.requireMaxLength(formattedContent, MAX_COMMENT_LENGTH, "Comment");
-        return aiService.censorText(formattedContent);
+        return formattedContent;
     }
 
     private Comment findOwnComment(UUID commentId, Account account) {
@@ -151,10 +159,11 @@ public class CommentService {
     public void deleteComment(UUID commentId) {
         Account currentAccount = requireCurrentAccount();
         Comment comment = findComment(commentId);
-        if (!comment.isAuthoredBy(currentAccount) && !currentAuthenticationIsAdmin()) {
+        if (!comment.isAuthoredBy(currentAccount)
+                && !permissionService.canModerate(currentAccount, comment.getPost().getSubreddit())) {
             LOGGER.warn("Unauthorized comment deletion for ID: {} by account ID: {}",
                     commentId, currentAccount.getId());
-            throw new AccessDeniedException("Only the comment author or an administrator can delete it");
+            throw new AccessDeniedException("Only the comment author or a moderator of its faculty can delete it");
         }
         if (!comment.isDeleted()) {
             comment.softDelete();
@@ -169,6 +178,10 @@ public class CommentService {
         Comment comment = findComment(commentId);
         if (comment.isDeleted()) {
             throw new IllegalArgumentException("Deleted comments cannot be voted on");
+        }
+        // Ca la postări: doar votul nou se verifică, un vot vechi se poate retrage oricând.
+        if (!"none".equals(request.voteType())) {
+            permissionService.requireParticipation(currentAccount, comment.getPost().getSubreddit());
         }
 
         CommentVote existingVote = voteRepository
@@ -269,14 +282,9 @@ public class CommentService {
                         "Authenticated account no longer exists"));
     }
 
-    private boolean currentAuthenticationIsAdmin() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null) {
-            return false;
-        }
-        return authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority -> "ROLE_ADMIN".equals(authority) || "ADMIN".equals(authority));
+    private Post findPost(UUID postId) {
+        return postRepository.findById(postId)
+                .orElseThrow(() -> new ResourceNotFoundException("Post not found: " + postId));
     }
 
     /** Nivelul comentariului (1 = de sus); urcă cel mult până la limită, deci face cel mult MAX_COMMENT_LEVEL citiri. */

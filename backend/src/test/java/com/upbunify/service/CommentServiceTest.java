@@ -59,6 +59,8 @@ public class CommentServiceTest {
     @Mock
     private AccountRepository accountRepository;
     @Mock
+    private PermissionService permissionService;
+    @Mock
     private FastContentFilterService contentFilterService;
     @Mock
     private SecurityContext securityContext;

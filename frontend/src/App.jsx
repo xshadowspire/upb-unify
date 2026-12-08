@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import Layout from "./components/Layout";
 import { AuthProvider } from "./context/AuthContext";
+import Admin from "./pages/Admin";
 import Communities from "./pages/Communities";
 import Community from "./pages/Community";
 import CreateCommunity from "./pages/CreateCommunity";
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="/submit" element={<CreatePost />} />
             <Route path="/post/:id" element={<PostDetail />} />
             <Route path="/profile" element={<Profile />} />
+            <Route path="/admin" element={<Admin />} />
             <Route path="/r/:name" element={<CommunityRedirect />} />
             <Route path="*" element={<NotFound />} />
           </Route>

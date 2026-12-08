@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
-import { LogOut } from "lucide-react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { LogOut, ShieldCheck } from "lucide-react";
 import { authApi, setSession } from "../api/client";
 import { Alert, Avatar } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { PASSWORD_HINT, passwordProblem } from "../utils/password";
+import { isAdmin } from "../utils/permissions";
 
 export default function Profile() {
   const { user, loading, setUser, logout } = useAuth();
@@ -80,8 +81,16 @@ export default function Profile() {
             <span>{user.username}</span>
             <span>{user.email}</span>
             {user.faculty && <span title={user.faculty.name}>{user.faculty.code}</span>}
+            {user.moderatorOf?.length > 0 && <span>Moderator of {user.moderatorOf.join(", ")}</span>}
           </div>
         </div>
+        {/* On a phone the account menu is hidden, so the admin reaches /admin from here. */}
+        {isAdmin(user) && (
+          <Link className="btn btn-secondary" to="/admin">
+            <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />
+            Admin
+          </Link>
+        )}
         <button
           className="btn btn-secondary"
           type="button"

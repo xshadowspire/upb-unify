@@ -192,7 +192,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 | `faculties` | `id` (ordinea din §5.3), `code` (`ACS`), `slug` (`acs`), `name` | ✅ V6, cu cele 15 facultăți (§5.3) |
 | `faculty_email_domains` | `domain` (`stud.acs.upb.ro`, cheie primară), `faculty_id` | ✅ V6; o facultate poate avea mai multe domenii. Un domeniu se dezactivează ștergându-i rândul |
 | `users` | `id`, `username`, `email`, `password_hash`, `display_name`, `avatar_key`, `faculty_id`, `role` (`STUDENT`/`ADMIN`), `status` (`PENDING_VERIFICATION`/`ACTIVE`/`SUSPENDED`/`DELETED`), `suspended_until`, `email_verified_at`, `study_year` (`1–4`, `M1`, `M2`), `locale` (`ro`/`en`), `theme` (`light`/`dark`/`system`), `created_at`, `deleted_at` | Înlocuiește `accounts`. `MODERATOR` nu e o coloană: se deduce din `faculty_moderators` |
-| `faculty_moderators` | `faculty_id`, `user_id`, `appointed_by`, `created_at` | PK compus; moderatorul acoperă și sub-comunitățile |
+| `faculty_moderators` | `faculty_id`, `user_id`, `appointed_by`, `created_at` | PK compus; moderatorul acoperă și sub-comunitățile. ✅ V10, cu `account_id` în loc de `user_id`; rândurile pleacă la ștergerea contului |
 | `email_verifications` | `id`, `user_id`, `purpose` (`VERIFY_EMAIL`/`RESET_PASSWORD`), `code_hash`, `expires_at`, `attempts`, `consumed_at`, `created_at` | Codul nu se salvează în clar. ✅ V7, mai simplu: `id` (= `verificationId`), `account_id` (unic), `code_hash`, `attempts`, `sent_at`, `expires_at`; doar pentru verificarea emailului, rândul se șterge după cod. `purpose` vine cu resetarea parolei |
 | `demo_inbox_messages` | `id`, `request_id`, `to_email`, `subject`, `body`, `created_at` | ✅ V7. Mereu activ: `app.mail.provider` vine odată cu `SmtpMailSender` |
 | `refresh_tokens` | `id`, `user_id`, `token_hash`, `expires_at`, `revoked_at`, `replaced_by` | Rotație la fiecare refresh; revocare la logout/suspendare. ✅ V9, mai simplu: cheia e `token_hash` (SHA-256 al tokenului), plus `account_id`, `created_at`, `expires_at`, `used_at`. Un token se folosește o singură dată. Folosit din nou în primul minut (F5 în timpul cererii, Wi-Fi pierdut), primește alt token; mai târziu, înseamnă că a fost copiat și șterge toate sesiunile contului. Logout-ul, parola nouă și ștergerea contului șterg rândurile, deci nu trebuie `revoked_at`/`replaced_by`. Rândurile expirate ale unui cont pleacă la următorul lui login |
@@ -201,7 +201,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 
 | Tabel | Coloane principale | Note |
 |---|---|---|
-| `communities` | `id`, `faculty_id`, `parent_id` (null = comunitatea principală a facultății), `kind` (`FACULTY`/`YEAR`/`COURSE`/`CLUB`/`GENERAL`), `slug`, `name`, `description`, `icon_key`, `banner_key`, `created_by`, `post_count`, `follower_count`, `archived_at`, `created_at` | Maximum 2 niveluri (facultate → sub-comunitate). `UNIQUE(faculty_id, slug)` |
+| `communities` | `id`, `faculty_id`, `parent_id` (null = comunitatea principală a facultății), `kind` (`FACULTY`/`YEAR`/`COURSE`/`CLUB`/`GENERAL`), `slug`, `name`, `description`, `icon_key`, `banner_key`, `created_by`, `post_count`, `follower_count`, `archived_at`, `created_at` | Maximum 2 niveluri (facultate → sub-comunitate). `UNIQUE(faculty_id, slug)`. ✅ V10 adaugă doar `subreddits.faculty_id`: facultatea creatorului; null (comunitate făcută de admin sau de un cont fără email UPB) = deschisă tuturor, moderată doar de admin |
 | `community_follows` | `community_id`, `user_id`, `created_at` | Pentru feed și notificări; poți urmări și comunități din alte facultăți |
 | `posts` | `id`, `community_id`, `author_id`, `type` (`DISCUSSION`/`ANNOUNCEMENT`/`MATERIAL`), `title`, `body` (Markdown), `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `pinned_at`, `pinned_by`, `score`, `comment_count`, `ai_summary`, `created_at`, `updated_at`, `edited_at`, `deleted_at` | `score` și `comment_count` sunt denormalizate și se actualizează în aceeași tranzacție cu votul/comentariul. Plus `ai_status`, `ai_checked_at` (§9.3) |
 | `material_details` | `post_id` (PK), `course_name`, `study_year`, `semester` (1/2), `material_kind` (`CURS`/`LABORATOR`/`SEMINAR`/`EXAMEN`/`ALTELE`) | Doar pentru `type = MATERIAL`; alimentează biblioteca de materiale |
@@ -256,7 +256,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 | Acțiune | Vizitator | Student (altă facultate) | Student (facultatea comunității) | Moderator (facultatea) | Admin |
 |---|:-:|:-:|:-:|:-:|:-:|
 | Vede landing page | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Vede comunități, postări, materiale | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Vede comunități, postări, materiale | ❌ (până în Faza 5: ✅, decis pe 7 decembrie, ca demo-ul să se poată vedea fără cont) | ✅ | ✅ | ✅ | ✅ |
 | Urmărește o comunitate | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Raportează o postare sau un comentariu | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Postează o discuție sau un material | ❌ | ❌ | ✅ | ✅ | ✅ |
@@ -273,18 +273,21 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 
 - Un cont `PENDING_VERIFICATION` se poate loga, dar e redirecționat la verificare și nu are acces la conținut. Construit (V7): login-ul cu parola corectă răspunde `403 EMAIL_NOT_VERIFIED`, iar contul nu primește token până la cod (§8.1).
 - Un cont `SUSPENDED` poate citi, dar nu poate participa până la `suspended_until`.
-- Rolul de moderator se verifică prin `faculty_moderators`, cu cache Caffeine de 1 minut.
+- Rolul de moderator se verifică prin `faculty_moderators`, cu cache Caffeine de 1 minut. Construit (V10): fără cache, o căutare pe cheia primară, deci numirea și scoaterea au efect imediat.
+- Construit în Faza 2 (partea 4): participarea pe facultate, moderatorii numiți de admin pe pagina `/admin`, ștergerea de către moderator sau admin (apare tot ca `[deleted]`) și editarea comunităților facultății. Anunțurile, fixarea, ascunderea și restaurarea vin cu tipurile de postare (Faza 3) și cu moderarea (Faza 4).
 - Rolul `ADMIN` nu se poate obține din interfață; se setează direct în DB sau prin seed.
 
 ### 6.2 Implementare
 
 ```java
 // în servicii, nu în controllere
-permissionService.requireParticipation(currentUser, community);  // aruncă NOT_FACULTY_MEMBER
-permissionService.requireModerator(currentUser, community.getFacultyId());
+permissionService.requireParticipation(account, community);  // 403 FORBIDDEN: „Only ACS students can ...”
+if (!author && !permissionService.canModerate(account, community)) throw new ForbiddenException(...);
 ```
 
 În controllere se poate folosi și `@PreAuthorize("@perm.canModerate(#slug)")` pentru claritate, dar verificarea care contează e cea din serviciu.
+
+Construit: `PermissionService` (`isAdmin`, `canParticipate`, `canModerate`, `requireParticipation`, `requireAdmin`) e chemat din `PostService`, `PostVoteService`, `CommentService`, `SubredditService` și `ModeratorService`. Postarea și comentariul se verifică înaintea pozei și a AI-ului. Retragerea unui vot vechi (`none`) nu se verifică. Frontend-ul are aceleași reguli în `utils/permissions.js`, doar ca să știe ce butoane arată (`/auth/me` dă `role` și `moderatorOf`, postările și comunitățile dau `faculty`).
 
 ---
 
@@ -325,6 +328,7 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 | | `GET /mod/{facultySlug}/log` | moderator |
 | **Admin** | `GET/POST/PATCH /admin/faculties` · `…/domains` | admin |
 | | `PUT/DELETE /admin/faculties/{id}/moderators/{userId}` | admin |
+| | ✅ `GET /admin/moderators` · `PUT/DELETE /admin/faculties/{cod}/moderators/{username}` → `204` (construit așa, cu codul și numele, pentru pagina `/admin`) | admin |
 | | `GET /admin/users?q=` · `POST /admin/users/{id}/suspend\|unsuspend` | admin |
 | | `GET /admin/audit-log` | admin |
 | **Health** | `GET /actuator/health` | public (pentru monitorizare) |
@@ -583,7 +587,7 @@ Pachetele `upb-unify-backend` și `upb-unify-image-processor` din GHCR se fac pu
 ### 12.3 Variabile de mediu (backend)
 
 ```dotenv
-SPRING_PROFILES_ACTIVE=prod            # + ",demo" pentru contul de admin și comunitățile de exemplu
+SPRING_PROFILES_ACTIVE=demo            # contul de admin și comunitățile de exemplu; nu există profil prod (fără variabilă: default)
 ADMIN_PASSWORD=…                       # doar cu profilul demo: parola contului admin (ADMIN_USERNAME, implicit admin), pusă din nou la fiecare pornire
 DB_URL=jdbc:postgresql://<pooler-host>:5432/postgres?sslmode=require
 DB_USER=postgres.<project-ref>
@@ -637,7 +641,7 @@ flowchart LR
 |---|---|---|
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
 | **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
-| **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. ✅ Refresh tokens și logout (V9, §11). ✅ Contul de admin și datele demo (profilul `demo`, §5.3). Urmează: `PermissionService` | Doar studenți UPB, cu facultatea setată automat |
+| **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. ✅ Refresh tokens și logout (V9, §11). ✅ Contul de admin și datele demo (profilul `demo`, §5.3). ✅ `PermissionService` (V10, §6): postezi, comentezi și votezi doar la facultatea ta, moderatori numiți de admin pe `/admin`. Anunțurile vin în Faza 3, cu tipurile de postare | Doar studenți UPB, cu facultatea setată automat |
 | **3. Comunități și postări** | Ierarhia de comunități, urmăriri, cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |

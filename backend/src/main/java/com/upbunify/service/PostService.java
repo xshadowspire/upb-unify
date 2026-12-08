@@ -65,6 +65,7 @@ public class PostService {
     private final Executor imageThreadPool;
     private final FastContentFilterService contentFilterService;
     private final AiService aiService;
+    private final PermissionService permissionService;
     private final TransactionTemplate transactionTemplate;
 
     public PostService(PostRepository postRepository,
@@ -77,6 +78,7 @@ public class PostService {
                        ImageEditService imageEditService,
                        @Qualifier("imageThreadPool") Executor imageThreadPool,
                        FastContentFilterService contentFilterService, AiService aiService,
+                       PermissionService permissionService,
                        PlatformTransactionManager transactionManager) {
         this.postRepository = postRepository;
         this.subredditRepository = subredditRepository;
@@ -89,6 +91,7 @@ public class PostService {
         this.imageThreadPool = imageThreadPool;
         this.contentFilterService = contentFilterService;
         this.aiService = aiService;
+        this.permissionService = permissionService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -103,10 +106,11 @@ public class PostService {
         String formattedTitle = TextFormatterUtil.formatText(contentFilterService.sanitize(title));
         TextFormatterUtil.requireMaxLength(formattedTitle, MAX_TITLE_LENGTH, "Title");
         String formattedContent = TextFormatterUtil.formatText(contentFilterService.sanitize(content));
-        if (!subredditRepository.existsByName(subredditName)) {
-            LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
-            throw new IllegalArgumentException("Subreddit not found");
-        }
+        // Cine nu poate posta în comunitate (altă facultate) e refuzat înainte să urce o poză sau să consume AI.
+        transactionTemplate.executeWithoutResult(status -> {
+            Subreddit subreddit = findSubreddit(subredditName);
+            permissionService.requireParticipation(findAuthor(authorUsername), subreddit);
+        });
 
         CompletableFuture<OptimizedImageResult> compressionFuture = null;
         if (image != null && !image.isEmpty()) {
@@ -137,16 +141,8 @@ public class PostService {
         Post savedPost;
         try {
             savedPost = transactionTemplate.execute(status -> {
-                Account author = accountRepository.findByUsername(authorUsername)
-                        .orElseThrow(() -> {
-                            LOGGER.warn("Create post failed: author not found with username: {}", authorUsername);
-                            return new IllegalArgumentException("Author not found");
-                        });
-                Subreddit subreddit = subredditRepository.findByName(subredditName)
-                        .orElseThrow(() -> {
-                            LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
-                            return new IllegalArgumentException("Subreddit not found");
-                        });
+                Account author = findAuthor(authorUsername);
+                Subreddit subreddit = findSubreddit(subredditName);
 
                 // Fără imagine filtrul nu s-a aplicat pe nimic, deci nu-l salvăm.
                 Post post = new Post(censoredTitle, postContent, author, subreddit, imageUrl, imageUrl == null ? null : filter);
@@ -163,6 +159,22 @@ public class PostService {
 
         LOGGER.info("Post created successfully with ID: {} in subreddit: {} by author: {}", savedPost.getId(), subredditName, authorUsername);
         return savedPost;
+    }
+
+    private Account findAuthor(String authorUsername) {
+        return accountRepository.findByUsername(authorUsername)
+                .orElseThrow(() -> {
+                    LOGGER.warn("Create post failed: author not found with username: {}", authorUsername);
+                    return new IllegalArgumentException("Author not found");
+                });
+    }
+
+    private Subreddit findSubreddit(String subredditName) {
+        return subredditRepository.findByName(subredditName)
+                .orElseThrow(() -> {
+                    LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
+                    return new IllegalArgumentException("Subreddit not found");
+                });
     }
 
     @Transactional(readOnly = true)
@@ -270,10 +282,12 @@ public class PostService {
                     return new ResourceNotFoundException("Post not found: " + id);
                 });
 
-        if (post.getAuthor() == null || !currentUsername.equals(post.getAuthor().getUsername())) {
+        boolean author = post.getAuthor() != null && currentUsername.equals(post.getAuthor().getUsername());
+        if (!author && !permissionService.canModerate(
+                accountRepository.findByUsername(currentUsername).orElse(null), post.getSubreddit())) {
             LOGGER.warn(
-                    "Delete post failed: user '{}' is not the author of post ID: {}", currentUsername, id);
-            throw new ForbiddenException("Only the post author can delete it");
+                    "Delete post failed: user '{}' is neither the author nor a moderator of post ID: {}", currentUsername, id);
+            throw new ForbiddenException("Only the post author or a moderator of its faculty can delete it");
         }
 
         if (postRepository.softDeleteIfLive(id, Instant.now()) == 1) {
@@ -441,7 +455,9 @@ public class PostService {
                 userVote,
                 post.getCreatedAt() != null ? post.getCreatedAt().toString() : null,
                 post.getUpdatedAt() != null ? post.getUpdatedAt().toString() : null,
-                post.isDeleted()
+                post.isDeleted(),
+                post.getSubreddit() != null && post.getSubreddit().getFaculty() != null
+                        ? post.getSubreddit().getFaculty().getCode() : null
         );
     }
 

@@ -116,7 +116,7 @@ export default function Home() {
             <PostList
               posts={visible}
               loading={loading}
-              canVote={Boolean(user)}
+              user={user}
               onVote={vote}
               empty={empty}
               nextCursor={nextCursor}

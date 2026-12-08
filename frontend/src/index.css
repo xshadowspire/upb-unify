@@ -742,6 +742,19 @@
     color: var(--primary);
   }
 
+  /* Another faculty's community: the arrow stays focusable (its label says why) but does not invite a click. */
+  .vote-btn[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .vote-btn[aria-disabled="true"]:hover,
+  .vote-btn[aria-disabled="true"]:active {
+    background: transparent;
+    color: var(--muted-foreground);
+    transform: none;
+  }
+
   .vote-btn.is-up {
     color: var(--primary);
   }

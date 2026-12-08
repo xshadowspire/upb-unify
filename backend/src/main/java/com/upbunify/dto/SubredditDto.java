@@ -22,6 +22,8 @@ public class SubredditDto {
         private long postCount;
         private String iconUrl;
         private Instant createdAt;
+        /** Codul facultății (ACS); null = deschisă tuturor studenților. */
+        private String faculty;
     }
 
     public record CreateSubredditRequest(

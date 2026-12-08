@@ -45,6 +45,12 @@ public class Subreddit {
     @OnDelete(action = org.hibernate.annotations.OnDeleteAction.CASCADE)
     private Account creator;
 
+    // Postează, comentează și votează doar studenții ei (PermissionService). Null: deschisă tuturor, moderată de admin.
+    // Eager: sunt doar 15 facultăți, iar lista de comunități se mapează după ce tranzacția s-a închis.
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "faculty_id")
+    private Faculty faculty;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
@@ -53,6 +59,7 @@ public class Subreddit {
         setName(name);
         this.description = description;
         this.creator = creator;
+        this.faculty = creator.getFaculty();
     }
 
 }
