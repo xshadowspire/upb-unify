@@ -5,7 +5,9 @@ import com.upbunify.dto.PostDto;
 import com.upbunify.dto.UpdatePostRequest;
 import com.upbunify.dto.VoteRequest;
 import com.upbunify.dto.VoteResponse;
+import com.upbunify.model.MaterialDetails;
 import com.upbunify.model.Post;
+import com.upbunify.model.PostType;
 import com.upbunify.service.AuthenticationService;
 import com.upbunify.service.PostService;
 import com.upbunify.service.PostVoteService;
@@ -84,7 +86,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS"
+                false, "ACS", PostType.DISCUSSION, false, null
         );
 
         List<PostDto.PostResponse> mockResponseList = new ArrayList<>();
@@ -131,7 +133,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS"
+                false, "ACS", PostType.DISCUSSION, false, null
         );
 
         List<PostDto.PostResponse> mockResponseList = new ArrayList<>();
@@ -174,7 +176,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS"
+                false, "ACS", PostType.DISCUSSION, false, null
         );
 
         when(postService.getPostById(postId)).thenReturn(mockPost);
@@ -214,7 +216,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS"
+                false, "ACS", PostType.DISCUSSION, false, null
         );
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
@@ -223,7 +225,9 @@ public class PostControllerTest {
                 "test_user",
                 "test_sub",
                 null,
-                null)).thenReturn(mockPost);
+                null,
+                PostType.DISCUSSION,
+                new MaterialDetails(null, null, null, null))).thenReturn(mockPost);
         when(postService.toPostResponses(List.of(mockPost), "test_user")).thenReturn(List.of(response));
 
         mockMvc.perform(multipart("/api/v1/posts")
@@ -266,7 +270,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS"
+                false, "ACS", PostType.DISCUSSION, false, null
         );
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");

@@ -1,5 +1,8 @@
 package com.upbunify.dto;
 
+import com.upbunify.model.MaterialDetails;
+import com.upbunify.model.PostType;
+
 import java.util.UUID;
 
 public class PostDto {
@@ -21,6 +24,10 @@ public class PostDto {
             String updatedAt,
             boolean deleted,
             // Codul facultății comunității (ACS); null = deschisă tuturor. Frontend-ul arată după el butoanele.
-            String faculty
+            String faculty,
+            PostType type,
+            boolean pinned,
+            // Doar la MATERIAL: { courseName, studyYear, semester, kind }.
+            MaterialDetails material
     ) {}
 }

@@ -2,8 +2,10 @@ package com.upbunify.repository;
 
 import com.upbunify.model.CommunityKind;
 import com.upbunify.model.Subreddit;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -35,6 +37,11 @@ public interface SubredditRepository extends JpaRepository<Subreddit, UUID> {
     List<Subreddit> findByCreator_Username(String username);
 
     Optional<Subreddit> findByFaculty_IdAndKind(Short facultyId, CommunityKind kind);
+
+    /** SELECT ... FOR UPDATE: doi moderatori care fixează în același timp se așteaptă unul pe altul. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Subreddit s WHERE s.id = :id")
+    Optional<Subreddit> lockById(@Param("id") UUID id);
 
     /** Un singur UPDATE, ca două postări simultane să nu-și piardă una alteia incrementul. */
     @Modifying(flushAutomatically = true)

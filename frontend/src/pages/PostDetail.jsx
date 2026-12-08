@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, MessageCircle, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, MessageCircle, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { commentsApi, postsApi } from "../api/client";
 import CommentThread, { countComments } from "../components/CommentThread";
-import { PostImage } from "../components/PostCard";
+import { PostBadges, PostImage } from "../components/PostCard";
 import VoteBar from "../components/VoteBar";
 import { Alert, CommunityCode, TimeAgo, commentsLabel } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { canModerate, canParticipate, participationLock } from "../utils/permissions";
+import { MATERIAL_KINDS } from "../utils/posts";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
 
@@ -61,6 +62,10 @@ export default function PostDetail() {
     setEditing(false);
   });
 
+  const togglePin = act(async () => {
+    setPost(await (post.pinned ? postsApi.unpin(id) : postsApi.pin(id)));
+  });
+
   const removePost = act(async () => {
     if (!window.confirm("Delete this post? It will show as [deleted] and its comments stay. This cannot be undone.")) return;
     await postsApi.remove(id);
@@ -109,6 +114,7 @@ export default function PostDetail() {
       <article className="panel panel-pad">
         <div className="meta">
           <CommunityCode name={post.community} />
+          <PostBadges post={post} />
           <span className="author">{post.author}</span>
           <TimeAgo value={post.createdAt} />
         </div>
@@ -138,6 +144,26 @@ export default function PostDetail() {
             {post.content ? <p className="prose-body mt-4">{post.content}</p> : null}
           </>
         )}
+        {post.material && (
+          <dl className="material-grid mt-5">
+            <div>
+              <dt>Course</dt>
+              <dd>{post.material.courseName}</dd>
+            </div>
+            <div>
+              <dt>Year</dt>
+              <dd>{post.material.studyYear}</dd>
+            </div>
+            <div>
+              <dt>Semester</dt>
+              <dd>{post.material.semester}</dd>
+            </div>
+            <div>
+              <dt>Kind</dt>
+              <dd>{MATERIAL_KINDS[post.material.kind]}</dd>
+            </div>
+          </dl>
+        )}
         <PostImage post={post} />
         <div className="mt-6 flex flex-wrap items-center gap-2">
           {!post.deleted && (
@@ -149,6 +175,13 @@ export default function PostDetail() {
           </a>
           {(mine || (moderator && !post.deleted)) && !editing && (
             <div className="ml-auto flex gap-1">
+              {/* Pinned posts open the community's page; at most 3 per community. */}
+              {moderator && !post.deleted && (
+                <button className="btn btn-ghost btn-sm" type="button" onClick={togglePin}>
+                  {post.pinned ? <PinOff {...small} /> : <Pin {...small} />}
+                  {post.pinned ? "Unpin" : "Pin"}
+                </button>
+              )}
               {mine && (
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
                   <Pencil {...small} />

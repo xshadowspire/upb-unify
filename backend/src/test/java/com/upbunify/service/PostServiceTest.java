@@ -5,7 +5,10 @@ import com.upbunify.dto.PostDto;
 import com.upbunify.dto.UpdatePostRequest;
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.model.Account;
+import com.upbunify.model.MaterialDetails;
+import com.upbunify.model.MaterialKind;
 import com.upbunify.model.Post;
+import com.upbunify.model.PostType;
 import com.upbunify.model.PostVote;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.*;
@@ -115,6 +118,8 @@ public class PostServiceTest {
                 "test_user",
                 "test_sub",
                 null,
+                null,
+                PostType.DISCUSSION,
                 null
         );
 
@@ -161,7 +166,9 @@ public class PostServiceTest {
                 "test_user",
                 "test_sub",
                 image,
-                2
+                2,
+                PostType.DISCUSSION,
+                null
         );
 
         assertEquals(imageUrl, createdPost.getImageUrl());
@@ -200,6 +207,8 @@ public class PostServiceTest {
                         "test_user",
                         "test_sub",
                         image,
+                        null,
+                        PostType.DISCUSSION,
                         null
                 ));
 
@@ -226,7 +235,7 @@ public class PostServiceTest {
                 .thenReturn(imageUrl);
 
         assertThrows(IllegalArgumentException.class,
-                () -> postService.createPost("Test post", "content", "test_user", "test_sub", image, null));
+                () -> postService.createPost("Test post", "content", "test_user", "test_sub", image, null, PostType.DISCUSSION, null));
         verify(imageUploadService).delete(imageUrl);
         verify(postRepository, never()).save(any(Post.class));
     }
@@ -240,7 +249,7 @@ public class PostServiceTest {
         MockMultipartFile image = new MockMultipartFile("image", "photo.jpg", "image/jpeg", new byte[]{1, 2, 3, 4});
 
         assertThrows(IllegalArgumentException.class,
-                () -> postService.createPost("Test post", "content", "test_user", "missing_sub", image, null));
+                () -> postService.createPost("Test post", "content", "test_user", "missing_sub", image, null, PostType.DISCUSSION, null));
         verifyNoInteractions(imageOptimizationService, imageUploadService, aiService);
     }
 
@@ -299,7 +308,7 @@ public class PostServiceTest {
         assertTrue(page.items().isEmpty());
         assertNull(page.nextCursor());
         verify(postRepository).findSubredditFeedPage(
-                eq("test_sub"), any(), any(), eq(PageRequest.of(0, PostService.MAX_PAGE_SIZE + 1)));
+                eq("test_sub"), any(), any(), any(), eq(PageRequest.of(0, PostService.MAX_PAGE_SIZE + 1)));
     }
 
     /**
@@ -419,6 +428,37 @@ public class PostServiceTest {
     }
 
     /**
+     * A student who is not a moderator posts an announcement.
+     * Expected result: ForbiddenException before any image work or database write.
+     */
+    @Test
+    public void testCreatePost_AnnouncementNeedsAModerator() {
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(new Account()));
+        when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(new Subreddit()));
+
+        assertThrows(ForbiddenException.class, () -> postService.createPost(
+                "Exam moved", "content", "test_user", "test_sub", null, null, PostType.ANNOUNCEMENT, null));
+        verify(postRepository, never()).save(any(Post.class));
+    }
+
+    /**
+     * A material without its semester, and one with a year that does not exist.
+     * Expected result: IllegalArgumentException (400) before the database is touched.
+     */
+    @Test
+    public void testCreatePost_MaterialNeedsValidDetails() {
+        MaterialDetails noSemester = new MaterialDetails("PL", (short) 1, null, MaterialKind.LAB);
+        MaterialDetails badYear = new MaterialDetails("PL", (short) 9, (short) 1, MaterialKind.LAB);
+        when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThrows(IllegalArgumentException.class, () -> postService.createPost(
+                "Lab 3 notes", "content", "test_user", "test_sub", null, null, PostType.MATERIAL, noSemester));
+        assertThrows(IllegalArgumentException.class, () -> postService.createPost(
+                "Lab 3 notes", "content", "test_user", "test_sub", null, null, PostType.MATERIAL, badYear));
+        verifyNoInteractions(postRepository, subredditRepository);
+    }
+
+    /**
      * Create a post whose title fits 150 characters but not after formatting (strikethrough doubles it).
      * Expected result: IllegalArgumentException before any image upload or database write.
      */
@@ -428,7 +468,7 @@ public class PostServiceTest {
         when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThrows(IllegalArgumentException.class,
-                () -> postService.createPost(title, "content", "test_user", "test_sub", null, null));
+                () -> postService.createPost(title, "content", "test_user", "test_sub", null, null, PostType.DISCUSSION, null));
         verifyNoInteractions(postRepository, imageUploadService);
     }
 

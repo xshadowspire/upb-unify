@@ -4,6 +4,7 @@ import { MessageCircle } from "lucide-react";
 import VoteBar from "./VoteBar";
 import { CommunityCode, TimeAgo, commentsLabel } from "./ui";
 import { participationLock } from "../utils/permissions";
+import { MATERIAL_KINDS } from "../utils/posts";
 
 // One post in the feed: a flat sheet with a 1 px border, 12 px from the next (docs/DESIGN.md, Layout).
 export default function PostCard({ post, onVote, user }) {
@@ -24,6 +25,7 @@ export default function PostCard({ post, onVote, user }) {
       <div className="min-w-0">
         <div className="meta">
           <CommunityCode name={post.community} />
+          <PostBadges post={post} />
           <span className="author">{post.author}</span>
           <TimeAgo value={post.createdAt} />
         </div>
@@ -40,6 +42,21 @@ export default function PostCard({ post, onVote, user }) {
         </div>
       </div>
     </article>
+  );
+}
+
+// What kind of post it is, before the author: pinned, an announcement, or a material and its course.
+export function PostBadges({ post }) {
+  return (
+    <>
+      {post.pinned && <span className="post-badge post-badge-strong">Pinned</span>}
+      {post.type === "ANNOUNCEMENT" && <span className="post-badge post-badge-strong">Announcement</span>}
+      {post.material && (
+        <span className="post-badge">
+          {MATERIAL_KINDS[post.material.kind]} · {post.material.courseName}
+        </span>
+      )}
+    </>
   );
 }
 
