@@ -6,6 +6,7 @@ import com.upbunify.mapper.SubredditMapper;
 import com.upbunify.model.Account;
 import com.upbunify.model.Subreddit;
 import com.upbunify.service.SubredditService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -20,6 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.mockito.Mockito.times;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -45,6 +47,12 @@ public class SubredditControllerTest {
     @MockitoBean
     private UserDetailsService userDetailsService;
 
+    // addFollows doar completează câmpuri; aici întoarce lista neschimbată, ca testele să vadă maparea.
+    @BeforeEach
+    public void setUp() {
+        when(subredditService.addFollows(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
     /**
      * Create a valid subreddit.
      * Expected result: returns the mocked SubredditResponse with no errors.
@@ -56,6 +64,7 @@ public class SubredditControllerTest {
                 "test_sub",
                 "test sub",
                 "for testing",
+                null,
                 null
         );
 
@@ -72,7 +81,7 @@ public class SubredditControllerTest {
         when(subredditService.createSubreddit(request)).thenReturn(mockSubreddit);
         when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
-        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/subreddits")
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/communities")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
@@ -96,7 +105,7 @@ public class SubredditControllerTest {
         when(subredditService.getAllSubreddits()).thenReturn(mockSubredditList);
         when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
-        mockMvc.perform(get("/api/v1/subreddits"))
+        mockMvc.perform(get("/api/v1/communities"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("test_sub"));
     }
@@ -120,7 +129,7 @@ public class SubredditControllerTest {
         when(subredditService.getSubredditsByCreatorUsername("test_user")).thenReturn(mockSubredditList);
         when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
-        mockMvc.perform(get("/api/v1/subreddits/by-creator/{username}", "test_user"))
+        mockMvc.perform(get("/api/v1/communities/by-creator/{username}", "test_user"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("test_sub"));
     }
@@ -141,7 +150,7 @@ public class SubredditControllerTest {
         when(subredditService.getSubredditByName("test_sub")).thenReturn(mockSubreddit);
         when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
-        mockMvc.perform(get("/api/v1/subreddits/{name}", "test_sub"))
+        mockMvc.perform(get("/api/v1/communities/{name}", "test_sub"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("test_sub"));
     }
@@ -172,7 +181,7 @@ public class SubredditControllerTest {
         when(subredditService.editSubreddit("test_sub", request)).thenReturn(mockSubreddit);
         when(subredditMapper.mapToResponse(mockSubreddit)).thenReturn(response);
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/subreddits/{name}", "test_sub")
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/communities/{name}", "test_sub")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
@@ -186,7 +195,7 @@ public class SubredditControllerTest {
      */
     @Test
     public void testDeleteSubreddit() throws Exception {
-        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/subreddits/{name}", "test_sub"))
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/communities/{name}", "test_sub"))
                 .andExpect(status().isNoContent());
 
         verify(subredditService, times(1)).deleteSubreddit("test_sub");

@@ -6,14 +6,20 @@ import com.upbunify.storage.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
+import com.upbunify.model.CommunityKind;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.CommunityFollowRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.SubredditRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class SubredditService {
@@ -25,6 +31,7 @@ public class SubredditService {
     private final StorageService storageService;
     private final FastContentFilterService contentFilterService;
     private final PermissionService permissionService;
+    private final CommunityFollowRepository communityFollowRepository;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SubredditService.class);
 
@@ -34,7 +41,9 @@ public class SubredditService {
                             AuthenticationService authenticationService,
                             StorageService storageService,
                             FastContentFilterService contentFilterService,
-                            PermissionService permissionService) {
+                            PermissionService permissionService,
+                            CommunityFollowRepository communityFollowRepository) {
+        this.communityFollowRepository = communityFollowRepository;
         this.subredditRepository = subredditRepository;
         this.accountRepository = accountRepository;
         this.postRepository = postRepository;
@@ -54,8 +63,8 @@ public class SubredditService {
 
         // „ACS” și „acs” ar arăta ca aceeași comunitate; indexul din V5 prinde și cererile simultane.
         if (subredditRepository.existsByNameIgnoreCase(request.name())) {
-            LOGGER.warn("Create subreddit failed: subreddit already exists with name: {}", request.name());
-            throw new IllegalArgumentException("Subreddit already exists");
+            LOGGER.warn("Create community failed: community already exists with name: {}", request.name());
+            throw new IllegalArgumentException("Community already exists");
         }
 
         Account creator = accountRepository.findByUsername(currentUsername)
@@ -70,12 +79,55 @@ public class SubredditService {
         subreddit.setDescription(contentFilterService.sanitize(request.description()));
         subreddit.setIconURL(request.iconUrl());
         subreddit.setCreator(creator);
-        // Comunitatea e a facultății celui care o face; a adminului (fără facultate) e deschisă tuturor.
+        // Comunitatea e a facultății celui care o face și stă sub cea principală a ei;
+        // a adminului (fără facultate) e deschisă tuturor și nu are părinte.
         subreddit.setFaculty(creator.getFaculty());
+        if (creator.getFaculty() == null) {
+            subreddit.setKind(CommunityKind.GENERAL);
+        } else {
+            subreddit.setKind(request.kind() == null ? CommunityKind.CLUB : CommunityKind.valueOf(request.kind()));
+            subreddit.setParent(subredditRepository.findByFaculty_IdAndKind(creator.getFaculty().getId(), CommunityKind.FACULTY)
+                    .orElseThrow(() -> new IllegalStateException("Faculty " + creator.getFaculty().getCode() + " has no main community")));
+        }
 
         Subreddit savedSubreddit = subredditRepository.save(subreddit);
-        LOGGER.info("Subreddit created successfully with name: {} by user: {}", savedSubreddit.getName(), currentUsername);
+        LOGGER.info("Community created successfully with name: {} by user: {}", savedSubreddit.getName(), currentUsername);
         return savedSubreddit;
+    }
+
+    /** Oricine e logat poate urmări orice comunitate: urmărirea doar alege ce vede, nu dă drept de postare. */
+    @Transactional
+    public Subreddit setFollowing(String name, boolean following) {
+        String currentUsername = authenticationService.requireAuthenticatedUsername();
+        Account account = accountRepository.findByUsername(currentUsername)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        Subreddit community = getSubredditByName(name);
+        if (following) {
+            communityFollowRepository.follow(community.getId(), account.getId());
+        } else {
+            communityFollowRepository.unfollow(community.getId(), account.getId());
+        }
+        return community;
+    }
+
+    /** Completează urmăritorii și dacă îi urmărește cel logat: două interogări pentru toată lista, nu două pe comunitate. */
+    @Transactional(readOnly = true)
+    public List<SubredditDto.SubredditResponse> addFollows(List<SubredditDto.SubredditResponse> communities) {
+        if (communities.isEmpty()) {
+            return communities;
+        }
+        List<UUID> ids = communities.stream().map(SubredditDto.SubredditResponse::getId).toList();
+        Map<UUID, Long> counts = new HashMap<>();
+        for (Object[] row : communityFollowRepository.countByCommunityIds(ids)) {
+            counts.put((UUID) row[0], (Long) row[1]);
+        }
+        String username = authenticationService.currentUsernameOrNull();
+        Set<UUID> followed = username == null ? Set.of() : Set.copyOf(communityFollowRepository.findFollowedAmong(username, ids));
+        for (SubredditDto.SubredditResponse community : communities) {
+            community.setFollowerCount(counts.getOrDefault(community.getId(), 0L));
+            community.setFollowing(followed.contains(community.getId()));
+        }
+        return communities;
     }
 
     public List<Subreddit> getAllSubreddits() {
@@ -88,10 +140,10 @@ public class SubredditService {
 
     public Subreddit getSubredditByName(String subredditName) {
         if (subredditName == null || subredditName.isBlank()) {
-            throw new IllegalArgumentException("Subreddit name cannot be blank");
+            throw new IllegalArgumentException("Community name cannot be blank");
         }
         return subredditRepository.findByName(subredditName)
-                .orElseThrow(() -> new IllegalArgumentException("Subreddit not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Community not found"));
     }
 
     public Subreddit editSubreddit(String name, SubredditDto.EditSubredditRequest request) {
@@ -118,6 +170,11 @@ public class SubredditService {
     public void deleteSubreddit(String name) {
         Subreddit subreddit = findOwnedByCurrentUser(name, "delete");
 
+        // Comunitatea principală ține sub ea anii, materiile și cluburile facultății.
+        if (subreddit.getKind() == CommunityKind.FACULTY) {
+            throw new IllegalArgumentException("A faculty's main community cannot be deleted");
+        }
+
         // Postările șterse rămân în tabel și trimit tot spre comunitate, deci și ele blochează ștergerea.
         if (postRepository.existsBySubreddit_Id(subreddit.getId())) {
             LOGGER.warn("Delete subreddit failed: subreddit {} has posts", name);
@@ -139,8 +196,8 @@ public class SubredditService {
 
         Subreddit subreddit = subredditRepository.findByName(name)
                 .orElseThrow(() -> {
-                    LOGGER.warn("{} subreddit failed: subreddit not found with name: {}", action, name);
-                    return new IllegalArgumentException("Subreddit not found");
+                    LOGGER.warn("{} community failed: community not found with name: {}", action, name);
+                    return new IllegalArgumentException("Community not found");
                 });
 
         boolean creator = subreddit.getCreator() != null && subreddit.getCreator().getId().equals(currentUser.getId());

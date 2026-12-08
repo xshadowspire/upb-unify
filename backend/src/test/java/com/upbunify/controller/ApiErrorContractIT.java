@@ -25,13 +25,13 @@ public class ApiErrorContractIT extends BaseIntegrationTest {
 
     @Test
     public void missingTokenOnProtectedRouteIs401Problem() throws Exception {
-        mockMvc.perform(post("/api/v1/subreddits")
+        mockMvc.perform(post("/api/v1/communities")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
-                .andExpect(jsonPath("$.instance").value("/api/v1/subreddits"));
+                .andExpect(jsonPath("$.instance").value("/api/v1/communities"));
     }
 
     @Test

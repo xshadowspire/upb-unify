@@ -28,7 +28,8 @@ public class FastContentFilterService {
     @PostConstruct
     void init() {
         String joined = String.join("|", BLACKLIST);
-        forbiddenWordPattern = Pattern.compile("\\b(?i)(" + joined + ")\\b");
+        // Nu \b: acela ține „_” drept literă, iar un cuvânt interzis urmat de „_x” trecea în numele de comunitate.
+        forbiddenWordPattern = Pattern.compile("(?<![A-Za-z0-9])(" + joined + ")(?![A-Za-z0-9])", Pattern.CASE_INSENSITIVE);
     }
 
     public String sanitize(String input) {

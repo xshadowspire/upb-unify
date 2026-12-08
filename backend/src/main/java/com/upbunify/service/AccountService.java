@@ -8,6 +8,7 @@ import com.upbunify.model.Account;
 import com.upbunify.model.Faculty;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.CommunityFollowRepository;
 import com.upbunify.repository.FacultyModeratorRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.RefreshTokenRepository;
@@ -56,6 +57,12 @@ public class AccountService {
     @Autowired
     private FacultyModeratorRepository facultyModeratorRepository;
 
+    @Autowired
+    private CommunityFollowRepository communityFollowRepository;
+
+    @Autowired
+    private FastContentFilterService contentFilterService;
+
     private static final Logger LOGGER = LoggerFactory.getLogger(AccountService.class);
 
     public Account registerAccount(AccountDto.RegistrationRequest request) {
@@ -63,6 +70,10 @@ public class AccountService {
         // Un student = un cont: Ana@... și ana@... sunt aceeași căsuță, Ana_Pop și ana_pop același nume.
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         Faculty faculty = facultyService.requireFacultyFor(email);
+        // Numele apare lângă fiecare postare și nu se mai poate schimba; ca la comunități, îl refuzăm.
+        if (!request.getUsername().equals(contentFilterService.sanitize(request.getUsername()))) {
+            throw new IllegalArgumentException("Username contains a blocked word");
+        }
         if (accountRepository.existsByUsernameIgnoreCase(request.getUsername())) {
             LOGGER.warn("Registration failed: username already exists: {}", request.getUsername());
             throw new IllegalArgumentException("Username already exists");
@@ -147,6 +158,7 @@ public class AccountService {
         refreshTokenRepository.deleteAllForAccount(account.getId());
         // Contul rămâne în tabel ca [deleted], dar nu mai moderează nimic.
         facultyModeratorRepository.deleteAllForAccount(account.getId());
+        communityFollowRepository.deleteAllForAccount(account.getId());
         accountRepository.deleteByUsername(username);
         images.forEach(storageService::deleteByUrl);
         LOGGER.info("Account deleted successfully for username: {}", username);

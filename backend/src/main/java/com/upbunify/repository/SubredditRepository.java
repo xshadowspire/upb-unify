@@ -1,6 +1,8 @@
 package com.upbunify.repository;
 
+import com.upbunify.model.CommunityKind;
 import com.upbunify.model.Subreddit;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,7 +16,14 @@ import java.util.UUID;
 @Repository
 public interface SubredditRepository extends JpaRepository<Subreddit, UUID> {
 
+    // Cu creatorul: SubredditMapper îl citește după ce tranzacția s-a închis (open-in-view e oprit).
+    // LOAD, nu FETCH (implicit): cu FETCH, facultatea și părintele deveneau lazy și maparea dădea 500.
+    @EntityGraph(attributePaths = "creator", type = EntityGraph.EntityGraphType.LOAD)
     Optional<Subreddit> findByName(String name);
+
+    @Override
+    @EntityGraph(attributePaths = "creator", type = EntityGraph.EntityGraphType.LOAD)
+    List<Subreddit> findAll();
 
     void deleteByName(String name);
 
@@ -22,7 +31,10 @@ public interface SubredditRepository extends JpaRepository<Subreddit, UUID> {
 
     boolean existsByNameIgnoreCase(String name);
 
+    @EntityGraph(attributePaths = "creator", type = EntityGraph.EntityGraphType.LOAD)
     List<Subreddit> findByCreator_Username(String username);
+
+    Optional<Subreddit> findByFaculty_IdAndKind(Short facultyId, CommunityKind kind);
 
     /** Un singur UPDATE, ca două postări simultane să nu-și piardă una alteia incrementul. */
     @Modifying(flushAutomatically = true)

@@ -141,7 +141,7 @@ public class PostControllerTest {
         when(postService.getFeedPage("test_sub", null, 20, "test_user"))
                 .thenReturn(new PageResponse<>(mockResponseList, null));
 
-        mockMvc.perform(get("/api/v1/subreddits/{name}/posts", "test_sub"))
+        mockMvc.perform(get("/api/v1/communities/{name}/posts", "test_sub"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].title").value("test post"));
     }
@@ -229,7 +229,7 @@ public class PostControllerTest {
         mockMvc.perform(multipart("/api/v1/posts")
                 .param("title", "test post")
                 .param("content", "test content")
-                .param("subreddit", "test_sub"))
+                .param("community", "test_sub"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("test post"));
     }

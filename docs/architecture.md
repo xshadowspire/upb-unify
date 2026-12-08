@@ -201,8 +201,8 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 
 | Tabel | Coloane principale | Note |
 |---|---|---|
-| `communities` | `id`, `faculty_id`, `parent_id` (null = comunitatea principală a facultății), `kind` (`FACULTY`/`YEAR`/`COURSE`/`CLUB`/`GENERAL`), `slug`, `name`, `description`, `icon_key`, `banner_key`, `created_by`, `post_count`, `follower_count`, `archived_at`, `created_at` | Maximum 2 niveluri (facultate → sub-comunitate). `UNIQUE(faculty_id, slug)`. ✅ V10 adaugă doar `subreddits.faculty_id`: facultatea creatorului; null (comunitate făcută de admin sau de un cont fără email UPB) = deschisă tuturor, moderată doar de admin |
-| `community_follows` | `community_id`, `user_id`, `created_at` | Pentru feed și notificări; poți urmări și comunități din alte facultăți |
+| `communities` | `id`, `faculty_id`, `parent_id` (null = comunitatea principală a facultății), `kind` (`FACULTY`/`YEAR`/`COURSE`/`CLUB`/`GENERAL`), `slug`, `name`, `description`, `icon_key`, `banner_key`, `created_by`, `post_count`, `follower_count`, `archived_at`, `created_at` | Maximum 2 niveluri (facultate → sub-comunitate). `UNIQUE(faculty_id, slug)`. ✅ V10 adaugă doar `subreddits.faculty_id`: facultatea creatorului; null (comunitate făcută de admin sau de un cont fără email UPB) = deschisă tuturor, moderată doar de admin. ✅ V11 adaugă `parent_id` și `kind` (tabelul și clasa `Subreddit` își păstrează numele; în API e „communities”). Migrarea face cele 15 comunități principale (`name` = slug-ul facultății, numele afișat = numele întreg al facultății sau codul, când numele trece de 50 de caractere, ca la ETTI și FAIMA; fără creator) și pune comunitățile existente sub ele. Diferențe decise pe 8 decembrie: numele rămân unice global, nu `UNIQUE(faculty_id, slug)`, ca linkurile `/c/acs_an2` să meargă; orice student își face sub-comunitatea sub facultatea lui (an, materie, club; fără tip = club), iar a adminului e `GENERAL`, fără părinte; comunitatea principală nu se șterge; `follower_count` nu e coloană, se numără la cerere |
+| `community_follows` | `community_id`, `user_id`, `created_at` | Pentru feed și notificări; poți urmări și comunități din alte facultăți. ✅ V11, cu `account_id`; urmăririle pleacă odată cu contul sau cu comunitatea |
 | `posts` | `id`, `community_id`, `author_id`, `type` (`DISCUSSION`/`ANNOUNCEMENT`/`MATERIAL`), `title`, `body` (Markdown), `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `pinned_at`, `pinned_by`, `score`, `comment_count`, `ai_summary`, `created_at`, `updated_at`, `edited_at`, `deleted_at` | `score` și `comment_count` sunt denormalizate și se actualizează în aceeași tranzacție cu votul/comentariul. Plus `ai_status`, `ai_checked_at` (§9.3) |
 | `material_details` | `post_id` (PK), `course_name`, `study_year`, `semester` (1/2), `material_kind` (`CURS`/`LABORATOR`/`SEMINAR`/`EXAMEN`/`ALTELE`) | Doar pentru `type = MATERIAL`; alimentează biblioteca de materiale |
 | `attachments` | `id`, `post_id` (null până la publicare), `owner_id`, `kind` (`IMAGE`/`FILE`), `bucket`, `object_key`, `original_name`, `mime_type`, `size_bytes`, `width`, `height`, `filter_id`, `sort_order`, `created_at` | Înlocuiește `posts.image_url`. Permite galerii și mai multe fișiere |
@@ -235,7 +235,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 | IMM | `imm` | Inginerie Mecanică și Mecatronică | `stud.imm.upb.ro` după tipar |
 | FIIR | `fiir` | Inginerie Industrială și Robotică | `stud.fiir.upb.ro` după tipar |
 | ISB | `isb` | Ingineria Sistemelor Biotehnice | `stud.isb.upb.ro` după tipar |
-| Tr | `tr` | Transporturi | `stud.tr.upb.ro` după tipar |
+| TR | `tr` | Transporturi | `stud.tr.upb.ro` după tipar |
 | IA | `ia` | Inginerie Aerospațială | `stud.ia.upb.ro` după tipar |
 | SIM | `sim` | Știința și Ingineria Materialelor | `stud.sim.upb.ro` după tipar |
 | ICB | `icb` | Inginerie Chimică și Biotehnologii | `stud.icb.upb.ro` după tipar |
@@ -244,7 +244,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 | IM | `im` | Inginerie Medicală | `stud.im.upb.ro` după tipar |
 | FAIMA | `faima` | Antreprenoriat, Ingineria și Managementul Afacerilor | `stud.faima.upb.ro` după tipar |
 
-- Interfața folosește doar codurile din prima coloană. Când o facultate are două abrevieri, se folosește cea mai lungă: ENERG (nu EN), ACS (nu AC), Tr (nu T), FSA (nu SA), FAIMA (nu AIMA). Variantele scurte nu apar nicăieri.
+- Interfața folosește doar codurile din prima coloană. Când o facultate are două abrevieri, se folosește cea mai lungă: ENERG (nu EN), ACS (nu AC), TR (nu T), FSA (nu SA), FAIMA (nu AIMA). Variantele scurte nu apar nicăieri. Toate codurile sunt cu majuscule: V6 scria `Tr`, V11 l-a făcut `TR` (decis pe 8 decembrie).
 - FIIR și ICB au avut alte denumiri (IMST, CASM). Dacă unii studenți au încă adrese pe un domeniu vechi, se adaugă și acela în `faculty_email_domains`, pentru că tabelul permite mai multe domenii per facultate.
 
 ---
@@ -306,11 +306,11 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 | **Inbox demo** | `GET /demo-inbox?requestId=…` → `[{ to, subject, body, createdAt }]` ✅ | doar în mod demo (azi mereu, până la `SmtpMailSender`) |
 | **Eu** | `GET/PATCH /me` · `PUT /me/password` · `PUT /me/avatar` · `DELETE /me` | logat |
 | **Facultăți** | `GET /faculties` → `[{ code, slug, name, domains }]` ✅ · `GET /faculties/{slug}` | public (pagina de înregistrare arată facultatea dedusă din email) · logat |
-| **Comunități** | `GET /faculties/{slug}/communities` · `GET /communities/{fac}/{slug}` | logat |
-| | `POST /faculties/{slug}/communities` · `PATCH/DELETE /communities/{id}` | moderator |
-| | `PUT/DELETE /communities/{id}/follow` | logat |
+| **Comunități** | `GET /communities` ✅ (toate, cu `kind`, `parent`, `followerCount`, `following`) · `GET /communities/{name}` ✅ · `GET /communities/by-creator/{username}` ✅ | public |
+| | `POST /communities` `{ name, displayName, description, iconUrl?, kind? }` ✅ · `PUT/DELETE /communities/{name}` ✅ | student (sub facultatea lui) / creator sau moderator |
+| | `PUT/DELETE /communities/{name}/follow` → comunitatea, cu numărul nou ✅ | logat |
 | **Feed** | `GET /feed?scope=faculty\|following\|all&sort=new\|hot\|top&type=` | logat |
-| **Postări** | `GET /communities/{id}/posts` · `GET /posts/{id}` | logat |
+| **Postări** | `GET /communities/{name}/posts` ✅ · `GET /posts/{id}` ✅ (câmpul `community`; `POST /posts` primește `community` în formular) | public |
 | | `POST /communities/{id}/posts` · `PATCH/DELETE /posts/{id}` | membru facultate / autor |
 | | `PUT /posts/{id}/vote` `{ value: -1\|0\|1 }` | membru facultate |
 | | `PUT/DELETE /posts/{id}/pin` | moderator |
@@ -642,7 +642,7 @@ flowchart LR
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
 | **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
 | **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. ✅ Refresh tokens și logout (V9, §11). ✅ Contul de admin și datele demo (profilul `demo`, §5.3). ✅ `PermissionService` (V10, §6): postezi, comentezi și votezi doar la facultatea ta, moderatori numiți de admin pe `/admin`. Anunțurile vin în Faza 3, cu tipurile de postare | Doar studenți UPB, cu facultatea setată automat |
-| **3. Comunități și postări** | Ierarhia de comunități, urmăriri, cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
+| **3. Comunități și postări** | ✅ Ierarhia de comunități și urmăririle (V11, §5.2), API-ul redenumit în `/communities`. Urmează: cele 3 tipuri de postare, atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |
 | **6. AI** | Container Ollama, testul de modele (§9.4), `OllamaProvider`, moderare și rezumate în fundal, job de reîncercare | Moderare automată fără costuri și fără date trimise în afară |

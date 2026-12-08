@@ -172,8 +172,8 @@ public class PostService {
     private Subreddit findSubreddit(String subredditName) {
         return subredditRepository.findByName(subredditName)
                 .orElseThrow(() -> {
-                    LOGGER.warn("Create post failed: subreddit not found: {}", subredditName);
-                    return new IllegalArgumentException("Subreddit not found");
+                    LOGGER.warn("Create post failed: community not found: {}", subredditName);
+                    return new IllegalArgumentException("Community not found");
                 });
     }
 
@@ -252,6 +252,10 @@ public class PostService {
                             "Update post failed: post not found with ID: {}", id);
                     return new ResourceNotFoundException("Post not found: " + id);
                 });
+        // Ca la comentarii: textul unei postări șterse nu mai apare nicăieri, deci nici nu se mai editează.
+        if (post.isDeleted()) {
+            throw new IllegalArgumentException("Cannot update a deleted post");
+        }
 
         if (post.getAuthor() == null || !currentUsername.equals(post.getAuthor().getUsername())) {
             LOGGER.warn(

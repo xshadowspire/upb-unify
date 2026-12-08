@@ -398,6 +398,27 @@ public class PostServiceTest {
     }
 
     /**
+     * The author tries to edit a post they already deleted.
+     * Expected result: IllegalArgumentException (400) and nothing is written, like for deleted comments.
+     */
+    @Test
+    public void testUpdatePost_deletedPostIsRejected() {
+        Account author = new Account();
+        author.setUsername("test_user");
+        Post post = new Post();
+        post.setId(UUID.randomUUID());
+        post.setAuthor(author);
+        post.softDelete();
+        UpdatePostRequest request = new UpdatePostRequest();
+        request.setTitle("New title");
+
+        when(postRepository.findByIdWithAuthorAndSubreddit(post.getId())).thenReturn(Optional.of(post));
+
+        assertThrows(IllegalArgumentException.class, () -> postService.updatePost(post.getId(), request, "test_user"));
+        verifyNoInteractions(transactionManager);
+    }
+
+    /**
      * Create a post whose title fits 150 characters but not after formatting (strikethrough doubles it).
      * Expected result: IllegalArgumentException before any image upload or database write.
      */

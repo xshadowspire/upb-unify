@@ -62,9 +62,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Autentificare (/auth/me verifică singur tokenul și răspunde cu 401)
                 .requestMatchers(API_PREFIX + "/auth/**").permitAll()
-                // Citire publică (în Faza 2 devine doar pentru utilizatori logați)
+                // Citire publică: vizitatorii văd tot, doar studenții facultății postează (PermissionService)
                 .requestMatchers(HttpMethod.GET, API_PREFIX + "/posts", API_PREFIX + "/posts/**").permitAll()
-                .requestMatchers(HttpMethod.GET, API_PREFIX + "/subreddits", API_PREFIX + "/subreddits/**").permitAll()
+                .requestMatchers(HttpMethod.GET, API_PREFIX + "/communities", API_PREFIX + "/communities/**").permitAll()
                 .requestMatchers(HttpMethod.GET, API_PREFIX + "/filters", API_PREFIX + "/faculties", API_PREFIX + "/demo-inbox").permitAll()
                 // Fișiere urcate local (doar cu app.storage.provider=local)
                 .requestMatchers(HttpMethod.GET, "/files/**").permitAll()

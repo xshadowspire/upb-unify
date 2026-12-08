@@ -16,7 +16,12 @@ public class SubredditMapper {
                 subreddit.getPostCount(),
                 subreddit.getIconURL(),
                 subreddit.getCreatedAt(),
-                subreddit.getFaculty() == null ? null : subreddit.getFaculty().getCode()
+                subreddit.getCreator() == null || subreddit.getCreator().isDeleted() ? null : subreddit.getCreator().getUsername(),
+                subreddit.getFaculty() == null ? null : subreddit.getFaculty().getCode(),
+                subreddit.getKind().name(),
+                subreddit.getParent() == null ? null : subreddit.getParent().getName(),
+                0,
+                false
         );
     }
 }

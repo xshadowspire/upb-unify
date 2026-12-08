@@ -9,10 +9,12 @@ import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.RefreshTokenRepository;
 import com.upbunify.repository.SubredditRepository;
 import com.upbunify.storage.StorageService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -53,6 +55,33 @@ public class AccountServiceTest {
     private RefreshTokenRepository refreshTokenRepository;
     @Mock
     private com.upbunify.repository.FacultyModeratorRepository facultyModeratorRepository;
+    @Mock
+    private com.upbunify.repository.CommunityFollowRepository communityFollowRepository;
+    // Filtrul real: testele verifică ce nume trec.
+    @Spy
+    private FastContentFilterService contentFilterService = new FastContentFilterService();
+
+    @BeforeEach
+    public void setUp() {
+        contentFilterService.init();
+    }
+
+    /**
+     * Register with a blocked word as the username, alone and joined to other text with "_".
+     * Expected result: both are refused before anything is saved.
+     */
+    @Test
+    public void testRegisterAccountWithBlockedUsername() {
+        when(facultyService.requireFacultyFor(any())).thenReturn(new Faculty((short) 3, "ACS", "acs", "Automatică și Calculatoare"));
+        for (String username : List.of("fuck", "fuck_ana")) {
+            AccountDto.RegistrationRequest request = new AccountDto.RegistrationRequest();
+            request.setUsername(username);
+            request.setPassword("test_password");
+            request.setEmail("ana@stud.acs.upb.ro");
+            assertThrows(IllegalArgumentException.class, () -> accountService.registerAccount(request));
+        }
+        verify(accountRepository, never()).save(any());
+    }
 
     /**
      * Register a valid account.

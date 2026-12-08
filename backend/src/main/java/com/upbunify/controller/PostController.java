@@ -35,20 +35,20 @@ public class PostController {
 
     @GetMapping("/posts")
     public ResponseEntity<PageResponse<PostDto.PostResponse>> getPosts(
-            @RequestParam(required = false) String subreddit,
+            @RequestParam(required = false) String community,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
-        LOGGER.info("GET /posts request received with subreddit filter: {}", subreddit);
+        LOGGER.info("GET /posts request received with community filter: {}", community);
         return ResponseEntity.ok(postService.getFeedPage(
-                subreddit, cursor, limit, authenticationService.currentUsernameOrNull()));
+                community, cursor, limit, authenticationService.currentUsernameOrNull()));
     }
 
-    @GetMapping("/subreddits/{name}/posts")
+    @GetMapping("/communities/{name}/posts")
     public ResponseEntity<PageResponse<PostDto.PostResponse>> getSubredditPosts(
             @PathVariable String name,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
-        LOGGER.info("GET /subreddits/{}/posts request received.", name);
+        LOGGER.info("GET /communities/{}/posts request received.", name);
         return ResponseEntity.ok(postService.getFeedPage(
                 name, cursor, limit, authenticationService.currentUsernameOrNull()));
     }
@@ -71,16 +71,16 @@ public class PostController {
             @RequestParam String title,
             // Swagger UI omite câmpurile goale; fără valoare implicită, posts.content (NOT NULL) primea null.
             @RequestParam(defaultValue = "") String content,
-            @RequestParam String subreddit,
+            @RequestParam String community,
             @RequestParam(required = false) MultipartFile image,
             @RequestParam(required = false) Integer filter) throws IOException {
         String authorUsername = authenticationService.requireAuthenticatedUsername();
 
         LOGGER.info(
-                "POST /posts request received - title: {}, author: {}, subreddit: {}",
-                title, authorUsername, subreddit);
+                "POST /posts request received - title: {}, author: {}, community: {}",
+                title, authorUsername, community);
 
-        Post post = postService.createPost(title, content, authorUsername, subreddit, image, filter);
+        Post post = postService.createPost(title, content, authorUsername, community, image, filter);
         PostDto.PostResponse postResponse = postService.toPostResponses(List.of(post), authorUsername).getFirst();
 
         LOGGER.info("POST /posts request successful - created post ID: {}", post.getId());

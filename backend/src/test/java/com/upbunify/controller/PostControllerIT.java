@@ -79,7 +79,7 @@ public class PostControllerIT extends BaseIntegrationTest {
                         .with(user(details))
                         .param("title", "test post")
                         .param("content", "test content")
-                        .param("subreddit", "test_sub"))
+                        .param("community", "test_sub"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("test post"));
 
@@ -267,7 +267,7 @@ public class PostControllerIT extends BaseIntegrationTest {
         post.setAuthor(account);
         postRepository.save(post);
 
-        mockMvc.perform(get("/api/v1/subreddits/{name}/posts", "test_sub"))
+        mockMvc.perform(get("/api/v1/communities/{name}/posts", "test_sub"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].title").value("test_post"));
     }

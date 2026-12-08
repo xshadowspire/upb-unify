@@ -3,6 +3,7 @@ package com.upbunify.service;
 import com.upbunify.model.Account;
 import com.upbunify.model.Comment;
 import com.upbunify.model.CommentVote;
+import com.upbunify.model.CommunityKind;
 import com.upbunify.model.Post;
 import com.upbunify.model.PostVote;
 import com.upbunify.model.Subreddit;
@@ -128,7 +129,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         Account vlad = student("vlad_stan", "Vlad Stan", "stud.acs.upb.ro");
         Account maria = student("maria_dumitru", "Maria Dumitru", "stud.etti.upb.ro");
 
-        community("acs_an2", "ACS · Anul 2", "Teme, examene și orar pentru anul 2 la Automatică și Calculatoare.", ana, c -> {
+        community("acs_an2", "ACS · Anul 2", "Teme, examene și orar pentru anul 2 la Automatică și Calculatoare.", CommunityKind.YEAR, ana, c -> {
             Post timetable = post(c, vlad, "Orarul pentru semestrul 2 e pe site-ul facultății",
                     "Dacă vrea cineva să facă schimb de grupă la laboratoare, scrieți aici grupa voastră și pe care o căutați.",
                     andrei);
@@ -144,7 +145,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             comment(homework, vlad, "Atenție la deadline-ul hard, nu mai primește teme după el.", null);
         });
 
-        community("pl", "PL · Proiectare Logică", "Laboratoare, circuite și pregătire pentru examenul de Proiectare Logică.", andrei, c -> {
+        community("pl", "PL · Proiectare Logică", "Laboratoare, circuite și pregătire pentru examenul de Proiectare Logică.", CommunityKind.COURSE, andrei, c -> {
             Post exam = post(c, ana, "Subiecte de anul trecut pentru parțial",
                     "Am strâns subiectele de la parțialul de anul trecut și le-am rezolvat cu grupa. "
                             + "Dacă găsiți greșeli, spuneți în comentarii.",
@@ -159,7 +160,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             comment(karnaugh, andrei, "Acum are sens, mersi!", tip);
         });
 
-        community("lsac", "LSAC", "Pentru cei interesați de Liga Studenților din Facultatea de Automatică și Calculatoare.", vlad, c -> {
+        community("lsac", "LSAC", "Pentru cei interesați de Liga Studenților din Facultatea de Automatică și Calculatoare.", CommunityKind.CLUB, vlad, c -> {
             Post events = post(c, vlad, "Merge cineva la evenimentele LSAC săptămâna asta?",
                     "Aș vrea să mă implic ca voluntar, dar nu știu pe nimeni de acolo. Dacă mergeți, ne putem vedea înainte.",
                     ana, maria);
@@ -182,12 +183,16 @@ public class DemoDataSeeder implements ApplicationRunner {
         });
     }
 
-    private void community(String name, String displayName, String description, Account creator, Consumer<Subreddit> content) {
+    private void community(String name, String displayName, String description, CommunityKind kind,
+                           Account creator, Consumer<Subreddit> content) {
         if (subredditRepository.existsByNameIgnoreCase(name)) {
             return;
         }
         Subreddit community = new Subreddit(name, description, creator);
         community.setDisplayName(displayName);
+        // Ca SubredditService.createSubreddit: sub comunitatea principală a facultății (făcută de V11).
+        community.setKind(kind);
+        community.setParent(subredditRepository.findByFaculty_IdAndKind(creator.getFaculty().getId(), CommunityKind.FACULTY).orElseThrow());
         subredditRepository.save(community);
         content.accept(community);
         LOGGER.info("Demo community '{}' created", name);

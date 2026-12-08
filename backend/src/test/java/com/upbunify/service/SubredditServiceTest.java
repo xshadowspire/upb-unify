@@ -80,12 +80,12 @@ public class SubredditServiceTest {
         when(authentication.getName()).thenReturn("test_user");
 
         assertThrows(IllegalArgumentException.class, () -> subredditService.createSubreddit(
-                new SubredditDto.CreateSubredditRequest("fuck", "Test Sub", "Sub for testing", null)));
+                new SubredditDto.CreateSubredditRequest("fuck", "Test Sub", "Sub for testing", null, null)));
 
         when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(new Account()));
         when(subredditRepository.save(any(Subreddit.class))).thenAnswer(invocation -> invocation.getArgument(0));
         Subreddit created = subredditService.createSubreddit(
-                new SubredditDto.CreateSubredditRequest("test_sub", "Test Sub", "fuck exams", null));
+                new SubredditDto.CreateSubredditRequest("test_sub", "Test Sub", "fuck exams", null, null));
         assertEquals("**** exams", created.getDescription());
     }
 
@@ -112,7 +112,8 @@ public class SubredditServiceTest {
                 "test_sub",
                 "Test Sub",
                 "Sub for testing",
-                "iconurl.com"
+                "iconurl.com",
+                null
         );
 
         when(securityContext.getAuthentication()).thenReturn(authentication);

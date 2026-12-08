@@ -5,6 +5,7 @@ import com.upbunify.dto.CreateCommentRequest;
 import com.upbunify.dto.UpdateCommentRequest;
 import com.upbunify.dto.VoteRequest;
 import com.upbunify.dto.VoteResponse;
+import com.upbunify.exception.ForbiddenException;
 import com.upbunify.exception.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +18,6 @@ import com.upbunify.repository.CommentRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.VoteRepository;
 import com.upbunify.util.TextFormatterUtil;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -150,7 +150,7 @@ public class CommentService {
         if (!comment.isAuthoredBy(account)) {
             LOGGER.warn("Unauthorized comment update for ID: {} by account ID: {}",
                     commentId, account.getId());
-            throw new AccessDeniedException("Only the comment author can update it");
+            throw new ForbiddenException("Only the comment author can update it");
         }
         return comment;
     }
@@ -163,7 +163,7 @@ public class CommentService {
                 && !permissionService.canModerate(currentAccount, comment.getPost().getSubreddit())) {
             LOGGER.warn("Unauthorized comment deletion for ID: {} by account ID: {}",
                     commentId, currentAccount.getId());
-            throw new AccessDeniedException("Only the comment author or a moderator of its faculty can delete it");
+            throw new ForbiddenException("Only the comment author or a moderator of its faculty can delete it");
         }
         if (!comment.isDeleted()) {
             comment.softDelete();
