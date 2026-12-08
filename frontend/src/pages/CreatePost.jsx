@@ -46,14 +46,14 @@ export default function CreatePost() {
       <form className="panel panel-pad mt-6" onSubmit={onSubmit}>
         {error && <Alert className="mb-5">{error}</Alert>}
         <div className="field">
-          <label htmlFor="subreddit">Community</label>
+          <label htmlFor="community">Community</label>
           {/* The list arrives after the first render and React applies defaultValue only once: the key rebuilds the
               select when it arrives, so "Post here" keeps its community instead of the browser picking the first. */}
           <select
             key={communities.length}
-            id="subreddit"
+            id="community"
             className="input"
-            name="subreddit"
+            name="community"
             required
             defaultValue={params.get("community") || ""}
           >

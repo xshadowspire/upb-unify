@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, MessagesSquare, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, MessagesSquare, Pencil, Plus, Trash2, UserCheck, UserPlus } from "lucide-react";
 import { communitiesApi, postsApi } from "../api/client";
 import PostList from "../components/PostList";
 import { Alert, CommunityCode, EmptyState } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { KIND_LABELS } from "../utils/communities";
 import { canModerate, canParticipate } from "../utils/permissions";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
@@ -17,25 +18,21 @@ export default function Community() {
   const [posts, setPosts] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [owned, setOwned] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [followPending, setFollowPending] = useState(false);
+  const [subCommunities, setSubCommunities] = useState([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
     setError("");
     setCommunity(null);
-    Promise.all([
-      communitiesApi.get(name),
-      postsApi.byCommunity(name),
-      user ? communitiesApi.byCreator(user.username).catch(() => []) : Promise.resolve([]),
-    ])
-      .then(([nextCommunity, nextPosts, ownedList]) => {
+    Promise.all([communitiesApi.get(name), postsApi.byCommunity(name)])
+      .then(([nextCommunity, nextPosts]) => {
         if (cancelled) return;
         setCommunity(nextCommunity);
         setPosts(nextPosts.items);
         setNextCursor(nextPosts.nextCursor);
-        setOwned((ownedList || []).some((item) => item.name === name));
       })
       .catch((err) => {
         if (!cancelled) setError(err.message);
@@ -68,6 +65,33 @@ export default function Community() {
     }
   }
 
+  // Only a faculty's main community lists the ones under it; the list is small, so it is filtered here.
+  useEffect(() => {
+    setSubCommunities([]);
+    if (community?.kind !== "FACULTY") return undefined;
+    let cancelled = false;
+    communitiesApi
+      .list()
+      .then((all) => {
+        if (!cancelled) setSubCommunities(all.filter((item) => item.parent === community.name));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [community?.kind, community?.name]);
+
+  async function toggleFollow() {
+    setFollowPending(true);
+    try {
+      setCommunity(await (community.following ? communitiesApi.unfollow(name) : communitiesApi.follow(name)));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setFollowPending(false);
+    }
+  }
+
   async function saveCommunity(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -94,14 +118,25 @@ export default function Community() {
   }
 
   // The creator edits their community; a moderator of its faculty (or the admin) may too.
+  const owned = Boolean(user && community?.creator === user.username);
   const manages = owned || canModerate(user, community?.faculty);
   const member = canParticipate(user, community?.faculty);
 
   const back = (
-    <Link to="/communities" className="mb-4 inline-flex min-h-6 items-center gap-1.5 text-sm text-muted hover:text-fg">
-      <ArrowLeft {...small} />
-      Communities
-    </Link>
+    <nav aria-label="Breadcrumb" className="mb-4 flex min-h-6 flex-wrap items-center gap-1.5 text-sm text-muted">
+      <Link to="/communities" className="inline-flex items-center gap-1.5 hover:text-fg">
+        <ArrowLeft {...small} />
+        Communities
+      </Link>
+      {community?.parent && (
+        <>
+          <span aria-hidden="true">/</span>
+          <Link to={`/c/${community.parent}`} className="hover:text-fg">
+            {community.parent}
+          </Link>
+        </>
+      )}
+    </nav>
   );
 
   if (error && !community) {
@@ -126,12 +161,30 @@ export default function Community() {
                 <span className="num text-sm text-muted">
                   {community.postCount || 0} {community.postCount === 1 ? "post" : "posts"}
                 </span>
-                <span className="text-sm text-muted">{community.faculty ? `${community.faculty} students` : "Open to all faculties"}</span>
+                <span className="num text-sm text-muted">
+                  {community.followerCount || 0} {community.followerCount === 1 ? "follower" : "followers"}
+                </span>
+                <span className="text-sm text-muted">
+                  {KIND_LABELS[community.kind] && `${KIND_LABELS[community.kind]} · `}
+                  {community.faculty ? `${community.faculty} students` : "Open to all faculties"}
+                </span>
               </div>
               <h1 className="mt-4">{community.displayName || community.name}</h1>
               {community.description && <p className="prose-body mt-2 text-muted">{community.description}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
+              {user && (
+                <button
+                  className={`btn ${community.following ? "btn-ghost" : "btn-primary"}`}
+                  type="button"
+                  aria-pressed={community.following}
+                  disabled={followPending}
+                  onClick={toggleFollow}
+                >
+                  {community.following ? <UserCheck {...small} /> : <UserPlus {...small} />}
+                  {community.following ? "Following" : "Follow"}
+                </button>
+              )}
               {member && (
                 <Link className="btn btn-secondary" to={`/submit?community=${encodeURIComponent(community.name)}`}>
                   <Plus {...small} />
@@ -144,8 +197,9 @@ export default function Community() {
                     <Pencil {...small} />
                     Edit
                   </button>
-                  {/* Only an empty community can go: the API refuses while any post points at it. */}
-                  {community.postCount === 0 && (
+                  {/* Only an empty community can go: the API refuses while any post points at it,
+                      and a faculty's main community never goes, since the others sit under it. */}
+                  {community.postCount === 0 && community.kind !== "FACULTY" && (
                     <button className="btn btn-danger" type="button" onClick={removeCommunity}>
                       <Trash2 {...small} />
                       Delete
@@ -184,6 +238,37 @@ export default function Community() {
           </form>
         )}
       </header>
+
+      {community?.kind === "FACULTY" && (
+        <section className="panel panel-pad mb-6" aria-labelledby="sub-heading">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="sub-heading" className="text-base">
+              Years, courses and clubs
+            </h2>
+            {/* A student's new community always goes under their own faculty. */}
+            {user?.faculty?.code === community.faculty && (
+              <Link className="btn btn-ghost" to="/communities/new">
+                <Plus {...small} />
+                New
+              </Link>
+            )}
+          </div>
+          {subCommunities.length > 0 ? (
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {subCommunities.map((sub) => (
+                <li key={sub.id}>
+                  <Link className="btn btn-secondary" to={`/c/${sub.name}`}>
+                    {sub.displayName || sub.name}
+                    <span className="text-xs text-muted">{KIND_LABELS[sub.kind]}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-muted">None yet.</p>
+          )}
+        </section>
+      )}
 
       <div>
         {error && community && !editing && <Alert className="mb-4">{error}</Alert>}

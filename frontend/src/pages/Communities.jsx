@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Users } from "lucide-react";
 import { communitiesApi } from "../api/client";
 import { Alert, CommunityCode, EmptyState } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { groupCommunities, KIND_LABELS } from "../utils/communities";
 
 export default function Communities() {
   const { user } = useAuth();
   const [communities, setCommunities] = useState(null);
   const [error, setError] = useState("");
+  const groups = useMemo(() => groupCommunities(communities || []), [communities]);
 
   useEffect(() => {
     communitiesApi
@@ -66,29 +68,57 @@ export default function Communities() {
           </div>
         )
       ) : (
-        <ul className="panel rows overflow-hidden">
-          {communities.map((community) => (
-            <li key={community.id || community.name}>
-              {/* Phones: code and count share the first line and the text gets the full width; wider: three columns. */}
-              <Link
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1.5 px-5 py-4 hover:bg-surface-muted sm:grid-cols-[72px_minmax(0,1fr)_auto]"
-                to={`/c/${community.name}`}
-              >
-                <span className="flex min-w-0 sm:mt-0.5">
-                  <CommunityCode name={community.name} link={false} />
-                </span>
-                <span className="num whitespace-nowrap text-sm text-muted sm:order-last">
-                  {community.postCount || 0} {community.postCount === 1 ? "post" : "posts"}
-                </span>
-                <span className="col-span-2 min-w-0 sm:col-span-1">
-                  <span className="block font-semibold">{community.displayName || community.name}</span>
-                  {community.description && <span className="mt-0.5 line-clamp-2 block text-[15px] text-muted">{community.description}</span>}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          {/* Each faculty's main community, with its years, courses and clubs indented under it. */}
+          <ul className="panel rows overflow-hidden" aria-label="Faculties">
+            {groups.faculties.map(({ main, children }) => (
+              <Fragment key={main.id}>
+                <CommunityRow community={main} />
+                {children.map((child) => (
+                  <CommunityRow key={child.id} community={child} nested />
+                ))}
+              </Fragment>
+            ))}
+          </ul>
+          {groups.open.length > 0 && (
+            <section className="mt-8" aria-labelledby="open-heading">
+              <h2 id="open-heading" className="mb-3">
+                Open to all faculties
+              </h2>
+              <ul className="panel rows overflow-hidden">
+                {groups.open.map((community) => (
+                  <CommunityRow key={community.id} community={community} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       )}
     </main>
+  );
+}
+
+function CommunityRow({ community, nested = false }) {
+  const kind = nested && KIND_LABELS[community.kind];
+  return (
+    <li>
+      {/* Phones: code and count share the first line and the text gets the full width; wider: three columns. */}
+      <Link
+        className={`grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1.5 py-4 pr-5 hover:bg-surface-muted sm:grid-cols-[72px_minmax(0,1fr)_auto] ${nested ? "pl-10 sm:pl-14" : "pl-5"}`}
+        to={`/c/${community.name}`}
+      >
+        <span className="flex min-w-0 sm:mt-0.5">
+          <CommunityCode name={community.name} link={false} />
+        </span>
+        <span className="num whitespace-nowrap text-sm text-muted sm:order-last">
+          {kind && `${kind} · `}
+          {community.postCount || 0} {community.postCount === 1 ? "post" : "posts"}
+        </span>
+        <span className="col-span-2 min-w-0 sm:col-span-1">
+          <span className="block font-semibold">{community.displayName || community.name}</span>
+          {community.description && <span className="mt-0.5 line-clamp-2 block text-[15px] text-muted">{community.description}</span>}
+        </span>
+      </Link>
+    </li>
   );
 }

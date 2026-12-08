@@ -100,15 +100,15 @@ export default function PostDetail() {
 
   return (
     <main id="main" className="shell page page-narrow">
-      <Link to={`/c/${post.subreddit}`} className="mb-4 inline-flex min-h-6 items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <Link to={`/c/${post.community}`} className="mb-4 inline-flex min-h-6 items-center gap-1.5 text-sm text-muted hover:text-fg">
         <ArrowLeft {...small} />
-        Back to {post.subreddit}
+        Back to {post.community}
       </Link>
       {error && <Alert className="mb-4">{error}</Alert>}
 
       <article className="panel panel-pad">
         <div className="meta">
-          <CommunityCode name={post.subreddit} />
+          <CommunityCode name={post.community} />
           <span className="author">{post.author}</span>
           <TimeAgo value={post.createdAt} />
         </div>

@@ -23,7 +23,7 @@ export default function PostCard({ post, onVote, user }) {
       />
       <div className="min-w-0">
         <div className="meta">
-          <CommunityCode name={post.subreddit} />
+          <CommunityCode name={post.community} />
           <span className="author">{post.author}</span>
           <TimeAgo value={post.createdAt} />
         </div>

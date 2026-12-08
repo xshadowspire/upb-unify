@@ -46,7 +46,7 @@ export default function Home() {
             (post) =>
               post.title?.toLowerCase().includes(query) ||
               post.content?.toLowerCase().includes(query) ||
-              post.subreddit?.toLowerCase().includes(query)
+              post.community?.toLowerCase().includes(query)
           )
         : posts,
     [posts, query]
