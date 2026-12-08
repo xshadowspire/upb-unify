@@ -483,9 +483,9 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 | Componentă | Descriere |
 |---|---|
 | **NoticeSheet** (foaie de avizier) | `surface` cu raza de 2 px, bandă `primary` de 3 px sus, data în dreapta sus („22 nov.”), titlu de rând, primele 2 rânduri, autorul cu rolul, umbră de hârtie ușor ridicată. Pe desktop 3 pe rând; pe mobil derulare orizontală cu snap. Pe întuneric rămâne pe `surface`, mai deschisă decât peretele. |
-| **MaterialCartus** | Lista de fișiere (icon, nume, mărime, „Descarcă”) + grid cu chenar de 1 px: Materie · An · Semestru · Tip, cu autorul și data pe ultimul rând. |
+| **MaterialCartus** | Lista de fișiere (icon, nume, mărime, „Descarcă”) + grid cu chenar de 1 px: Materie · An · Semestru · Tip, cu autorul și data pe ultimul rând. Construit (Faza 3, blocul 2): doar gridul (`.material-grid` pe pagina postării); fișierele vin cu atașamentele. |
 | **ImageGrid** | 2 imagini: două coloane; 3: una mare + două mici; 4+: 2×2 cu „+N”. |
-| **Composer cu tipuri** | Tabs Discuție / Material / Anunț (Anunț doar pentru moderatori), zonă de upload cu progres, „Previzualizare” / „Publică”. |
+| **Composer cu tipuri** | Tabs Discuție / Material / Anunț (Anunț doar pentru moderatori), zonă de upload cu progres, „Previzualizare” / „Publică”. Construit (Faza 3, blocul 2): tipurile ca butoane radio într-un rând segmentat (`.segmented`) și câmpurile materialului; uploadul cu progres și previzualizarea nu încă. |
 | **Banner** | Mesaj pe toată lățimea: `info`, `warning`, `danger`. |
 | **RoleBadge** | `Moderator` (icon `shield` + text pe `primary-soft`), `Admin`. |
 | **Toast** | Jos-stânga pe desktop, sus pe mobil; 4 s; erorile rămân până sunt închise. |

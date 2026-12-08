@@ -208,6 +208,9 @@ export const postsApi = {
   update: (id, body) => api(`/posts/${id}`, { method: "PUT", body }),
   remove: (id) => api(`/posts/${id}`, { method: "DELETE" }),
   vote: (id, voteType) => api(`/posts/${id}/vote`, { method: "PUT", body: { voteType } }),
+  // Moderators only; both answer with the post.
+  pin: (id) => api(`/posts/${id}/pin`, { method: "PUT" }),
+  unpin: (id) => api(`/posts/${id}/pin`, { method: "DELETE" }),
 };
 
 export const commentsApi = {
