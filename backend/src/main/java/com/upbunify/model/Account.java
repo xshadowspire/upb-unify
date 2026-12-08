@@ -4,7 +4,6 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.SQLDelete;
 
@@ -66,13 +65,5 @@ public class Account {
         this.username = username;
         this.email = email;
         this.password = password;
-    }
-
-    public Account(String username, String email, String password, String displayName, String avatarUrl) {
-        this.username = username;
-        this.email = email;
-        this.password = password;
-        this.displayName = displayName;
-        this.avatarUrl = avatarUrl;
     }
 }

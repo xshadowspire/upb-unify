@@ -87,6 +87,8 @@ public class PostController {
         return ResponseEntity.status(HttpStatus.CREATED).body(postResponse);
     }
 
+    // Ca la creare: fiecare editare trece titlul și textul prin AI (din Faza 6).
+    @RateLimit(requests = 15)
     @PutMapping(value = "/posts/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<PostDto.PostResponse> updatePost(
             @PathVariable UUID id,
