@@ -14,7 +14,9 @@ import com.upbunify.exception.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
+import com.upbunify.model.MaterialDetails;
 import com.upbunify.model.Post;
+import com.upbunify.model.PostType;
 import com.upbunify.model.PostVote;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
@@ -30,7 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -49,6 +53,12 @@ public class PostService {
     static final int MAX_TITLE_LENGTH = 150;
     /** Cea mai mare pagina de feed pe care o intoarce API-ul. */
     static final int MAX_PAGE_SIZE = 50;
+    /** Câte postări fixate poate avea o comunitate (architecture §6.1). */
+    static final int MAX_PINNED = 3;
+    /** Cât stă un anunț nou în capul comunității lui. */
+    static final Duration ANNOUNCEMENT_ON_TOP = Duration.ofDays(7);
+    /** Mărimea coloanei posts.material_course (V12). */
+    static final int MAX_COURSE_LENGTH = 100;
     // Prima pagina porneste de dupa orice postare reala.
     private static final Instant FEED_START = Instant.parse("9999-12-31T23:59:59Z");
     private static final UUID FEED_START_ID = new UUID(-1L, -1L);
@@ -98,9 +108,10 @@ public class PostService {
     // Fără @Transactional: AI-ul și imaginea durează secunde și n-au voie să țină ocupată o conexiune la baza de date.
     // Scrierea de la final are tranzacția ei scurtă.
     public Post createPost(String title, String content, String authorUsername, String subredditName,
-                          MultipartFile image, Integer filter) {
+                          MultipartFile image, Integer filter, PostType type, MaterialDetails material) {
         validatePostTitle(title);
         validateContent(content);
+        MaterialDetails checkedMaterial = checkMaterial(type, material);
         // Verificate înainte de upload, ca un titlu prea lung sau o comunitate inexistentă să nu lase o imagine orfană.
         // Filtrul rulează înaintea formatării: după ea, /b{...} devine alte litere Unicode și filtrul nu le mai vede.
         String formattedTitle = TextFormatterUtil.formatText(contentFilterService.sanitize(title));
@@ -109,7 +120,11 @@ public class PostService {
         // Cine nu poate posta în comunitate (altă facultate) e refuzat înainte să urce o poză sau să consume AI.
         transactionTemplate.executeWithoutResult(status -> {
             Subreddit subreddit = findSubreddit(subredditName);
-            permissionService.requireParticipation(findAuthor(authorUsername), subreddit);
+            Account author = findAuthor(authorUsername);
+            permissionService.requireParticipation(author, subreddit);
+            if (type == PostType.ANNOUNCEMENT && !permissionService.canModerate(author, subreddit)) {
+                throw new ForbiddenException("Only the faculty's moderators and the admin can post announcements here");
+            }
         });
 
         CompletableFuture<OptimizedImageResult> compressionFuture = null;
@@ -146,6 +161,8 @@ public class PostService {
 
                 // Fără imagine filtrul nu s-a aplicat pe nimic, deci nu-l salvăm.
                 Post post = new Post(censoredTitle, postContent, author, subreddit, imageUrl, imageUrl == null ? null : filter);
+                post.setType(type);
+                post.setMaterial(checkedMaterial);
                 Post saved = postRepository.save(post);
                 postVoteRepository.save(new PostVote(author, saved, PostVote.UPVOTE));
                 subredditRepository.changePostCount(subreddit.getId(), 1);
@@ -159,6 +176,28 @@ public class PostService {
 
         LOGGER.info("Post created successfully with ID: {} in subreddit: {} by author: {}", savedPost.getId(), subredditName, authorUsername);
         return savedPost;
+    }
+
+    /** Detaliile unui material, verificate; null la celelalte tipuri (ce au trimis atunci se ignoră). */
+    private MaterialDetails checkMaterial(PostType type, MaterialDetails material) {
+        if (type != PostType.MATERIAL) {
+            return null;
+        }
+        if (material == null || material.courseName() == null || material.courseName().isBlank()
+                || material.studyYear() == null || material.semester() == null || material.kind() == null) {
+            throw new IllegalArgumentException("A material needs its course, year, semester and kind");
+        }
+        String course = contentFilterService.sanitize(material.courseName().trim());
+        if (course.codePointCount(0, course.length()) > MAX_COURSE_LENGTH) {
+            throw new IllegalArgumentException("Course name must not exceed " + MAX_COURSE_LENGTH + " characters");
+        }
+        if (material.studyYear() < 1 || material.studyYear() > 6) {
+            throw new IllegalArgumentException("Study year must be between 1 and 6");
+        }
+        if (material.semester() != 1 && material.semester() != 2) {
+            throw new IllegalArgumentException("Semester must be 1 or 2");
+        }
+        return new MaterialDetails(course, material.studyYear(), material.semester(), material.kind());
     }
 
     private Account findAuthor(String authorUsername) {
@@ -194,7 +233,10 @@ public class PostService {
         int size = Math.clamp(limit, 1, MAX_PAGE_SIZE);
         Instant before = FEED_START;
         UUID beforeId = FEED_START_ID;
-        if (cursor != null && !cursor.isBlank()) {
+        boolean firstPage = cursor == null || cursor.isBlank();
+        boolean community = subredditName != null && !subredditName.isBlank();
+        Instant announcementsSince = Instant.now().minus(ANNOUNCEMENT_ON_TOP);
+        if (!firstPage) {
             try {
                 String[] parts = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|", 2);
                 before = Instant.parse(parts[0]);
@@ -206,9 +248,9 @@ public class PostService {
 
         // Cerem una in plus ca sa stim daca mai urmeaza o pagina.
         Pageable page = PageRequest.of(0, size + 1);
-        List<Post> posts = subredditName == null || subredditName.isBlank()
-                ? postRepository.findFeedPage(before, beforeId, page)
-                : postRepository.findSubredditFeedPage(subredditName, before, beforeId, page);
+        List<Post> posts = community
+                ? postRepository.findSubredditFeedPage(subredditName, announcementsSince, before, beforeId, page)
+                : postRepository.findFeedPage(before, beforeId, page);
 
         String nextCursor = null;
         if (posts.size() > size) {
@@ -217,7 +259,42 @@ public class PostService {
             nextCursor = Base64.getUrlEncoder().withoutPadding().encodeToString(
                     (last.getCreatedAt() + "|" + last.getId()).getBytes(StandardCharsets.UTF_8));
         }
+        if (community && firstPage) {
+            // Prima pagină a comunității începe cu postările fixate și anunțurile din ultima săptămână.
+            // shortcut: toate anunțurile din ultimele 7 zile vin pe prima pagină; ajunge cât timp sunt câteva pe săptămână.
+            List<Post> top = new ArrayList<>(postRepository.findCommunityTop(subredditName, announcementsSince));
+            top.addAll(posts);
+            posts = top;
+        }
         return new PageResponse<>(toPostResponses(posts, currentUsername), nextCursor);
+    }
+
+    /**
+     * Fixează sau desprinde o postare în capul comunității ei: doar moderatorii facultății și adminul, cel mult
+     * MAX_PINNED postări fixate per comunitate. O cerere repetată nu schimbă nimic.
+     */
+    @Transactional
+    public Post setPinned(UUID id, boolean pinned, String currentUsername) {
+        Post post = postRepository.findByIdWithAuthorAndSubreddit(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Post not found: " + id));
+        if (!permissionService.canModerate(accountRepository.findByUsername(currentUsername).orElse(null), post.getSubreddit())) {
+            throw new ForbiddenException("Only the faculty's moderators and the admin can pin posts here");
+        }
+        if (!pinned) {
+            post.setPinnedAt(null);
+        } else if (post.getPinnedAt() == null) {
+            if (post.isDeleted()) {
+                throw new IllegalArgumentException("Cannot pin a deleted post");
+            }
+            // Blocat până la commit: alt moderator care fixează acum în aceeași comunitate așteaptă și vede numărul nou.
+            subredditRepository.lockById(post.getSubreddit().getId());
+            if (postRepository.countBySubreddit_IdAndPinnedAtIsNotNullAndDeletedAtIsNull(post.getSubreddit().getId()) >= MAX_PINNED) {
+                throw new IllegalArgumentException("A community can have at most " + MAX_PINNED + " pinned posts. Unpin one first.");
+            }
+            post.setPinnedAt(Instant.now());
+        }
+        LOGGER.info("Post {} {} by {}", id, pinned ? "pinned" : "unpinned", currentUsername);
+        return post;
     }
 
     // Fără @Transactional, ca createPost: autorul se verifică într-o citire scurtă (înaintea AI-ului, ca un străin
@@ -461,7 +538,10 @@ public class PostService {
                 post.getUpdatedAt() != null ? post.getUpdatedAt().toString() : null,
                 post.isDeleted(),
                 post.getSubreddit() != null && post.getSubreddit().getFaculty() != null
-                        ? post.getSubreddit().getFaculty().getCode() : null
+                        ? post.getSubreddit().getFaculty().getCode() : null,
+                post.getType(),
+                !post.isDeleted() && post.getPinnedAt() != null,
+                post.isDeleted() ? null : post.getMaterial()
         );
     }
 

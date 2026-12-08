@@ -31,17 +31,35 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             """)
     List<Post> findFeedPage(@Param("before") Instant before, @Param("beforeId") UUID beforeId, Pageable page);
 
+    /** Ca findFeedPage, fără postările din capul comunității (findCommunityTop), ca să nu apară de două ori. */
     @Query("""
             SELECT p FROM Post p
             LEFT JOIN FETCH p.author
             JOIN FETCH p.subreddit s
             WHERE s.name = :name
               AND p.deletedAt IS NULL
+              AND p.pinnedAt IS NULL
+              AND (p.type <> com.upbunify.model.PostType.ANNOUNCEMENT OR p.createdAt <= :announcementsSince)
               AND (p.createdAt, p.id) < (:before, :beforeId)
             ORDER BY p.createdAt DESC, p.id DESC
             """)
-    List<Post> findSubredditFeedPage(@Param("name") String name, @Param("before") Instant before,
-                                     @Param("beforeId") UUID beforeId, Pageable page);
+    List<Post> findSubredditFeedPage(@Param("name") String name, @Param("announcementsSince") Instant announcementsSince,
+                                     @Param("before") Instant before, @Param("beforeId") UUID beforeId, Pageable page);
+
+    /** Capul unei comunități: postările fixate, apoi anunțurile mai noi decât announcementsSince. */
+    @Query("""
+            SELECT p FROM Post p
+            LEFT JOIN FETCH p.author
+            JOIN FETCH p.subreddit s
+            WHERE s.name = :name
+              AND p.deletedAt IS NULL
+              AND (p.pinnedAt IS NOT NULL
+                   OR (p.type = com.upbunify.model.PostType.ANNOUNCEMENT AND p.createdAt > :announcementsSince))
+            ORDER BY p.pinnedAt DESC NULLS LAST, p.createdAt DESC, p.id DESC
+            """)
+    List<Post> findCommunityTop(@Param("name") String name, @Param("announcementsSince") Instant announcementsSince);
+
+    long countBySubreddit_IdAndPinnedAtIsNotNullAndDeletedAtIsNull(UUID subredditId);
 
     @Query("""
             SELECT p FROM Post p

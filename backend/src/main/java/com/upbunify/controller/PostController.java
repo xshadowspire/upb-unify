@@ -8,7 +8,10 @@ import com.upbunify.dto.VoteRequest;
 import com.upbunify.dto.VoteResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.upbunify.model.MaterialDetails;
+import com.upbunify.model.MaterialKind;
 import com.upbunify.model.Post;
+import com.upbunify.model.PostType;
 import com.upbunify.service.AuthenticationService;
 import com.upbunify.service.PostService;
 import com.upbunify.service.PostVoteService;
@@ -73,14 +76,21 @@ public class PostController {
             @RequestParam(defaultValue = "") String content,
             @RequestParam String community,
             @RequestParam(required = false) MultipartFile image,
-            @RequestParam(required = false) Integer filter) throws IOException {
+            @RequestParam(required = false) Integer filter,
+            @RequestParam(defaultValue = "DISCUSSION") PostType type,
+            // Doar pentru type=MATERIAL; serviciul le verifică.
+            @RequestParam(required = false) String courseName,
+            @RequestParam(required = false) Short studyYear,
+            @RequestParam(required = false) Short semester,
+            @RequestParam(required = false) MaterialKind materialKind) throws IOException {
         String authorUsername = authenticationService.requireAuthenticatedUsername();
 
         LOGGER.info(
                 "POST /posts request received - title: {}, author: {}, community: {}",
                 title, authorUsername, community);
 
-        Post post = postService.createPost(title, content, authorUsername, community, image, filter);
+        Post post = postService.createPost(title, content, authorUsername, community, image, filter,
+                type, new MaterialDetails(courseName, studyYear, semester, materialKind));
         PostDto.PostResponse postResponse = postService.toPostResponses(List.of(post), authorUsername).getFirst();
 
         LOGGER.info("POST /posts request successful - created post ID: {}", post.getId());
@@ -112,6 +122,22 @@ public class PostController {
 
         LOGGER.info("DELETE /posts/{} request successful", id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/posts/{id}/pin")
+    public ResponseEntity<PostDto.PostResponse> pinPost(@PathVariable UUID id) {
+        return setPinned(id, true);
+    }
+
+    @DeleteMapping("/posts/{id}/pin")
+    public ResponseEntity<PostDto.PostResponse> unpinPost(@PathVariable UUID id) {
+        return setPinned(id, false);
+    }
+
+    private ResponseEntity<PostDto.PostResponse> setPinned(UUID id, boolean pinned) {
+        String currentUsername = authenticationService.requireAuthenticatedUsername();
+        Post post = postService.setPinned(id, pinned, currentUsername);
+        return ResponseEntity.ok(postService.toPostResponses(List.of(post), currentUsername).getFirst());
     }
 
     @PutMapping("/posts/{id}/vote")

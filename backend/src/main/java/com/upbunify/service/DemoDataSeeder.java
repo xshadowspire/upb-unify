@@ -4,7 +4,10 @@ import com.upbunify.model.Account;
 import com.upbunify.model.Comment;
 import com.upbunify.model.CommentVote;
 import com.upbunify.model.CommunityKind;
+import com.upbunify.model.MaterialDetails;
+import com.upbunify.model.MaterialKind;
 import com.upbunify.model.Post;
+import com.upbunify.model.PostType;
 import com.upbunify.model.PostVote;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
@@ -133,6 +136,8 @@ public class DemoDataSeeder implements ApplicationRunner {
             Post timetable = post(c, vlad, "Orarul pentru semestrul 2 e pe site-ul facultății",
                     "Dacă vrea cineva să facă schimb de grupă la laboratoare, scrieți aici grupa voastră și pe care o căutați.",
                     andrei);
+            // Ca V12: un moderator a fixat-o sus în comunitate.
+            timetable.setPinnedAt(Instant.now());
             comment(timetable, andrei, "Eu aș face schimb din 322CA în 321CA, dacă se poate.", null);
 
             Post homework = post(c, ana, "Cine mai lucrează la tema 1 la SD?",
@@ -150,6 +155,8 @@ public class DemoDataSeeder implements ApplicationRunner {
                     "Am strâns subiectele de la parțialul de anul trecut și le-am rezolvat cu grupa. "
                             + "Dacă găsiți greșeli, spuneți în comentarii.",
                     andrei, vlad);
+            exam.setType(PostType.MATERIAL);
+            exam.setMaterial(new MaterialDetails("Proiectare Logică", (short) 1, (short) 1, MaterialKind.EXAM));
             comment(exam, vlad, "La exercițiul 3 cred că lipsește un termen din forma canonică disjunctivă.", null, ana);
 
             Post karnaugh = post(c, andrei, "Cum minimizați funcțiile de 5 variabile cu diagrame Karnaugh?",

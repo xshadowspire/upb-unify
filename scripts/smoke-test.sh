@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test end-to-end pe API-ul pornit local: conturi și sesiuni (refresh, logout), comunități, postări cu imagine și filtru,
+# Smoke test end-to-end pe API-ul pornit local: conturi și sesiuni (refresh, logout), comunități, postări cu imagine și filtru, materiale, anunțuri și fixare,
 # comentarii, voturi, permisiuni pe facultate, paginare, ștergeri, cereri simultane.
 #
 #   docker compose up -d db image-processor
@@ -183,6 +183,22 @@ expect "  score after two upvotes" "$(num score)" "2"
 req PUT "/posts/$P1/vote" "$TV" '{"voteType":"down"}'; check "change to down" 200
 req PUT "/posts/$P1/vote" "$TV" '{"voteType":"none"}'; check "remove vote" 200
 expect "  score back to 1" "$(num score)" "1"
+req GET "/posts/$P1" ""; expect "  a plain post is an unpinned discussion" "$(first type) $(grep -o '"pinned":false' "$W/b.json")" 'DISCUSSION "pinned":false'
+mpost() { # TOKEN [FORM FIELDS...] -> a post in $F titled "Smoke material"
+  CODE=$(curl -s -o "$W/b.json" -w '%{http_code}' -X POST $B/posts -H "X-Forwarded-For: $(ip)" -H "Authorization: Bearer $1" \
+    --form-string "title=Smoke material" --form-string "community=$F" "${@:2}")
+}
+# ASCII on purpose: on Windows curl gets its arguments in the ANSI code page, which has no ă.
+mpost "$T" --form-string type=MATERIAL --form-string "courseName=Proiectare Logica" --form-string studyYear=1 \
+  --form-string semester=2 --form-string materialKind=LAB; check "create a material" 201; PM=$(first id)
+expect "  with its course and kind" "$(first courseName) $(first kind)" "Proiectare Logica LAB"
+mpost "$T" --form-string type=MATERIAL --form-string courseName=PL; check "material without year, semester and kind" 400
+mpost "$T" --form-string type=ANNOUNCEMENT; check "student posts an announcement" 403
+req PUT "/posts/$P1/pin" "$T"; check "student pins a post" 403
+req PUT "/posts/$P1/pin" ""; check "pin without token" 401
+req DELETE "/posts/$PM" "$T"; check "delete the material" 204
+req GET /communities/acs_an2/posts ""; expect "demo: acs_an2 opens with its pinned post" "$(grep -o '"pinned":[a-z]*' "$W/b.json" | head -1)" '"pinned":true'
+req GET /communities/pl/posts ""; expect "demo: pl has an exam material" "$(grep -o '"kind":"EXAM"' "$W/b.json" | head -1)" '"kind":"EXAM"'
 
 echo "== Comments"
 req POST "/posts/$P1/comments" "$TV" '{"content":"First comment"}'; check "comment" 201; C1=$(first id)

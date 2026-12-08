@@ -48,6 +48,18 @@ public class Post {
     @Column(name = "filter_value")
     private Integer filter;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 12)
+    private PostType type = PostType.DISCUSSION;
+
+    /** Când a fost fixată sus în comunitate; null = nefixată. */
+    @Column(name = "pinned_at")
+    private Instant pinnedAt;
+
+    /** Doar la un MATERIAL; null la celelalte. */
+    @Embedded
+    private MaterialDetails material;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
