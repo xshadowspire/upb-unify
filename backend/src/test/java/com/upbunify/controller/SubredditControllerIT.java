@@ -5,6 +5,7 @@ import com.upbunify.model.Account;
 import com.upbunify.model.CustomUserDetails;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.FacultyRepository;
 import com.upbunify.repository.SubredditRepository;
 import tools.jackson.databind.ObjectMapper;
 import com.upbunify.storage.StorageService;
@@ -15,12 +16,15 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -41,6 +45,8 @@ public class SubredditControllerIT extends BaseIntegrationTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private StorageService storageService;
+    @Autowired
+    private FacultyRepository facultyRepository;
 
     /**
      * Create a valid subreddit.
@@ -54,6 +60,7 @@ public class SubredditControllerIT extends BaseIntegrationTest {
                 "test_sub",
                 "test sub",
                 "for testing",
+                null,
                 null
         );
 
@@ -65,12 +72,13 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         accountRepository.save(account);
         UserDetails details = new CustomUserDetails(account);
 
-        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/subreddits")
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/communities")
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.name").value("test_sub"));
+                .andExpect(jsonPath("$.name").value("test_sub"))
+                .andExpect(jsonPath("$.creator").value("test_user"));
 
         assertTrue(subredditRepository.existsByName("test_sub"));
     }
@@ -93,9 +101,9 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subredditRepository.save(subreddit);
 
         SubredditDto.CreateSubredditRequest request = new SubredditDto.CreateSubredditRequest(
-                "Test_Sub", "other sub", "for testing", null);
+                "Test_Sub", "other sub", "for testing", null, null);
 
-        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/subreddits")
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/communities")
                         .with(user(new CustomUserDetails(account)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
@@ -132,7 +140,7 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/subreddits/{name}", "test_sub")
+        mockMvc.perform(MockMvcRequestBuilders.put("/api/v1/communities/{name}", "test_sub")
                         .with(user(details))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
@@ -171,7 +179,7 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/subreddits/{name}", "delete_sub")
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/communities/{name}", "delete_sub")
                         .with(user(details)))
                 .andExpect(status().isNoContent());
 
@@ -199,9 +207,11 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(get("/api/v1/subreddits"))
+        // Lista are și cele 15 comunități principale din V11, tot cu 0 postări.
+        mockMvc.perform(get("/api/v1/communities"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("test_sub"));
+                .andExpect(jsonPath("$[?(@.name == 'test_sub')].kind").value("GENERAL"))
+                .andExpect(jsonPath("$[?(@.name == 'acs')].kind").value("FACULTY"));
     }
 
     /**
@@ -225,7 +235,7 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(get("/api/v1/subreddits/by-creator/{username}", "test_user"))
+        mockMvc.perform(get("/api/v1/communities/by-creator/{username}", "test_user"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("test_sub"));
     }
@@ -251,8 +261,114 @@ public class SubredditControllerIT extends BaseIntegrationTest {
         subreddit.setCreator(account);
         subredditRepository.save(subreddit);
 
-        mockMvc.perform(get("/api/v1/subreddits/{name}", "test_sub"))
+        mockMvc.perform(get("/api/v1/communities/{name}", "test_sub"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("test_sub"));
+                .andExpect(jsonPath("$.name").value("test_sub"))
+                .andExpect(jsonPath("$.creator").value("test_user"));
+    }
+
+    // Fără @Transactional, ca în producție: maparea citește facultatea și părintele după ce tranzacția s-a închis.
+    // Cu tranzacția testului, o asociere lăsată lazy trecea aici și dădea 500 pe server.
+    @Test
+    public void testCommunitiesAreMappedOutsideTheTransaction() throws Exception {
+        mockMvc.perform(get("/api/v1/communities"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/communities/{name}", "acs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.faculty").value("ACS"))
+                .andExpect(jsonPath("$.kind").value("FACULTY"));
+    }
+
+    private Account student(String username, String facultyCode) {
+        Account account = new Account(username, username + "@stud.upb.ro", passwordEncoder.encode("Test_password1"));
+        if (facultyCode != null) {
+            account.setFaculty(facultyRepository.findByCodeIgnoreCase(facultyCode).orElseThrow());
+        }
+        return accountRepository.save(account);
+    }
+
+    private ResultActions createAs(Account account, String body) throws Exception {
+        return mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/communities")
+                .with(user(new CustomUserDetails(account)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    /**
+     * An ACS student creates a course community, a community without a kind, and one claiming to be a faculty.
+     * Expected result: the first two sit under the ACS main community (COURSE, then CLUB); the third gets 400.
+     */
+    @Test
+    @Transactional
+    public void testStudentCommunityGoesUnderTheFacultyMainCommunity() throws Exception {
+        Account ana = student("hier_ana", "ACS");
+
+        createAs(ana, "{\"name\":\"hier_pl\",\"displayName\":\"PL course\",\"description\":\"d\",\"kind\":\"COURSE\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.kind").value("COURSE"))
+                .andExpect(jsonPath("$.parent").value("acs"))
+                .andExpect(jsonPath("$.faculty").value("ACS"));
+        createAs(ana, "{\"name\":\"hier_club\",\"displayName\":\"Club\",\"description\":\"d\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.kind").value("CLUB"))
+                .andExpect(jsonPath("$.parent").value("acs"));
+        createAs(ana, "{\"name\":\"hier_fake\",\"displayName\":\"Fake\",\"description\":\"d\",\"kind\":\"FACULTY\"}")
+                .andExpect(status().isBadRequest());
+    }
+
+    /**
+     * The admin, who moderates every community, tries to delete the ACS main community.
+     * Expected result: 400, and the community is still there.
+     */
+    @Test
+    @Transactional
+    public void testFacultyMainCommunityCannotBeDeleted() throws Exception {
+        Account admin = student("hier_admin", null);
+        admin.setRole("ADMIN");
+        accountRepository.save(admin);
+
+        // TR are cod de 2 litere: numele afișat e numele întreg, deci formularul (care îl trimite neschimbat) trece.
+        mockMvc.perform(get("/api/v1/communities/{name}", "tr"))
+                .andExpect(jsonPath("$.displayName").value("Transporturi"))
+                .andExpect(jsonPath("$.faculty").value("TR"));
+        mockMvc.perform(put("/api/v1/communities/{name}", "tr").with(user(new CustomUserDetails(admin)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"Transporturi\",\"description\":\"Edited by the admin\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/communities/{name}", "acs")
+                        .with(user(new CustomUserDetails(admin))))
+                .andExpect(status().isBadRequest());
+
+        assertTrue(subredditRepository.existsByName("acs"));
+    }
+
+    /**
+     * A student follows the ACS community twice, a visitor reads it, then the student unfollows.
+     * Expected result: the count stays 1 after the second follow; the visitor sees 1 follower but not "following";
+     * after unfollow the count is 0; following without logging in gets 401.
+     */
+    @Test
+    @Transactional
+    public void testFollowAndUnfollow() throws Exception {
+        Account ana = student("follow_ana", "ETTI");
+        UserDetails details = new CustomUserDetails(ana);
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(put("/api/v1/communities/{name}/follow", "acs").with(user(details)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.followerCount").value(1))
+                    .andExpect(jsonPath("$.following").value(true));
+        }
+        mockMvc.perform(get("/api/v1/communities/{name}", "acs"))
+                .andExpect(jsonPath("$.followerCount").value(1))
+                .andExpect(jsonPath("$.creator").value(nullValue()))
+                .andExpect(jsonPath("$.following").value(false));
+        mockMvc.perform(MockMvcRequestBuilders.delete("/api/v1/communities/{name}/follow", "acs").with(user(details)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.followerCount").value(0))
+                .andExpect(jsonPath("$.following").value(false));
+        mockMvc.perform(put("/api/v1/communities/{name}/follow", "acs"))
+                .andExpect(status().isUnauthorized());
     }
 }

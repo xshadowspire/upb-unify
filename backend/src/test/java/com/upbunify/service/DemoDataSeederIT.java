@@ -2,6 +2,8 @@ package com.upbunify.service;
 
 import com.upbunify.controller.BaseIntegrationTest;
 import com.upbunify.model.Account;
+import com.upbunify.model.CommunityKind;
+import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
 import com.upbunify.repository.FacultyRepository;
@@ -94,6 +96,9 @@ public class DemoDataSeederIT extends BaseIntegrationTest {
         assertEquals(2, subredditRepository.findByName("acs_an2").orElseThrow().getPostCount());
         assertEquals(2, subredditRepository.findByName("pl").orElseThrow().getPostCount());
         assertEquals(1, subredditRepository.findByName("lsac").orElseThrow().getPostCount());
+        Subreddit year = subredditRepository.findByName("acs_an2").orElseThrow();
+        assertEquals(CommunityKind.YEAR, year.getKind());
+        assertEquals("acs", year.getParent().getName());
         assertEquals(5, seededPosts());
         assertEquals(9, seededComments());
 

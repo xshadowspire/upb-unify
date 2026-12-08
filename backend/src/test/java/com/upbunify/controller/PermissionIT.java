@@ -101,14 +101,14 @@ public class PermissionIT extends BaseIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"Hello from ETTI\"}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(multipart("/api/v1/posts").with(as(mihai))
-                        .param("title", "ETTI post").param("content", "text").param("subreddit", "perm_acs"))
+                        .param("title", "ETTI post").param("content", "text").param("community", "perm_acs"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(mihai)))
                 .andExpect(status().isForbidden());
         mockMvc.perform(put("/api/v1/comments/" + comment.getId() + "/vote").with(as(mihai))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"voteType\":\"up\"}"))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(put("/api/v1/subreddits/perm_acs").with(as(mihai))
+        mockMvc.perform(put("/api/v1/communities/perm_acs").with(as(mihai))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Taken over by ETTI\"}"))
                 .andExpect(status().isForbidden());
 
@@ -149,7 +149,7 @@ public class PermissionIT extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.role").value("USER"))
                 .andExpect(jsonPath("$.moderatorOf[0]").value("ACS"));
 
-        mockMvc.perform(put("/api/v1/subreddits/perm_acs").with(as(mihai))
+        mockMvc.perform(put("/api/v1/communities/perm_acs").with(as(mihai))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Edited by a moderator\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.description").value("Edited by a moderator"));
@@ -159,9 +159,13 @@ public class PermissionIT extends BaseIntegrationTest {
         mockMvc.perform(delete("/api/v1/admin/faculties/ACS/moderators/perm_mihai").with(as(admin)))
                 .andExpect(status().isNoContent());
         mockMvc.perform(delete("/api/v1/posts/" + second.getId()).with(as(mihai))).andExpect(status().isForbidden());
-        mockMvc.perform(put("/api/v1/subreddits/perm_acs").with(as(mihai))
+        mockMvc.perform(put("/api/v1/communities/perm_acs").with(as(mihai))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Still a moderator?\"}"))
                 .andExpect(status().isForbidden());
+        // Ca la postări, refuzul spune de ce, nu doar „Access denied”.
+        mockMvc.perform(delete("/api/v1/comments/" + comment.getId()).with(as(mihai)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value("Only the comment author or a moderator of its faculty can delete it"));
     }
 
     /**
@@ -177,12 +181,12 @@ public class PermissionIT extends BaseIntegrationTest {
 
         mockMvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(admin))).andExpect(status().isNoContent());
 
-        mockMvc.perform(post("/api/v1/subreddits").with(as(admin)).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/api/v1/communities").with(as(admin)).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"perm_upb\",\"displayName\":\"All of UPB\",\"description\":\"Open to all\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.faculty").doesNotExist());
         mockMvc.perform(multipart("/api/v1/posts").with(as(mihai))
-                        .param("title", "Hello UPB").param("content", "text").param("subreddit", "perm_upb"))
+                        .param("title", "Hello UPB").param("content", "text").param("community", "perm_upb"))
                 .andExpect(status().isCreated());
     }
 }

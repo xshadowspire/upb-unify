@@ -18,8 +18,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
+// În API se cheamă „communities”; tabelul și clasele păstrează numele vechi (subreddits).
 @RestController
-@RequestMapping(value = "/subreddits", produces = MediaType.APPLICATION_JSON_VALUE)
+@RequestMapping(value = "/communities", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 public class SubredditController {
 
@@ -31,10 +32,9 @@ public class SubredditController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<SubredditDto.SubredditResponse> createNewSubreddit(
             @Valid @RequestBody SubredditDto.CreateSubredditRequest request) {
-        LOGGER.info("Create subreddit request received for subreddit name: {}", request.name());
+        LOGGER.info("Create community request received for name: {}", request.name());
         Subreddit savedSub = subredditService.createSubreddit(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(subredditMapper.mapToResponse(savedSub));
+        return ResponseEntity.status(HttpStatus.CREATED).body(withFollows(savedSub));
     }
 
     @GetMapping
@@ -44,7 +44,7 @@ public class SubredditController {
                 .map(subredditMapper::mapToResponse)
                 .sorted(Comparator.comparing(SubredditDto.SubredditResponse::getPostCount, Comparator.reverseOrder()))
                 .collect(Collectors.toList());
-        return ResponseEntity.ok(subreddits);
+        return ResponseEntity.ok(subredditService.addFollows(subreddits));
     }
 
     @GetMapping("/by-creator/{username}")
@@ -54,15 +54,14 @@ public class SubredditController {
                 .stream()
                 .map(subredditMapper::mapToResponse)
                 .collect(Collectors.toList());
-        return ResponseEntity.ok(subreddits);
+        return ResponseEntity.ok(subredditService.addFollows(subreddits));
     }
 
     @GetMapping("/{name}")
     public ResponseEntity<SubredditDto.SubredditResponse> getSubredditByName(
             @PathVariable String name) {
-        LOGGER.info("Get subreddit request received for subreddit name: {}", name);
-        Subreddit subreddit = subredditService.getSubredditByName(name);
-        return ResponseEntity.ok(subredditMapper.mapToResponse(subreddit));
+        LOGGER.info("Get community request received for name: {}", name);
+        return ResponseEntity.ok(withFollows(subredditService.getSubredditByName(name)));
     }
 
     @RateLimit(requests = 15)
@@ -70,15 +69,31 @@ public class SubredditController {
     public ResponseEntity<SubredditDto.SubredditResponse> editSubreddit(
             @PathVariable String name,
             @Valid @RequestBody SubredditDto.EditSubredditRequest request) {
-        LOGGER.info("Edit subreddit request received for subreddit name: {}", name);
-        Subreddit editedSubreddit = subredditService.editSubreddit(name, request);
-        return ResponseEntity.ok(subredditMapper.mapToResponse(editedSubreddit));
+        LOGGER.info("Edit community request received for name: {}", name);
+        return ResponseEntity.ok(withFollows(subredditService.editSubreddit(name, request)));
     }
 
     @DeleteMapping("/{name}")
     public ResponseEntity<Void> deleteSubreddit(@PathVariable String name) {
-        LOGGER.info("Delete subreddit request received for subreddit name: {}", name);
+        LOGGER.info("Delete community request received for name: {}", name);
         subredditService.deleteSubreddit(name);
         return ResponseEntity.noContent().build();
+    }
+
+    // PUT și DELETE pe aceeași resursă: al doilea click la rând nu schimbă nimic și nu dă eroare.
+    @RateLimit(requests = 30)
+    @PutMapping("/{name}/follow")
+    public ResponseEntity<SubredditDto.SubredditResponse> follow(@PathVariable String name) {
+        return ResponseEntity.ok(withFollows(subredditService.setFollowing(name, true)));
+    }
+
+    @RateLimit(requests = 30)
+    @DeleteMapping("/{name}/follow")
+    public ResponseEntity<SubredditDto.SubredditResponse> unfollow(@PathVariable String name) {
+        return ResponseEntity.ok(withFollows(subredditService.setFollowing(name, false)));
+    }
+
+    private SubredditDto.SubredditResponse withFollows(Subreddit subreddit) {
+        return subredditService.addFollows(List.of(subredditMapper.mapToResponse(subreddit))).getFirst();
     }
 }

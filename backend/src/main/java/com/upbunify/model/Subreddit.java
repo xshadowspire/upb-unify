@@ -4,13 +4,10 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.OnDelete;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -40,10 +37,21 @@ public class Subreddit {
     @Column(name = "icon_url")
     private String iconURL;
 
+    // Null doar la comunitatea principală a unei facultăți, pe care n-o creează nimeni (V11).
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "creator_id", nullable = false)
+    @JoinColumn(name = "creator_id")
     @OnDelete(action = org.hibernate.annotations.OnDeleteAction.CASCADE)
     private Account creator;
+
+    // Sub-comunitățile (an, materie, club) stau sub comunitatea principală a facultății; maximum 2 niveluri.
+    // Eager, ca facultatea: lista de comunități se mapează după ce tranzacția s-a închis.
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "parent_id")
+    private Subreddit parent;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private CommunityKind kind = CommunityKind.GENERAL;
 
     // Postează, comentează și votează doar studenții ei (PermissionService). Null: deschisă tuturor, moderată de admin.
     // Eager: sunt doar 15 facultăți, iar lista de comunități se mapează după ce tranzacția s-a închis.

@@ -11,7 +11,7 @@ public class PostDto {
             String imageUrl,
             Integer filter,
             String author,
-            String subreddit,
+            String community,
             long upvotes,
             long downvotes,
             long score,

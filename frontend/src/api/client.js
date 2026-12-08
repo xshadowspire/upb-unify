@@ -200,7 +200,7 @@ export const postsApi = {
   // Feed-ul vine pe pagini: { items, nextCursor }; nextCursor e null pe ultima pagină.
   list: (cursor) => api(`/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
   byCommunity: (name, cursor) =>
-    api(`/subreddits/${encodeURIComponent(name)}/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+    api(`/communities/${encodeURIComponent(name)}/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
   get: (id) => api(`/posts/${id}`),
   // The 12 s default also counts the upload: a 5 MB photo on slow Wi-Fi would time out, or time out after
   // the post was saved, so a second click would publish it twice.
@@ -223,12 +223,15 @@ export const commentsApi = {
 };
 
 export const communitiesApi = {
-  list: () => api("/subreddits"),
-  get: (name) => api(`/subreddits/${encodeURIComponent(name)}`),
-  byCreator: (username) => api(`/subreddits/by-creator/${encodeURIComponent(username)}`),
-  create: (body) => api("/subreddits", { method: "POST", body }),
-  update: (name, body) => api(`/subreddits/${encodeURIComponent(name)}`, { method: "PUT", body }),
-  remove: (name) => api(`/subreddits/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  list: () => api("/communities"),
+  get: (name) => api(`/communities/${encodeURIComponent(name)}`),
+  byCreator: (username) => api(`/communities/by-creator/${encodeURIComponent(username)}`),
+  create: (body) => api("/communities", { method: "POST", body }),
+  update: (name, body) => api(`/communities/${encodeURIComponent(name)}`, { method: "PUT", body }),
+  remove: (name) => api(`/communities/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  // Both answer with the community, its new followerCount and following.
+  follow: (name) => api(`/communities/${encodeURIComponent(name)}/follow`, { method: "PUT" }),
+  unfollow: (name) => api(`/communities/${encodeURIComponent(name)}/follow`, { method: "DELETE" }),
 };
 
 export const filtersApi = {
