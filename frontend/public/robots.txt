@@ -1,0 +1,10 @@
+# Pages for one account or for signing in have nothing to find. /api stays open: Google needs it to render the pages.
+User-agent: *
+Disallow: /login
+Disallow: /register
+Disallow: /verify
+Disallow: /submit
+Disallow: /profile
+Disallow: /notifications
+Disallow: /admin
+Disallow: /communities/new

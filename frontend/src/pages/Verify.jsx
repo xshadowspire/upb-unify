@@ -5,12 +5,14 @@ import { authApi, demoInboxApi } from "../api/client";
 import { Alert } from "../components/ui";
 import { pendingVerification, useAuth } from "../context/AuthContext";
 import { formatRelative } from "../utils/format";
+import useTitle from "../components/useTitle";
 
 // Serverul refuză alt cod mai devreme de un minut; numărătoarea arată cât mai e.
 const RESEND_WAIT = 60;
 
 export default function Verify() {
   const { user, verify } = useAuth();
+  useTitle("Check your email");
   const navigate = useNavigate();
   const [pending] = useState(pendingVerification);
   const [code, setCode] = useState("");

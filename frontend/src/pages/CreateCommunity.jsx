@@ -3,9 +3,11 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { communitiesApi } from "../api/client";
 import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import useTitle from "../components/useTitle";
 
 export default function CreateCommunity() {
   const { user, loading } = useAuth();
+  useTitle("New community");
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);

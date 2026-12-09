@@ -7,9 +7,11 @@ import { Alert, EmptyState } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { NOTIFICATIONS_CHANGED } from "../utils/notifications";
 import { appendPage } from "../utils/feed";
+import useTitle from "../components/useTitle";
 
 export default function Notifications() {
   const { user, loading } = useAuth();
+  useTitle("Notifications");
   const [items, setItems] = useState(null);
   const [nextCursor, setNextCursor] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);

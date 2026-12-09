@@ -6,7 +6,9 @@ import CommentThread, { countComments } from "../components/CommentThread";
 import { PostBadges, PostImage } from "../components/PostCard";
 import VoteBar from "../components/VoteBar";
 import { Alert, CommunityCode, TimeAgo, commentsLabel } from "../components/ui";
+import useTitle from "../components/useTitle";
 import { useAuth } from "../context/AuthContext";
+import NotFound from "./NotFound";
 import { canModerate, canParticipate, participationLock } from "../utils/permissions";
 import { formatSize } from "../utils/format";
 import { MATERIAL_KINDS } from "../utils/posts";
@@ -24,6 +26,8 @@ export default function PostDetail() {
   const [editing, setEditing] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [freshId, setFreshId] = useState(null);
+  const [missing, setMissing] = useState(false);
+  useTitle(post?.title);
 
   async function load() {
     const [nextPost, nextComments] = await Promise.all([postsApi.get(id), commentsApi.list(id)]);
@@ -34,9 +38,13 @@ export default function PostDetail() {
   // A notification links to #comment-<id>: that comment is brought into view like one you just posted.
   // The hash is a dependency so a second notification for the same post loads the new comment too.
   useEffect(() => {
+    setMissing(false);
     load()
       .then(() => setFreshId(hash.startsWith("#comment-") ? hash.slice("#comment-".length) : null))
-      .catch((err) => setError(err.message));
+      .catch((err) => {
+        setError(err.message);
+        setMissing(err.status === 404);
+      });
   }, [id, hash]);
 
   // Every action reports its failure in the page instead of failing silently, and tells the caller
@@ -84,6 +92,9 @@ export default function PostDetail() {
     setFreshId(created?.id ?? null);
     if (!parentId) setCommentText("");
   });
+
+  // A deleted or mistyped post: the not-found page, which also keeps it out of search engines.
+  if (missing) return <NotFound />;
 
   if (!post) {
     return (

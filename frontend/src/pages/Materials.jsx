@@ -6,6 +6,7 @@ import PostList from "../components/PostList";
 import { Alert, EmptyState } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { MATERIAL_KINDS, courseNames, filterMaterials } from "../utils/posts";
+import useTitle from "../components/useTitle";
 
 const NO_FILTERS = { course: "", year: "", semester: "", kind: "" };
 
@@ -17,6 +18,7 @@ export default function Materials() {
   const [faculty, setFaculty] = useState(null);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [error, setError] = useState("");
+  useTitle(faculty ? `Materials · ${faculty.name}` : "Materials");
 
   useEffect(() => {
     setPosts(null);

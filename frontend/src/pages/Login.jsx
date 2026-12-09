@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import useTitle from "../components/useTitle";
 
 export default function Login() {
   const { user, login } = useAuth();
+  useTitle("Log in");
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);

@@ -5,9 +5,11 @@ import { communitiesApi } from "../api/client";
 import { Alert, CommunityCode, EmptyState } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { groupCommunities, KIND_LABELS } from "../utils/communities";
+import useTitle from "../components/useTitle";
 
 export default function Communities() {
   const { user } = useAuth();
+  useTitle("Communities");
   const [communities, setCommunities] = useState(null);
   const [error, setError] = useState("");
   const groups = useMemo(() => groupCommunities(communities || []), [communities]);

@@ -4,7 +4,9 @@ import { ArrowLeft, BookOpen, MessagesSquare, Pencil, Plus, Trash2, UserCheck, U
 import { communitiesApi, postsApi } from "../api/client";
 import PostList from "../components/PostList";
 import { Alert, CommunityCode, EmptyState } from "../components/ui";
+import useTitle from "../components/useTitle";
 import { useAuth } from "../context/AuthContext";
+import NotFound from "./NotFound";
 import { KIND_LABELS } from "../utils/communities";
 import { canModerate, canParticipate } from "../utils/permissions";
 
@@ -22,10 +24,13 @@ export default function Community() {
   const [followPending, setFollowPending] = useState(false);
   const [subCommunities, setSubCommunities] = useState([]);
   const [error, setError] = useState("");
+  const [missing, setMissing] = useState(false);
+  useTitle(community ? community.displayName || community.name : null);
 
   useEffect(() => {
     let cancelled = false;
     setError("");
+    setMissing(false);
     setCommunity(null);
     Promise.all([communitiesApi.get(name), postsApi.byCommunity(name)])
       .then(([nextCommunity, nextPosts]) => {
@@ -35,7 +40,9 @@ export default function Community() {
         setNextCursor(nextPosts.nextCursor);
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message);
+        if (cancelled) return;
+        setError(err.message);
+        setMissing(err.status === 404);
       });
     return () => {
       cancelled = true;
@@ -139,6 +146,9 @@ export default function Community() {
       )}
     </nav>
   );
+
+  // A deleted or mistyped community: the not-found page, which also keeps it out of search engines.
+  if (missing) return <NotFound />;
 
   if (error && !community) {
     return (
