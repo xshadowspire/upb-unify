@@ -590,6 +590,38 @@
     overflow-wrap: anywhere;
   }
 
+  /* The files of a material: one row each, the name takes the room and wraps, size and action stay on the right. */
+  .file-list {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  .file-list > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 2px;
+    padding: 8px 12px;
+  }
+
+  .file-list > li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  .file-list .file-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* A server message is long: it gets its own line under the name, so the name keeps its width. */
+  .file-list .file-error {
+    order: 1;
+    flex-basis: 100%;
+    color: var(--danger);
+  }
+
   /* Feed sidebar as a building directory: codes in one column, names lined up after them. */
   .directory {
     display: grid;

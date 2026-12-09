@@ -24,6 +24,13 @@ export function initials(name = "") {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+/** A file size the way people say it: 820 KB, 3.4 MB. */
+export function formatSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`;
+}
+
 export function scoreLabel(score) {
   const n = Number(score) || 0;
   if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;

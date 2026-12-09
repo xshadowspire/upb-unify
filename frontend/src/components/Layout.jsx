@@ -30,6 +30,11 @@ export default function Layout() {
             <NavLink to="/communities" className="nav-link">
               Communities
             </NavLink>
+            {user?.faculty && (
+              <NavLink to={`/materials/${user.faculty.slug}`} className="nav-link">
+                Materials
+              </NavLink>
+            )}
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />

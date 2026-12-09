@@ -8,6 +8,7 @@ import CreateCommunity from "./pages/CreateCommunity";
 import CreatePost from "./pages/CreatePost";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
+import Materials from "./pages/Materials";
 import NotFound from "./pages/NotFound";
 import PostDetail from "./pages/PostDetail";
 import Profile from "./pages/Profile";
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="/c/:name" element={<Community />} />
             <Route path="/submit" element={<CreatePost />} />
             <Route path="/post/:id" element={<PostDetail />} />
+            <Route path="/materials/:slug" element={<Materials />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="/r/:name" element={<CommunityRedirect />} />

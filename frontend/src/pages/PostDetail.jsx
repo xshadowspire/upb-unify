@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, MessageCircle, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
-import { commentsApi, postsApi } from "../api/client";
+import { ArrowLeft, Download, FileText, MessageCircle, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { attachmentsApi, commentsApi, postsApi } from "../api/client";
 import CommentThread, { countComments } from "../components/CommentThread";
 import { PostBadges, PostImage } from "../components/PostCard";
 import VoteBar from "../components/VoteBar";
 import { Alert, CommunityCode, TimeAgo, commentsLabel } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { canModerate, canParticipate, participationLock } from "../utils/permissions";
+import { formatSize } from "../utils/format";
 import { MATERIAL_KINDS } from "../utils/posts";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
@@ -163,6 +164,21 @@ export default function PostDetail() {
               <dd>{MATERIAL_KINDS[post.material.kind]}</dd>
             </div>
           </dl>
+        )}
+        {post.attachments?.length > 0 && (
+          <ul className="file-list mt-4" aria-label="Files">
+            {post.attachments.map((file) => (
+              <li key={file.id}>
+                <FileText size={18} strokeWidth={1.75} aria-hidden="true" />
+                <span className="file-name">{file.name}</span>
+                <span className="num text-sm text-muted">{formatSize(file.size)}</span>
+                <a className="btn btn-ghost btn-sm" href={attachmentsApi.downloadUrl(file.id)} aria-label={`Download ${file.name}`}>
+                  <Download size={16} strokeWidth={1.75} aria-hidden="true" />
+                  Download
+                </a>
+              </li>
+            ))}
+          </ul>
         )}
         <PostImage post={post} />
         <div className="mt-6 flex flex-wrap items-center gap-2">

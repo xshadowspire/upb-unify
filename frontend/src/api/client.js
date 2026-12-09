@@ -208,6 +208,8 @@ export const postsApi = {
   update: (id, body) => api(`/posts/${id}`, { method: "PUT", body }),
   remove: (id) => api(`/posts/${id}`, { method: "DELETE" }),
   vote: (id, voteType) => api(`/posts/${id}/vote`, { method: "PUT", body: { voteType } }),
+  // A faculty's library: its newest materials, which the page filters.
+  materials: (slug) => api(`/faculties/${encodeURIComponent(slug)}/materials`),
   // Moderators only; both answer with the post.
   pin: (id) => api(`/posts/${id}/pin`, { method: "PUT" }),
   unpin: (id) => api(`/posts/${id}/pin`, { method: "DELETE" }),
@@ -239,6 +241,17 @@ export const communitiesApi = {
 
 export const filtersApi = {
   list: () => api("/filters"),
+};
+
+export const attachmentsApi = {
+  // One file of a material, before publishing: { id, name, size, mimeType }. Up to 10 MB, so the long timeout.
+  upload: (file) => {
+    const body = new FormData();
+    body.append("file", file);
+    return api("/uploads", { method: "POST", body, isForm: true, timeout: 120000 });
+  },
+  // A plain link: the server answers with a redirect to a signed link that works for 5 minutes.
+  downloadUrl: (id) => `${getApiBase()}/api/v1/attachments/${id}/download`,
 };
 
 export const facultiesApi = {
