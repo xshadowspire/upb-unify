@@ -5,9 +5,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.InputStream;
+import java.time.Duration;
 
 /**
- * Locul unde se salvează fișierele urcate (imagini, mai târziu și materiale).
+ * Locul unde se salvează fișierele urcate: imaginile (bucket public) și materialele (bean-ul materialStorage, privat).
  * Implementarea se alege din app.storage.provider:
  * <ul>
  *   <li>{@code local}: {@link LocalFileStorageService}, pe disc, pentru dezvoltare;</li>
@@ -29,6 +30,14 @@ public interface StorageService {
     /** URL-ul public pentru o cheie deja salvată. */
     String publicUrl(String key);
 
+    /**
+     * Un link care descarcă fișierul sub numele filename. Un bucket privat (S3) îl semnează pentru {@code life};
+     * pe disc (dezvoltare) e linkul public.
+     */
+    default String downloadUrl(String key, String filename, Duration life) {
+        return publicUrl(key);
+    }
+
     /** True dacă URL-ul arată spre un fișier din acest storage, nu spre un server străin. */
     default boolean isPublicUrl(String url) {
         return url != null && url.startsWith(publicUrl(""));
@@ -43,26 +52,30 @@ public interface StorageService {
      * O eroare doar se loghează: un fișier rămas în plus e mai puțin rău decât o ștergere picată.
      */
     default void deleteByUrl(String url) {
-        if (!isPublicUrl(url)) {
-            return;
+        if (isPublicUrl(url)) {
+            deleteLater(url.substring(publicUrl("").length()));
         }
+    }
+
+    /** Ca {@link #delete}, dar într-o tranzacție așteaptă commit-ul, iar o eroare doar se loghează (vezi deleteByUrl). */
+    default void deleteLater(String key) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    deleteNow(url);
+                    deleteNow(key);
                 }
             });
         } else {
-            deleteNow(url);
+            deleteNow(key);
         }
     }
 
-    private void deleteNow(String url) {
+    private void deleteNow(String key) {
         try {
-            delete(url.substring(publicUrl("").length()));
+            delete(key);
         } catch (RuntimeException exception) {
-            LoggerFactory.getLogger(StorageService.class).warn("Could not delete {}: {}", url, exception.getMessage());
+            LoggerFactory.getLogger(StorageService.class).warn("Could not delete {}: {}", key, exception.getMessage());
         }
     }
 }

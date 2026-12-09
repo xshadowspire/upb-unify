@@ -3,6 +3,7 @@ package com.upbunify.dto;
 import com.upbunify.model.MaterialDetails;
 import com.upbunify.model.PostType;
 
+import java.util.List;
 import java.util.UUID;
 
 public class PostDto {
@@ -28,6 +29,8 @@ public class PostDto {
             PostType type,
             boolean pinned,
             // Doar la MATERIAL: { courseName, studyYear, semester, kind }.
-            MaterialDetails material
+            MaterialDetails material,
+            // Fișierele unui material, în ordinea urcării; gol la celelalte și la o postare ștearsă.
+            List<AttachmentDto> attachments
     ) {}
 }

@@ -56,6 +56,11 @@ public class PostController {
                 name, cursor, limit, authenticationService.currentUsernameOrNull()));
     }
 
+    @GetMapping("/faculties/{slug}/materials")
+    public ResponseEntity<List<PostDto.PostResponse>> getFacultyMaterials(@PathVariable String slug) {
+        return ResponseEntity.ok(postService.getFacultyMaterials(slug, authenticationService.currentUsernameOrNull()));
+    }
+
     @GetMapping("/posts/{id}")
     public ResponseEntity<PostDto.PostResponse> getPostById(@PathVariable UUID id) {
         LOGGER.info("GET /posts/{} request received", id);
@@ -82,7 +87,9 @@ public class PostController {
             @RequestParam(required = false) String courseName,
             @RequestParam(required = false) Short studyYear,
             @RequestParam(required = false) Short semester,
-            @RequestParam(required = false) MaterialKind materialKind) throws IOException {
+            @RequestParam(required = false) MaterialKind materialKind,
+            // Id-urile de la POST /uploads, doar la un material.
+            @RequestParam(required = false) List<UUID> attachmentIds) throws IOException {
         String authorUsername = authenticationService.requireAuthenticatedUsername();
 
         LOGGER.info(
@@ -90,7 +97,7 @@ public class PostController {
                 title, authorUsername, community);
 
         Post post = postService.createPost(title, content, authorUsername, community, image, filter,
-                type, new MaterialDetails(courseName, studyYear, semester, materialKind));
+                type, new MaterialDetails(courseName, studyYear, semester, materialKind), attachmentIds);
         PostDto.PostResponse postResponse = postService.toPostResponses(List.of(post), authorUsername).getFirst();
 
         LOGGER.info("POST /posts request successful - created post ID: {}", post.getId());

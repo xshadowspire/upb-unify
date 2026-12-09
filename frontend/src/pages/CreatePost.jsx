@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { communitiesApi, filtersApi, postsApi } from "../api/client";
+import { attachmentsApi, communitiesApi, filtersApi, postsApi } from "../api/client";
 import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { formatSize } from "../utils/format";
 import { canModerate, canParticipate } from "../utils/permissions";
 import { MATERIAL_KINDS } from "../utils/posts";
+
+const MAX_FILES = 5;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const FILE_TYPES = ".pdf,.docx,.pptx,.xlsx,.zip";
 
 const TYPES = [
   ["DISCUSSION", "Discussion"],
@@ -22,6 +27,9 @@ export default function CreatePost() {
   const [pending, setPending] = useState(false);
   const [communityName, setCommunityName] = useState(params.get("community") || "");
   const [type, setType] = useState("DISCUSSION");
+  // The files of a material: each is uploaded as soon as it is picked, and Publish sends only their ids.
+  const [files, setFiles] = useState([]);
+  const uploading = files.some((file) => file.status === "uploading");
 
   useEffect(() => {
     communitiesApi.list().then(setCommunities).catch((err) => setError(err.message));
@@ -36,12 +44,35 @@ export default function CreatePost() {
   const canAnnounce = Boolean(chosen) && canModerate(user, chosen.faculty);
   const postType = type === "ANNOUNCEMENT" && !canAnnounce ? "DISCUSSION" : type;
 
+  function addFiles(event) {
+    const picked = [...event.target.files].slice(0, MAX_FILES - files.length);
+    event.target.value = "";
+    for (const file of picked) {
+      const key = crypto.randomUUID();
+      // Refused here, with the server's message, instead of after sending up to 10 MB for nothing.
+      if (file.size > MAX_FILE_BYTES) {
+        setFiles((current) => [...current, { key, name: file.name, size: file.size, status: "error", error: "Files can be at most 10 MB" }]);
+        continue;
+      }
+      setFiles((current) => [...current, { key, name: file.name, size: file.size, status: "uploading" }]);
+      attachmentsApi
+        .upload(file)
+        .then((saved) => setFiles((current) => current.map((f) => (f.key === key ? { ...f, id: saved.id, status: "done" } : f))))
+        .catch((err) =>
+          setFiles((current) => current.map((f) => (f.key === key ? { ...f, status: "error", error: err.message } : f))),
+        );
+    }
+  }
+
   async function onSubmit(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const image = data.get("image");
     if (!image || image.size === 0) data.delete("image");
     if (!data.get("filter")) data.delete("filter");
+    if (postType === "MATERIAL") {
+      files.filter((file) => file.status === "done").forEach((file) => data.append("attachmentIds", file.id));
+    }
     setPending(true);
     setError("");
     try {
@@ -138,6 +169,44 @@ export default function CreatePost() {
                 </select>
               </div>
             </div>
+            <div className="field">
+              <label htmlFor="files">Files</label>
+              {files.length < MAX_FILES && (
+                <input
+                  id="files"
+                  className="input"
+                  type="file"
+                  multiple
+                  accept={FILE_TYPES}
+                  aria-describedby="files-hint"
+                  onChange={addFiles}
+                />
+              )}
+              <span id="files-hint" className="hint">
+                Optional. Up to {MAX_FILES} files: PDF, Word, PowerPoint, Excel or ZIP, up to 10 MB each.
+              </span>
+              {files.length > 0 && (
+                <ul className="file-list mt-2" aria-label="Chosen files" aria-live="polite">
+                  {files.map((file) => (
+                    <li key={file.key}>
+                      <span className="file-name">{file.name}</span>
+                      <span className={`text-sm ${file.status === "error" ? "file-error" : "text-muted"}`}>
+                        {file.status === "uploading" ? "Uploading…" : file.status === "error" ? file.error : formatSize(file.size)}
+                      </span>
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        type="button"
+                        disabled={file.status === "uploading"}
+                        aria-label={`Remove ${file.name}`}
+                        onClick={() => setFiles((current) => current.filter((f) => f.key !== file.key))}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </>
         )}
         <div className="field">
@@ -169,8 +238,8 @@ export default function CreatePost() {
           </div>
         )}
         <div className="form-actions">
-          <button className="btn btn-primary" disabled={pending} type="submit">
-            {pending ? "Publishing…" : "Publish"}
+          <button className="btn btn-primary" disabled={pending || uploading} type="submit">
+            {pending ? "Publishing…" : uploading ? "Uploading files…" : "Publish"}
           </button>
           <button className="btn btn-ghost" type="button" onClick={() => navigate(-1)}>
             Cancel

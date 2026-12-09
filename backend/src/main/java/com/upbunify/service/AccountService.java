@@ -40,6 +40,9 @@ public class AccountService {
     private StorageService storageService;
 
     @Autowired
+    private AttachmentService attachmentService;
+
+    @Autowired
     private PostRepository postRepository;
 
     @Autowired
@@ -159,6 +162,8 @@ public class AccountService {
         // Contul rămâne în tabel ca [deleted], dar nu mai moderează nimic.
         facultyModeratorRepository.deleteAllForAccount(account.getId());
         communityFollowRepository.deleteAllForAccount(account.getId());
+        // Fișierele materialelor lui (și cele urcate, dar nepublicate): postările lor sunt acum [deleted].
+        attachmentService.deleteForOwner(account.getId());
         accountRepository.deleteByUsername(username);
         images.forEach(storageService::deleteByUrl);
         LOGGER.info("Account deleted successfully for username: {}", username);

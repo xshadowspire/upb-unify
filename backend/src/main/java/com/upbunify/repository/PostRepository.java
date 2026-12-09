@@ -61,6 +61,18 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
 
     long countBySubreddit_IdAndPinnedAtIsNotNullAndDeletedAtIsNull(UUID subredditId);
 
+    /** Biblioteca unei facultăți: materialele din toate comunitățile ei, cele mai noi primele. */
+    @Query("""
+            SELECT p FROM Post p
+            LEFT JOIN FETCH p.author
+            JOIN FETCH p.subreddit s
+            WHERE s.faculty.slug = :slug
+              AND p.type = com.upbunify.model.PostType.MATERIAL
+              AND p.deletedAt IS NULL
+            ORDER BY p.createdAt DESC, p.id DESC
+            """)
+    List<Post> findFacultyMaterials(@Param("slug") String slug, Pageable page);
+
     @Query("""
             SELECT p FROM Post p
             LEFT JOIN FETCH p.author

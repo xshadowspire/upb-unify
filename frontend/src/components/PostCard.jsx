@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, Paperclip } from "lucide-react";
 import VoteBar from "./VoteBar";
 import { CommunityCode, TimeAgo, commentsLabel } from "./ui";
 import { participationLock } from "../utils/permissions";
@@ -39,6 +39,12 @@ export default function PostCard({ post, onVote, user }) {
             <MessageCircle size={16} strokeWidth={1.75} aria-hidden="true" />
             {commentsLabel(post.commentCount)}
           </Link>
+          {post.attachments?.length > 0 && (
+            <span className="inline-flex items-center gap-1.5">
+              <Paperclip size={16} strokeWidth={1.75} aria-hidden="true" />
+              {post.attachments.length === 1 ? "1 file" : `${post.attachments.length} files`}
+            </span>
+          )}
         </div>
       </div>
     </article>

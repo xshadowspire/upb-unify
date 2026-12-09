@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test end-to-end pe API-ul pornit local: conturi și sesiuni (refresh, logout), comunități, postări cu imagine și filtru, materiale, anunțuri și fixare,
+# Smoke test end-to-end pe API-ul pornit local: conturi și sesiuni (refresh, logout), comunități, postări cu imagine și filtru, materiale cu fișiere, anunțuri și fixare,
 # comentarii, voturi, permisiuni pe facultate, paginare, ștergeri, cereri simultane.
 #
 #   docker compose up -d db image-processor
@@ -18,6 +18,7 @@ cd "$(dirname "$0")" || exit 1
 BASE="${1:-http://localhost:8080}"; BASE="${BASE%/}"
 B=$BASE/api/v1
 IMG=smoke-photo.jpg
+PDF=smoke-notes.pdf
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 pass=0; fail=0
 
@@ -197,6 +198,39 @@ mpost "$T" --form-string type=ANNOUNCEMENT; check "student posts an announcement
 req PUT "/posts/$P1/pin" "$T"; check "student pins a post" 403
 req PUT "/posts/$P1/pin" ""; check "pin without token" 401
 req DELETE "/posts/$PM" "$T"; check "delete the material" 204
+
+echo "== Material files"
+up() { # TOKEN FILE -> POST /uploads; FILE can carry ;filename= and ;type= like curl -F
+  local args=(-s -o "$W/b.json" -w '%{http_code}' -X POST "$B/uploads" -H "X-Forwarded-For: $(ip)" -F "file=@$2")
+  [ -n "$1" ] && args+=(-H "Authorization: Bearer $1")
+  CODE=$(curl "${args[@]}")
+}
+MAT=(--form-string type=MATERIAL --form-string "courseName=Proiectare Logica" --form-string studyYear=1 --form-string semester=2 --form-string materialKind=LECTURE)
+up "$T" "$PDF"; check "upload a PDF" 201; A1=$(first id)
+expect "  name and type kept" "$(first name) $(first mimeType)" "smoke-notes.pdf application/pdf"
+# Big files go through Caddy on live: 8 MB must pass, 11 MB must get the server's own 400, not the proxy's 413.
+bigpdf() { printf '%%PDF-1.4\n'; head -c "$1" /dev/zero; }
+up "$T" "-;filename=big.pdf" < <(bigpdf 8000000); check "upload an 8 MB PDF" 201
+up "$T" "-;filename=huge.pdf" < <(bigpdf 11000000); check "upload an 11 MB PDF" 400
+expect "  has code FILE_TOO_LARGE" "$(first code)" "FILE_TOO_LARGE"
+# The type comes from the first bytes, not from what the browser claims.
+up "$T" "$IMG;filename=photo.pdf;type=application/pdf"; check "photo renamed .pdf" 400
+up "" "$PDF"; check "upload without token" 401
+req GET "/attachments/$A1/download" ""; check "a file not yet in a post cannot be downloaded" 404
+up "$TV" "$PDF"; check "second user uploads a PDF" 201; AV=$(first id)
+mpost "$T" --form-string "attachmentIds=$A1"; check "file on a discussion" 400
+mpost "$T" "${MAT[@]}" --form-string "attachmentIds=$AV"; check "material with someone else's file" 400
+mpost "$T" "${MAT[@]}" --form-string "attachmentIds=$A1"; check "material with a file" 201; PF=$(first id)
+expect "  lists the file" "$(grep -o "\"attachments\":\[{\"id\":\"$A1\"" "$W/b.json")" "\"attachments\":[{\"id\":\"$A1\""
+mpost "$T" "${MAT[@]}" --form-string "attachmentIds=$A1"; check "the same file in a second material" 400
+req GET "/attachments/$A1/download" ""; check "download as a visitor" 302
+expect "  the link gives the PDF" "$(curl -sL "$B/attachments/$A1/download" -H "X-Forwarded-For: $(ip)" | head -c 5)" "%PDF-"
+# $F is open to every faculty, so its material is in no library; ACS has the demo exam in pl (V12).
+req GET /faculties/acs/materials ""; check "ACS materials library" 200
+expect "  only materials, at least one" "$(grep -o '"type":"[A-Z]*"' "$W/b.json" | sort -u)" '"type":"MATERIAL"'
+req GET /faculties/nowhere/materials ""; check "library of an unknown faculty" 404
+req DELETE "/posts/$PF" "$T"; check "delete the material with a file" 204
+req GET "/attachments/$A1/download" ""; check "  its file is gone" 404
 
 echo "== Comments"
 req POST "/posts/$P1/comments" "$TV" '{"content":"First comment"}'; check "comment" 201; C1=$(first id)

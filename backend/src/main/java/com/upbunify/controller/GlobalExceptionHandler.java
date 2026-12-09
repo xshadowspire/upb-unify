@@ -40,7 +40,7 @@ import java.util.UUID;
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    private static final String FILE_TOO_LARGE = "File size exceeds the 5 MB limit.";
+    private static final String FILE_TOO_LARGE = "The file is too large: photos can be up to 5 MB, material files up to 10 MB.";
 
     public record FieldError(String field, String message) {}
 

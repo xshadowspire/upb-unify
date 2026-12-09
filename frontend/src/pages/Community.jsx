@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, MessagesSquare, Pencil, Plus, Trash2, UserCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, BookOpen, MessagesSquare, Pencil, Plus, Trash2, UserCheck, UserPlus } from "lucide-react";
 import { communitiesApi, postsApi } from "../api/client";
 import PostList from "../components/PostList";
 import { Alert, CommunityCode, EmptyState } from "../components/ui";
@@ -185,6 +185,13 @@ export default function Community() {
                   {community.following ? <UserCheck {...small} /> : <UserPlus {...small} />}
                   {community.following ? "Following" : "Follow"}
                 </button>
+              )}
+              {community.faculty && (
+                // A faculty's slug is its code in lower case (V6__faculties.sql).
+                <Link className="btn btn-ghost" to={`/materials/${community.faculty.toLowerCase()}`}>
+                  <BookOpen {...small} />
+                  Materials
+                </Link>
               )}
               {member && (
                 <Link className="btn btn-secondary" to={`/submit?community=${encodeURIComponent(community.name)}`}>
