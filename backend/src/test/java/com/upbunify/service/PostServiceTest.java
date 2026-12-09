@@ -60,6 +60,8 @@ public class PostServiceTest {
     @Mock
     private PermissionService permissionService;
     @Mock
+    private AttachmentService attachmentService;
+    @Mock
     private PostVoteRepository postVoteRepository;
     @Mock
     private CommentRepository commentRepository;
@@ -120,6 +122,7 @@ public class PostServiceTest {
                 null,
                 null,
                 PostType.DISCUSSION,
+                null,
                 null
         );
 
@@ -168,6 +171,7 @@ public class PostServiceTest {
                 image,
                 2,
                 PostType.DISCUSSION,
+                null,
                 null
         );
 
@@ -209,6 +213,7 @@ public class PostServiceTest {
                         image,
                         null,
                         PostType.DISCUSSION,
+                        null,
                         null
                 ));
 
@@ -235,7 +240,7 @@ public class PostServiceTest {
                 .thenReturn(imageUrl);
 
         assertThrows(IllegalArgumentException.class,
-                () -> postService.createPost("Test post", "content", "test_user", "test_sub", image, null, PostType.DISCUSSION, null));
+                () -> postService.createPost("Test post", "content", "test_user", "test_sub", image, null, PostType.DISCUSSION, null, null));
         verify(imageUploadService).delete(imageUrl);
         verify(postRepository, never()).save(any(Post.class));
     }
@@ -249,7 +254,7 @@ public class PostServiceTest {
         MockMultipartFile image = new MockMultipartFile("image", "photo.jpg", "image/jpeg", new byte[]{1, 2, 3, 4});
 
         assertThrows(IllegalArgumentException.class,
-                () -> postService.createPost("Test post", "content", "test_user", "missing_sub", image, null, PostType.DISCUSSION, null));
+                () -> postService.createPost("Test post", "content", "test_user", "missing_sub", image, null, PostType.DISCUSSION, null, null));
         verifyNoInteractions(imageOptimizationService, imageUploadService, aiService);
     }
 
@@ -437,7 +442,7 @@ public class PostServiceTest {
         when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(new Subreddit()));
 
         assertThrows(ForbiddenException.class, () -> postService.createPost(
-                "Exam moved", "content", "test_user", "test_sub", null, null, PostType.ANNOUNCEMENT, null));
+                "Exam moved", "content", "test_user", "test_sub", null, null, PostType.ANNOUNCEMENT, null, null));
         verify(postRepository, never()).save(any(Post.class));
     }
 
@@ -452,9 +457,9 @@ public class PostServiceTest {
         when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThrows(IllegalArgumentException.class, () -> postService.createPost(
-                "Lab 3 notes", "content", "test_user", "test_sub", null, null, PostType.MATERIAL, noSemester));
+                "Lab 3 notes", "content", "test_user", "test_sub", null, null, PostType.MATERIAL, noSemester, null));
         assertThrows(IllegalArgumentException.class, () -> postService.createPost(
-                "Lab 3 notes", "content", "test_user", "test_sub", null, null, PostType.MATERIAL, badYear));
+                "Lab 3 notes", "content", "test_user", "test_sub", null, null, PostType.MATERIAL, badYear, null));
         verifyNoInteractions(postRepository, subredditRepository);
     }
 
@@ -468,7 +473,7 @@ public class PostServiceTest {
         when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThrows(IllegalArgumentException.class,
-                () -> postService.createPost(title, "content", "test_user", "test_sub", null, null, PostType.DISCUSSION, null));
+                () -> postService.createPost(title, "content", "test_user", "test_sub", null, null, PostType.DISCUSSION, null, null));
         verifyNoInteractions(postRepository, imageUploadService);
     }
 

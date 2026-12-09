@@ -21,4 +21,6 @@ public interface FacultyRepository extends JpaRepository<Faculty, Short> {
 
     // Codurile sunt cu majuscule (V11), dar adminul le poate scrie și cu litere mici (/admin/faculties/acs/...).
     Optional<Faculty> findByCodeIgnoreCase(String code);
+
+    boolean existsBySlug(String slug);
 }

@@ -408,7 +408,7 @@ Chenarele sunt mereu de 1 px. Firul comentariilor e o linie verticală de 1 px (
 | Eroare / succes / se procesează | `circle-alert` / `circle-check` / `loader-circle` | livrat |
 | Feed gol | `messages-square` | livrat |
 | Anunț, fixat | `megaphone`, `pin` | planificat |
-| Material | `file-text` (PDF) · `file-archive` (ZIP) · `file` | planificat |
+| Material | `file-text` pentru orice fișier, `download`, `paperclip` pe card, `book-open` pentru bibliotecă; `file-archive` pentru ZIP rămâne planificat | livrat (Faza 3, blocul 3) |
 | Raportează, moderare | `flag`, `shield` | planificat |
 
 ## Components
@@ -483,9 +483,9 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 | Componentă | Descriere |
 |---|---|
 | **NoticeSheet** (foaie de avizier) | `surface` cu raza de 2 px, bandă `primary` de 3 px sus, data în dreapta sus („22 nov.”), titlu de rând, primele 2 rânduri, autorul cu rolul, umbră de hârtie ușor ridicată. Pe desktop 3 pe rând; pe mobil derulare orizontală cu snap. Pe întuneric rămâne pe `surface`, mai deschisă decât peretele. |
-| **MaterialCartus** | Lista de fișiere (icon, nume, mărime, „Descarcă”) + grid cu chenar de 1 px: Materie · An · Semestru · Tip, cu autorul și data pe ultimul rând. Construit (Faza 3, blocul 2): doar gridul (`.material-grid` pe pagina postării); fișierele vin cu atașamentele. |
+| **MaterialCartus** | Lista de fișiere (icon, nume, mărime, „Descarcă”) + grid cu chenar de 1 px: Materie · An · Semestru · Tip, cu autorul și data pe ultimul rând. Construit (Faza 3, blocul 2): doar gridul (`.material-grid` pe pagina postării). Blocul 3: lista de fișiere `.file-list` sub grid (`file-text`, nume care se rupe pe rânduri, mărime, „Download”), autorul și data rămân în meta; pe card, „N files” cu `paperclip` lângă comentarii. |
 | **ImageGrid** | 2 imagini: două coloane; 3: una mare + două mici; 4+: 2×2 cu „+N”. |
-| **Composer cu tipuri** | Tabs Discuție / Material / Anunț (Anunț doar pentru moderatori), zonă de upload cu progres, „Previzualizare” / „Publică”. Construit (Faza 3, blocul 2): tipurile ca butoane radio într-un rând segmentat (`.segmented`) și câmpurile materialului; uploadul cu progres și previzualizarea nu încă. |
+| **Composer cu tipuri** | Tabs Discuție / Material / Anunț (Anunț doar pentru moderatori), zonă de upload cu progres, „Previzualizare” / „Publică”. Construit (Faza 3, blocul 2): tipurile ca butoane radio într-un rând segmentat (`.segmented`) și câmpurile materialului; previzualizarea nu încă. Blocul 3: câmpul „Files” la Material (max. 5), fiecare fișier urcă imediat, cu „Uploading…” în loc de procent, eroarea pe rândul lui și „Remove”; Publish așteaptă uploadurile. |
 | **Banner** | Mesaj pe toată lățimea: `info`, `warning`, `danger`. |
 | **RoleBadge** | `Moderator` (icon `shield` + text pe `primary-soft`), `Admin`. |
 | **Toast** | Jos-stânga pe desktop, sus pe mobil; 4 s; erorile rămân până sunt închise. |
@@ -558,7 +558,7 @@ Prima impresie e chiar avizierul: un avizier cu foi reale de exemplu, lângă un
 
 Foile de pe landing sunt ușor rotite (±1°) și suprapuse, ca pe un avizier real. **Este singurul loc** unde apare rotația; în aplicație foile stau drept, aliniate în grid. Landing-ul are și singura scară `display` (40/44, 700, `wdth` 88), care se adaugă în frontmatter când se livrează.
 
-### Biblioteca de materiale (planificat)
+### Biblioteca de materiale
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -574,6 +574,8 @@ Foile de pe landing sunt ușor rotite (±1°) și suprapuse, ca pe un avizier re
 │   …                                                      │
 └──────────────────────────────────────────────────────────┘
 ```
+
+Construit în Faza 3, blocul 3 (`/materials/:slug`), mai simplu decât schița: filtrele (Materie, apoi An · Semestru · Tip pe un rând) într-un `panel`, cu „Clear filters” când e setat vreunul, iar sub ele cardurile obișnuite ale postărilor, cele mai noi primele, fără grupare pe materii. Se ajunge din butonul „Materials” al comunităților unei facultăți și din linkul „Materials” din bara de sus, pentru cine are facultate. Gruparea pe materii se reevaluează când o facultate are destule materiale.
 
 ### Verificare + Inbox demo
 

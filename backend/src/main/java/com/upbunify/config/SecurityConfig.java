@@ -66,6 +66,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, API_PREFIX + "/posts", API_PREFIX + "/posts/**").permitAll()
                 .requestMatchers(HttpMethod.GET, API_PREFIX + "/communities", API_PREFIX + "/communities/**").permitAll()
                 .requestMatchers(HttpMethod.GET, API_PREFIX + "/filters", API_PREFIX + "/faculties", API_PREFIX + "/demo-inbox").permitAll()
+                // Biblioteca de materiale și descărcările: și vizitatorii, până în Faza 5 (decis pe 7 decembrie).
+                .requestMatchers(HttpMethod.GET, API_PREFIX + "/faculties/**", API_PREFIX + "/attachments/**").permitAll()
                 // Fișiere urcate local (doar cu app.storage.provider=local)
                 .requestMatchers(HttpMethod.GET, "/files/**").permitAll()
                 // Infrastructură

@@ -57,6 +57,8 @@ public class AccountServiceTest {
     private com.upbunify.repository.FacultyModeratorRepository facultyModeratorRepository;
     @Mock
     private com.upbunify.repository.CommunityFollowRepository communityFollowRepository;
+    @Mock
+    private AttachmentService attachmentService;
     // Filtrul real: testele verifică ce nume trec.
     @Spy
     private FastContentFilterService contentFilterService = new FastContentFilterService();

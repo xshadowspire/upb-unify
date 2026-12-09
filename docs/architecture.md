@@ -205,7 +205,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 | `community_follows` | `community_id`, `user_id`, `created_at` | Pentru feed și notificări; poți urmări și comunități din alte facultăți. ✅ V11, cu `account_id`; urmăririle pleacă odată cu contul sau cu comunitatea |
 | `posts` | `id`, `community_id`, `author_id`, `type` (`DISCUSSION`/`ANNOUNCEMENT`/`MATERIAL`), `title`, `body` (Markdown), `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `pinned_at`, `pinned_by`, `score`, `comment_count`, `ai_summary`, `created_at`, `updated_at`, `edited_at`, `deleted_at` | `score` și `comment_count` sunt denormalizate și se actualizează în aceeași tranzacție cu votul/comentariul. Plus `ai_status`, `ai_checked_at` (§9.3). ✅ V12 adaugă `type` (implicit `DISCUSSION`) și `pinned_at`, fără `pinned_by`: cine a fixat va apărea în jurnalul de moderare (Faza 4) |
 | `material_details` | `post_id` (PK), `course_name`, `study_year`, `semester` (1/2), `material_kind` (`CURS`/`LABORATOR`/`SEMINAR`/`EXAMEN`/`ALTELE`) | Doar pentru `type = MATERIAL`; alimentează biblioteca de materiale. ✅ V12, altfel decât în plan: coloanele `material_course`, `material_year` (1–6), `material_semester`, `material_kind` (`LECTURE`/`LAB`/`SEMINAR`/`EXAM`/`OTHER`, în engleză ca restul codului) stau pe `posts`, nu într-un tabel separat; un `CHECK` cere toate patru la un material și niciuna la celelalte |
-| `attachments` | `id`, `post_id` (null până la publicare), `owner_id`, `kind` (`IMAGE`/`FILE`), `bucket`, `object_key`, `original_name`, `mime_type`, `size_bytes`, `width`, `height`, `filter_id`, `sort_order`, `created_at` | Înlocuiește `posts.image_url`. Permite galerii și mai multe fișiere |
+| `attachments` | `id`, `post_id` (null până la publicare), `owner_id`, `kind` (`IMAGE`/`FILE`), `bucket`, `object_key`, `original_name`, `mime_type`, `size_bytes`, `width`, `height`, `filter_id`, `sort_order`, `created_at` | Înlocuiește `posts.image_url`. Permite galerii și mai multe fișiere. ✅ V13, doar pentru fișierele materialelor: `id`, `post_id`, `owner_id`, `object_key`, `original_name`, `mime_type`, `size_bytes`, `created_at`; poza unei postări rămâne în `posts.image_url` până vine galeria, iar `kind`, `bucket`, dimensiunile, filtrul și `sort_order` vin odată cu ea (ordinea e cea a urcării) |
 | `comments` | ca acum + `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `score`, `ai_status`, `ai_checked_at` | |
 | `post_votes`, `comment_votes` | ca acum | |
 | `filters` | ca acum | Lista de filtre pentru serviciul .NET |
@@ -315,9 +315,9 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 | | `PUT /posts/{id}/vote` `{ value: -1\|0\|1 }` | membru facultate |
 | | `POST /posts` primește și `type` (`DISCUSSION` implicit, `MATERIAL`, `ANNOUNCEMENT`), iar la material `courseName`, `studyYear`, `semester`, `materialKind` ✅; răspunsul are `type`, `pinned`, `material` ✅ | membru facultate; anunț: moderator |
 | | `PUT/DELETE /posts/{id}/pin` → postarea ✅ | moderator |
-| **Materiale** | `GET /faculties/{slug}/materials?year=&course=&kind=` | logat |
-| **Upload** | `POST /uploads` (multipart, `kind`, `filterId?`) → `{ attachmentId, previewUrl }` | logat |
-| | `GET /attachments/{id}/download` → 302 către URL semnat (5 min) | logat |
+| **Materiale** | `GET /faculties/{slug}/materials?year=&course=&kind=`. ✅ Fără filtre pe server: cele mai noi 200 de materiale ale facultății, filtrate în pagină; 404 la o facultate necunoscută | public până în Faza 5 |
+| **Upload** | `POST /uploads` (multipart, `kind`, `filterId?`) → `{ attachmentId, previewUrl }`. ✅ Deocamdată doar fișiere de material: `POST /uploads` (multipart `file`) → 201 `{ id, name, size, mimeType }`; `POST /posts` primește `attachmentIds` (max. 5, doar la `MATERIAL`, doar fișierele tale încă nefolosite), iar postările au `attachments` | logat |
+| | `GET /attachments/{id}/download` → 302 către URL semnat (5 min) ✅; 404 la un fișier încă nepublicat sau al unei postări șterse | public până în Faza 5 (decis pe 7 dec.) |
 | **Comentarii** | `GET /posts/{id}/comments` · `POST /posts/{id}/comments` | logat / membru |
 | | `PATCH/DELETE /comments/{id}` · `PUT /comments/{id}/vote` | autor / membru |
 | **Notificări** | `GET /notifications` · `GET /notifications/unread-count` | logat |
@@ -422,6 +422,8 @@ sequenceDiagram
 
 Un job programat (`@Scheduled`, zilnic) șterge atașamentele care nu au fost legate de nicio postare în 24 de ore, atât din DB cât și din Storage.
 
+✅ Făcut în blocul 3 al Fazei 3, pentru fișierele materialelor: formularul urcă fiecare fișier imediat ce e ales (starea „Uploading…”, fără procente) și ține Publish oprit până termină. Legarea e un singur `UPDATE ... WHERE post_id IS NULL AND owner_id = autor`, în tranzacția postării: dacă nu se leagă toate, postarea nu se salvează. Jobul rulează la 03:30. Ștergerea unei postări sau a unui cont șterge rândurile cu `DELETE ... RETURNING object_key`, iar obiectele din bucket după commit. Cote: 50 MB pe cont pe zi și 500 MB în total pe demo (planul Free are 1 GB).
+
 ### 8.3 Notificări
 
 - **Fan-out la scriere.** Un anunț în comunitatea principală a facultății creează câte o notificare pentru fiecare membru `ACTIVE` al facultății, cu un singur `INSERT … SELECT`. Un anunț într-o sub-comunitate notifică doar urmăritorii ei. Pentru volumul unui demo e simplu și rapid. La scară mare s-ar trece la fan-out la citire.
@@ -510,10 +512,10 @@ public interface AiProvider {
 | Bucket | Acces | Conținut | Limite |
 |---|---|---|---|
 | `media` | **public** (citire prin URL direct) | poze din postări, avatare, iconuri și bannere de comunitate | imagine ≤ 5 MB, ≤ 10 per postare; redimensionată la max. 1000 px. Bucket-ul primește doar JPEG și PNG de max. 5 MB |
-| `materials` | **privat** | PDF, DOCX, PPTX, XLSX, ZIP, imagini | fișier ≤ 25 MB, ≤ 5 per postare (Supabase Free acceptă max. 50 MB per fișier) |
+| `materials` | **privat** | PDF, DOCX, PPTX, XLSX, ZIP, imagini | fișier ≤ 25 MB, ≤ 5 per postare (Supabase Free acceptă max. 50 MB per fișier). ✅ Deocamdată ≤ 10 MB și fără imagini: o poză merge în câmpul de imagine al postării, care îi scoate EXIF-ul |
 
-- **Chei:** `media/posts/{yyyy}/{mm}/{uuid}.jpg` (sau `.png` dacă imaginea are transparență), `materials/{facultySlug}/{uuid}/{nume-original-sanitizat}`.
-- **Descărcare materiale:** `GET /attachments/{id}/download` verifică dacă utilizatorul e logat și răspunde cu `302` către un URL semnat valabil 5 minute.
+- **Chei:** `media/posts/{yyyy}/{mm}/{uuid}.jpg` (sau `.png` dacă imaginea are transparență), `materials/{facultySlug}/{uuid}/{nume-original-sanitizat}`. ✅ Cheia unui material e `materials/{uuid}.{ext}`: numele original stă în `attachments.original_name` și ajunge în `Content-Disposition`, iar o postare mutată nu cere mutarea fișierului.
+- **Descărcare materiale:** `GET /attachments/{id}/download` verifică dacă utilizatorul e logat și răspunde cu `302` către un URL semnat valabil 5 minute. ✅ Până în Faza 5 descarcă și vizitatorii, ca la citire. Linkul e semnat cu `S3Presigner` (SigV4, path style), cu `response-content-disposition=attachment; filename*=UTF-8''...`. Local (`app.storage.provider=local`) linkul e unul simplu, sub `/files/`.
 - **Validare:** tipul se verifică după magic bytes, nu după extensie sau `Content-Type`. Arhivele ZIP nu se dezarhivează pe server.
 - **Configurare SDK:** `S3Client.builder().endpointOverride(URI.create(STORAGE_ENDPOINT)).forcePathStyle(true)`. Dacă după actualizarea AWS SDK apar erori de checksum la upload, se setează `requestChecksumCalculation(WHEN_REQUIRED)`.
 
@@ -599,6 +601,7 @@ STORAGE_REGION=eu-central-1
 STORAGE_ACCESS_KEY=…
 STORAGE_SECRET_KEY=…
 STORAGE_PUBLIC_BASE_URL=https://<project-ref>.supabase.co/storage/v1/object/public
+STORAGE_MATERIALS_BUCKET=materials     # privat, creat de mână în Supabase; implicit materials
 CORS_ALLOWED_ORIGINS=https://upb-unify.netlify.app,http://localhost:5173
 IMAGE_PROCESSOR_URL=http://image-processor:5000
 APP_MAIL_PROVIDER=demo
@@ -643,7 +646,7 @@ flowchart LR
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
 | **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
 | **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. ✅ Refresh tokens și logout (V9, §11). ✅ Contul de admin și datele demo (profilul `demo`, §5.3). ✅ `PermissionService` (V10, §6): postezi, comentezi și votezi doar la facultatea ta, moderatori numiți de admin pe `/admin`. Anunțurile vin în Faza 3, cu tipurile de postare | Doar studenți UPB, cu facultatea setată automat |
-| **3. Comunități și postări** | ✅ Ierarhia de comunități și urmăririle (V11, §5.2), API-ul redenumit în `/communities`. ✅ Cele 3 tipuri de postare, anunțurile doar de la moderatori și fixarea (V12, §5.2, §8). Urmează: atașamente, biblioteca de materiale, feed cu sortări | Funcționalitatea de bază a platformei |
+| **3. Comunități și postări** | ✅ Ierarhia de comunități și urmăririle (V11, §5.2), API-ul redenumit în `/communities`. ✅ Cele 3 tipuri de postare, anunțurile doar de la moderatori și fixarea (V12, §5.2, §8). ✅ Fișierele materialelor și biblioteca de materiale a facultății (V13, §5.2, §8.2, §10). Urmează: feed cu sortări | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |
 | **6. AI** | Container Ollama, testul de modele (§9.4), `OllamaProvider`, moderare și rezumate în fundal, job de reîncercare | Moderare automată fără costuri și fără date trimise în afară |

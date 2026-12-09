@@ -4,6 +4,7 @@ import java.util.Base64;
 import java.nio.charset.StandardCharsets;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
+import com.upbunify.dto.AttachmentDto;
 import com.upbunify.dto.PageResponse;
 import com.upbunify.dto.OptimizedImageResult;
 import com.upbunify.dto.PostDto;
@@ -21,6 +22,7 @@ import com.upbunify.model.PostVote;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.FacultyRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.PostVoteRepository;
 import com.upbunify.repository.SubredditRepository;
@@ -59,6 +61,8 @@ public class PostService {
     static final Duration ANNOUNCEMENT_ON_TOP = Duration.ofDays(7);
     /** Mărimea coloanei posts.material_course (V12). */
     static final int MAX_COURSE_LENGTH = 100;
+    // shortcut: biblioteca dă cele mai noi 200 de materiale, iar pagina le filtrează; cu mai multe, filtre pe server și cursor.
+    static final int MAX_LIBRARY_SIZE = 200;
     // Prima pagina porneste de dupa orice postare reala.
     private static final Instant FEED_START = Instant.parse("9999-12-31T23:59:59Z");
     private static final UUID FEED_START_ID = new UUID(-1L, -1L);
@@ -76,6 +80,8 @@ public class PostService {
     private final FastContentFilterService contentFilterService;
     private final AiService aiService;
     private final PermissionService permissionService;
+    private final AttachmentService attachmentService;
+    private final FacultyRepository facultyRepository;
     private final TransactionTemplate transactionTemplate;
 
     public PostService(PostRepository postRepository,
@@ -89,6 +95,8 @@ public class PostService {
                        @Qualifier("imageThreadPool") Executor imageThreadPool,
                        FastContentFilterService contentFilterService, AiService aiService,
                        PermissionService permissionService,
+                       AttachmentService attachmentService,
+                       FacultyRepository facultyRepository,
                        PlatformTransactionManager transactionManager) {
         this.postRepository = postRepository;
         this.subredditRepository = subredditRepository;
@@ -102,16 +110,26 @@ public class PostService {
         this.contentFilterService = contentFilterService;
         this.aiService = aiService;
         this.permissionService = permissionService;
+        this.attachmentService = attachmentService;
+        this.facultyRepository = facultyRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     // Fără @Transactional: AI-ul și imaginea durează secunde și n-au voie să țină ocupată o conexiune la baza de date.
     // Scrierea de la final are tranzacția ei scurtă.
     public Post createPost(String title, String content, String authorUsername, String subredditName,
-                          MultipartFile image, Integer filter, PostType type, MaterialDetails material) {
+                          MultipartFile image, Integer filter, PostType type, MaterialDetails material,
+                          List<UUID> attachmentIds) {
         validatePostTitle(title);
         validateContent(content);
         MaterialDetails checkedMaterial = checkMaterial(type, material);
+        List<UUID> files = attachmentIds == null ? List.of() : attachmentIds.stream().distinct().toList();
+        if (!files.isEmpty() && type != PostType.MATERIAL) {
+            throw new IllegalArgumentException("Only materials can have files");
+        }
+        if (files.size() > AttachmentService.MAX_PER_POST) {
+            throw new IllegalArgumentException("A material can have at most " + AttachmentService.MAX_PER_POST + " files");
+        }
         // Verificate înainte de upload, ca un titlu prea lung sau o comunitate inexistentă să nu lase o imagine orfană.
         // Filtrul rulează înaintea formatării: după ea, /b{...} devine alte litere Unicode și filtrul nu le mai vede.
         String formattedTitle = TextFormatterUtil.formatText(contentFilterService.sanitize(title));
@@ -165,6 +183,7 @@ public class PostService {
                 post.setMaterial(checkedMaterial);
                 Post saved = postRepository.save(post);
                 postVoteRepository.save(new PostVote(author, saved, PostVote.UPVOTE));
+                attachmentService.link(saved.getId(), files, author.getId());
                 subredditRepository.changePostCount(subreddit.getId(), 1);
                 return saved;
             });
@@ -267,6 +286,14 @@ public class PostService {
             posts = top;
         }
         return new PageResponse<>(toPostResponses(posts, currentUsername), nextCursor);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PostDto.PostResponse> getFacultyMaterials(String slug, String currentUsername) {
+        if (!facultyRepository.existsBySlug(slug)) {
+            throw new ResourceNotFoundException("Faculty not found: " + slug);
+        }
+        return toPostResponses(postRepository.findFacultyMaterials(slug, PageRequest.of(0, MAX_LIBRARY_SIZE)), currentUsername);
     }
 
     /**
@@ -377,6 +404,7 @@ public class PostService {
             }
             // The photo is never shown again ([deleted] hides it), so it should not stay public in the bucket.
             imageUploadService.delete(post.getImageUrl());
+            attachmentService.deleteForPost(id);
         }
         LOGGER.info(
                 "Post deleted successfully with ID: {} by author: {}", id, currentUsername);
@@ -482,6 +510,7 @@ public class PostService {
         Map<UUID, long[]> voteCounts = loadPostVoteCounts(postIds);
         Map<UUID, Long> commentCounts = loadCommentCounts(postIds);
         Map<UUID, String> userVotes = loadUserVotes(postIds, currentUsername);
+        Map<UUID, List<AttachmentDto>> files = attachmentService.forPosts(postIds);
 
         return posts.stream()
                 .map(post -> {
@@ -490,13 +519,14 @@ public class PostService {
                     long downvotes = counts[1];
                     long commentCount = commentCounts.getOrDefault(post.getId(), 0L);
                     String userVote = userVotes.get(post.getId());
-                    return buildPostResponse(post, upvotes, downvotes, commentCount, userVote);
+                    return buildPostResponse(post, upvotes, downvotes, commentCount, userVote,
+                            files.getOrDefault(post.getId(), List.of()));
                 })
                 .toList();
     }
 
     private PostDto.PostResponse buildPostResponse(
-            Post post, long upvotes, long downvotes, long commentCount, String userVote) {
+            Post post, long upvotes, long downvotes, long commentCount, String userVote, List<AttachmentDto> files) {
 
         String title = post.getTitle();
         String content = post.getContent();
@@ -541,7 +571,8 @@ public class PostService {
                         ? post.getSubreddit().getFaculty().getCode() : null,
                 post.getType(),
                 !post.isDeleted() && post.getPinnedAt() != null,
-                post.isDeleted() ? null : post.getMaterial()
+                post.isDeleted() ? null : post.getMaterial(),
+                post.isDeleted() ? List.of() : files
         );
     }
 
