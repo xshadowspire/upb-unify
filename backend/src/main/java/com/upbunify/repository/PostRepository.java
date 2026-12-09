@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,21 +18,45 @@ import java.util.UUID;
 public interface PostRepository extends JpaRepository<Post, UUID> {
 
     /**
-     * O pagina din feed: postarile nesterse mai vechi decat cursorul (createdAt, id), cele mai noi primele.
-     * Id-ul departajeaza postarile create in aceeasi microsecunda. Comparatia pe pereche (rand) lasa
-     * Postgres sa sara direct la cursor in idx_posts_feed, oricat de adanca e pagina.
+     * Id-urile unei pagini din feed-ul principal (architecture §8.5), cu postările publicate până la asOf și după since.
+     * sort: NEW (cele mai noi), HOT (scor / (ore + 2)^1.5) sau TOP (scor); la egalitate, cele mai noi. Filtrele cu
+     * valoarea '' sau 0 nu se aplică: type, facultatea comunității și comunitățile urmărite de followerId.
      */
+    // shortcut: scorul se adună din post_votes la fiecare cerere și pagina vine cu OFFSET; ajung pentru un demo,
+    // cu zeci de mii de postări trebuie posts.score ținut la zi la vot (architecture §5.2) și cursor pe scor.
+    @Query(value = """
+            SELECT p.id FROM posts p
+            JOIN subreddits s ON s.id = p.subreddit_id
+            WHERE p.deleted_at IS NULL
+              AND p.created_at <= :asOf AND p.created_at > :since
+              AND (:type = '' OR p.type = :type)
+              AND (:facultyId = 0 OR s.faculty_id = :facultyId)
+              AND (:followerId = 0 OR EXISTS (SELECT 1 FROM community_follows f
+                                              WHERE f.community_id = p.subreddit_id AND f.account_id = :followerId))
+            ORDER BY CASE :sort
+                       WHEN 'HOT' THEN (SELECT COALESCE(SUM(v.vote_type), 0) FROM post_votes v WHERE v.post_id = p.id)
+                                       / power(EXTRACT(EPOCH FROM (:asOf - p.created_at)) / 3600 + 2, 1.5)
+                       WHEN 'TOP' THEN (SELECT COALESCE(SUM(v.vote_type), 0) FROM post_votes v WHERE v.post_id = p.id)
+                     END DESC,
+                     p.created_at DESC, p.id DESC
+            LIMIT :limit OFFSET :offset
+            """, nativeQuery = true)
+    List<UUID> findHomeFeedIds(@Param("sort") String sort, @Param("asOf") Instant asOf, @Param("since") Instant since,
+                               @Param("type") String type, @Param("facultyId") short facultyId,
+                               @Param("followerId") long followerId, @Param("limit") int limit, @Param("offset") int offset);
+
     @Query("""
             SELECT p FROM Post p
             LEFT JOIN FETCH p.author
             LEFT JOIN FETCH p.subreddit
-            WHERE p.deletedAt IS NULL
-              AND (p.createdAt, p.id) < (:before, :beforeId)
-            ORDER BY p.createdAt DESC, p.id DESC
+            WHERE p.id IN :ids
             """)
-    List<Post> findFeedPage(@Param("before") Instant before, @Param("beforeId") UUID beforeId, Pageable page);
+    List<Post> findWithAuthorAndSubredditByIdIn(@Param("ids") Collection<UUID> ids);
 
-    /** Ca findFeedPage, fără postările din capul comunității (findCommunityTop), ca să nu apară de două ori. */
+    /**
+     * O pagină din feed-ul comunității: postările nesterse mai vechi decât cursorul (createdAt, id), cele mai noi
+     * primele, fără cele din capul comunității (findCommunityTop), ca să nu apară de două ori.
+     */
     @Query("""
             SELECT p FROM Post p
             LEFT JOIN FETCH p.author

@@ -309,7 +309,7 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 | **Comunități** | `GET /communities` ✅ (toate, cu `kind`, `parent`, `followerCount`, `following`) · `GET /communities/{name}` ✅ · `GET /communities/by-creator/{username}` ✅ | public |
 | | `POST /communities` `{ name, displayName, description, iconUrl?, kind? }` ✅ · `PUT/DELETE /communities/{name}` ✅ | student (sub facultatea lui) / creator sau moderator |
 | | `PUT/DELETE /communities/{name}/follow` → comunitatea, cu numărul nou ✅ | logat |
-| **Feed** | `GET /feed?scope=faculty\|following\|all&sort=new\|hot\|top&type=` | logat |
+| **Feed** | ✅ `GET /posts?scope=ALL\|FACULTY\|FOLLOWING&sort=NEW\|HOT\|TOP&type=&cursor=` (în loc de `/feed`; valorile cu majuscule, ca `type`), câte 20 | public; `FACULTY` și `FOLLOWING` cer login (401), adminul n-are facultate și primește o listă goală |
 | **Postări** | `GET /communities/{name}/posts` ✅ · `GET /posts/{id}` ✅ (câmpul `community`; `POST /posts` primește `community` în formular) | public |
 | | `POST /communities/{id}/posts` · `PATCH/DELETE /posts/{id}` | membru facultate / autor |
 | | `PUT /posts/{id}/vote` `{ value: -1\|0\|1 }` | membru facultate |
@@ -444,6 +444,8 @@ Un job programat (`@Scheduled`, zilnic) șterge atașamentele care nu au fost le
 | **Noi** | `ORDER BY created_at DESC, id DESC` | `(community_id, created_at DESC)` |
 | **Populare** | `score / power(ore_de_la_publicare + 2, 1.5)` (stil Hacker News, calculat în query) | Se calculează la cerere; suficient pentru volumul unui demo |
 | **Top** | `ORDER BY score DESC`, cu filtrul `created_at > now() - interval '7 days'` | `(community_id, score DESC)` |
+
+✅ Construit în Faza 3, blocul 4, pentru feed-ul principal: scorul se adună din `post_votes` la fiecare cerere (încă fără coloana `posts.score`), iar cursorul ține momentul primei pagini și câte postări au venit. Postările noi nu mută paginile; un vot dat între două pagini poate muta o postare, iar pagina n-o arată de două ori. Indexurile din tabel vin odată cu `posts.score`, când volumul o cere. Feed-ul unei comunități rămâne pe Noi, cu cursorul (createdAt, id).
 
 Postările fixate și anunțurile recente (sub 7 zile) apar mereu primele în comunitate. ✅ Construit în V12: prima pagină a comunității începe cu ele (cele fixate, cea fixată ultima sus, apoi anunțurile, cel mai nou sus), iar paginile cu cursor nu le mai repetă. Cel mult 3 fixate per comunitate; două fixări simultane se așteaptă una pe alta (blocare pe rândul comunității).
 
@@ -646,7 +648,7 @@ flowchart LR
 | **0. Fundație** ✅ | Redenumire pachet (`com.upbunify`), Flyway `V1__baseline_schema.sql`, BCrypt, secrete în env, CORS, Actuator, springdoc. `StorageService` (disc local + S3), AI dezactivat implicit, `docker-compose` local cu Postgres 17, .NET 10 | Backend-ul rulează local, fără niciun cont extern |
 | **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
 | **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. ✅ Refresh tokens și logout (V9, §11). ✅ Contul de admin și datele demo (profilul `demo`, §5.3). ✅ `PermissionService` (V10, §6): postezi, comentezi și votezi doar la facultatea ta, moderatori numiți de admin pe `/admin`. Anunțurile vin în Faza 3, cu tipurile de postare | Doar studenți UPB, cu facultatea setată automat |
-| **3. Comunități și postări** | ✅ Ierarhia de comunități și urmăririle (V11, §5.2), API-ul redenumit în `/communities`. ✅ Cele 3 tipuri de postare, anunțurile doar de la moderatori și fixarea (V12, §5.2, §8). ✅ Fișierele materialelor și biblioteca de materiale a facultății (V13, §5.2, §8.2, §10). Urmează: feed cu sortări | Funcționalitatea de bază a platformei |
+| **3. Comunități și postări** ✅ | ✅ Ierarhia de comunități și urmăririle (V11, §5.2), API-ul redenumit în `/communities`. ✅ Cele 3 tipuri de postare, anunțurile doar de la moderatori și fixarea (V12, §5.2, §8). ✅ Fișierele materialelor și biblioteca de materiale a facultății (V13, §5.2, §8.2, §10). ✅ Feed-ul principal cu tab-urile Facultatea mea / Urmărite / Toate, sortările Noi / Populare / Top săptămâna și filtrul de tip (§8.5) | Funcționalitatea de bază a platformei |
 | **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |
 | **6. AI** | Container Ollama, testul de modele (§9.4), `OllamaProvider`, moderare și rezumate în fundal, job de reîncercare | Moderare automată fără costuri și fără date trimise în afară |

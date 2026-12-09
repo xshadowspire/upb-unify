@@ -173,6 +173,21 @@ req GET "/communities/$F/posts" ""; check "community feed" 200
 req GET "/posts?limit=1" ""; NC=$(first nextCursor); expect "  global feed page of 1 has a cursor" "$([ -n "$NC" ] && echo yes)" "yes"
 req GET "/posts?limit=1&cursor=$NC" ""; check "next page via cursor" 200
 expect "  next page is a different post" "$([ "$(first id)" != "" ] && ! grep -q "$NC" "$W/b.json" && echo yes)" "yes"
+
+echo "== Feed"
+req GET "/posts?sort=HOT" ""; check "hot feed" 200
+req GET "/posts?sort=TOP&limit=50" ""; check "top of the week" 200
+expect "  has this run's post" "$(grep -c "$P2ID" "$W/b.json")" "1"
+req GET "/posts?type=DISCUSSION&limit=50" ""; check "only discussions" 200
+expect "  every item a discussion" "$(grep -o '"type":"[A-Z]*"' "$W/b.json" | sort -u)" '"type":"DISCUSSION"'
+req GET "/posts?sort=BEST" ""; check "unknown sort" 400
+req GET "/posts?scope=FACULTY" ""; check "faculty feed without a token" 401
+req GET "/posts?scope=FACULTY&limit=50" "$T"; check "faculty feed" 200
+expect "  leaves out the open $F" "$(grep -c "$P2ID" "$W/b.json")" "0"
+req PUT "/communities/$F/follow" "$T"; check "follow $F" 200
+req GET "/posts?scope=FOLLOWING&limit=50" "$T"; check "following feed" 200
+expect "  only $F, with this run's post" "$(grep -o '"community":"[^"]*"' "$W/b.json" | sort -u) $(grep -c "$P2ID" "$W/b.json")" "\"community\":\"$F\" 1"
+req DELETE "/communities/$F/follow" "$T"; check "  unfollow $F" 200
 req GET "/posts/$P1" "$T"; check "get post" 200
 req PUT "/posts/$P1" "$T" '{"title":"Smoke photo post (edited)"}'; check "edit title only" 200
 expect "  content kept" "$(first content | head -c 23)" "Post with a sepia photo"

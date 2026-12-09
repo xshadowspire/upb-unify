@@ -93,7 +93,7 @@ public class PostControllerTest {
         mockResponseList.add(response);
 
         when(authenticationService.currentUsernameOrNull()).thenReturn("test_user");
-        when(postService.getFeedPage(null, null, 20, "test_user"))
+        when(postService.getHomeFeed(PostService.FeedScope.ALL, PostService.FeedSort.NEW, null, null, 20, "test_user"))
                 .thenReturn(new PageResponse<>(mockResponseList, "next-page"));
 
         mockMvc.perform(get("/api/v1/posts"))
@@ -140,7 +140,7 @@ public class PostControllerTest {
         mockResponseList.add(response);
 
         when(authenticationService.currentUsernameOrNull()).thenReturn("test_user");
-        when(postService.getFeedPage("test_sub", null, 20, "test_user"))
+        when(postService.getCommunityFeed("test_sub", null, 20, "test_user"))
                 .thenReturn(new PageResponse<>(mockResponseList, null));
 
         mockMvc.perform(get("/api/v1/communities/{name}/posts", "test_sub"))

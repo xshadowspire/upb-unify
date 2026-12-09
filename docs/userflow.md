@@ -173,6 +173,7 @@ flowchart TD
 
 - **Anunțurile fixate** ale facultății tale apar primele, într-un bloc separat care se poate restrânge.
 - Feed-ul își amintește ultimul tab, sortare și filtru (`localStorage`).
+- ✅ Construit în Faza 3, blocul 4: tab-urile (vizitatorul vede doar Toate, adminul n-are Facultatea mea), sortarea, filtrul de tip și memoria lor. Altfel decât în schemă: paginile vin cu „Load more posts”, nu cu scroll infinit, iar blocul cu anunțurile fixate ale facultății nu există încă; ele stau în capul comunității lor.
 
 ### 5.2 Comunitatea facultății și sub-comunități
 

@@ -219,7 +219,8 @@ public class PostControllerIT extends BaseIntegrationTest {
         deleted.setSubreddit(subreddit);
         deleted.setAuthor(account);
         deleted.softDelete();
-        postRepository.save(deleted);
+        // Written to the database before the request: the feed is a native SQL query over what is already there.
+        postRepository.saveAndFlush(deleted);
 
         // Pagini de câte o postare: două postări vizibile = două pagini, iar cea ștearsă nu apare deloc.
         String firstPage = mockMvc.perform(get("/api/v1/posts").param("limit", "1"))
