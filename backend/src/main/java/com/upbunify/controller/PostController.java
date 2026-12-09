@@ -36,14 +36,16 @@ public class PostController {
     private final AuthenticationService authenticationService;
     private static final Logger LOGGER = LoggerFactory.getLogger(PostController.class);
 
+    /** Feed-ul principal; FACULTY și FOLLOWING cer login. */
     @GetMapping("/posts")
     public ResponseEntity<PageResponse<PostDto.PostResponse>> getPosts(
-            @RequestParam(required = false) String community,
+            @RequestParam(defaultValue = "ALL") PostService.FeedScope scope,
+            @RequestParam(defaultValue = "NEW") PostService.FeedSort sort,
+            @RequestParam(required = false) PostType type,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
-        LOGGER.info("GET /posts request received with community filter: {}", community);
-        return ResponseEntity.ok(postService.getFeedPage(
-                community, cursor, limit, authenticationService.currentUsernameOrNull()));
+        return ResponseEntity.ok(postService.getHomeFeed(
+                scope, sort, type, cursor, limit, authenticationService.currentUsernameOrNull()));
     }
 
     @GetMapping("/communities/{name}/posts")
@@ -52,7 +54,7 @@ public class PostController {
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
         LOGGER.info("GET /communities/{}/posts request received.", name);
-        return ResponseEntity.ok(postService.getFeedPage(
+        return ResponseEntity.ok(postService.getCommunityFeed(
                 name, cursor, limit, authenticationService.currentUsernameOrNull()));
     }
 

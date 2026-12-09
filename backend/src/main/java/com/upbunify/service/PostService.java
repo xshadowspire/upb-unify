@@ -12,6 +12,7 @@ import com.upbunify.dto.UpdatePostRequest;
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.exception.ImageSizeExceededException;
 import com.upbunify.exception.ResourceNotFoundException;
+import com.upbunify.exception.UnauthorizedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
@@ -42,11 +43,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.function.Function;
 
 @Service
 public class PostService {
@@ -59,6 +62,14 @@ public class PostService {
     static final int MAX_PINNED = 3;
     /** Cât stă un anunț nou în capul comunității lui. */
     static final Duration ANNOUNCEMENT_ON_TOP = Duration.ofDays(7);
+    /** Top din feed-ul principal se uită doar la postările din ultima săptămână (architecture §8.5). */
+    static final Duration TOP_WINDOW = Duration.ofDays(7);
+
+    /** Ce comunități intră în feed-ul principal. */
+    public enum FeedScope { ALL, FACULTY, FOLLOWING }
+
+    /** Ordinea feed-ului principal (architecture §8.5). */
+    public enum FeedSort { NEW, HOT, TOP }
     /** Mărimea coloanei posts.material_course (V12). */
     static final int MAX_COURSE_LENGTH = 100;
     // shortcut: biblioteca dă cele mai noi 200 de materiale, iar pagina le filtrează; cu mai multe, filtre pe server și cursor.
@@ -242,43 +253,86 @@ public class PostService {
     }
 
     /**
-     * O pagina din feed (toate comunitatile sau una), cele mai noi primele, fara postarile sterse.
-     * Cursorul e (createdAt, id) al ultimei postari primite: o postare noua aparuta intre doua pagini
-     * nu dubleaza si nu sare nimic.
+     * O pagină din feed-ul principal: toate comunitățile, cele ale facultății tale sau cele urmărite, sortată
+     * NEW, HOT sau TOP (doar ultimele 7 zile), opțional doar cu un tip de postare. Cursorul ține momentul primei
+     * pagini și câte postări au venit deja, așa că postările apărute între timp nu mută paginile.
      */
     @Transactional(readOnly = true)
-    public PageResponse<PostDto.PostResponse> getFeedPage(
+    public PageResponse<PostDto.PostResponse> getHomeFeed(FeedScope scope, FeedSort sort, PostType type,
+                                                          String cursor, int limit, String currentUsername) {
+        int size = Math.clamp(limit, 1, MAX_PAGE_SIZE);
+        Instant asOf = Instant.now();
+        int offset = 0;
+        if (cursor != null && !cursor.isBlank()) {
+            Map.Entry<Instant, Integer> read = readCursor(cursor, Integer::parseInt);
+            asOf = read.getKey();
+            offset = read.getValue();
+            if (offset < 0) {
+                throw new IllegalArgumentException("Invalid cursor");
+            }
+        }
+
+        short facultyId = 0;
+        long followerId = 0;
+        if (scope != FeedScope.ALL) {
+            Account account = currentUsername == null ? null : accountRepository.findByUsername(currentUsername).orElse(null);
+            if (account == null) {
+                throw new UnauthorizedException("Log in to see this feed");
+            }
+            if (scope == FeedScope.FOLLOWING) {
+                followerId = account.getId();
+            } else if (account.getFaculty() == null) {
+                return new PageResponse<>(List.of(), null); // adminul n-are facultate
+            } else {
+                facultyId = account.getFaculty().getId();
+            }
+        }
+
+        Instant since = sort == FeedSort.TOP ? asOf.minus(TOP_WINDOW) : Instant.EPOCH;
+        List<UUID> ids = postRepository.findHomeFeedIds(sort.name(), asOf, since, type == null ? "" : type.name(),
+                facultyId, followerId, size + 1, offset);
+        String nextCursor = null;
+        if (ids.size() > size) {
+            ids = ids.subList(0, size);
+            nextCursor = writeCursor(asOf, offset + size);
+        }
+        Map<UUID, Post> byId = new HashMap<>();
+        postRepository.findWithAuthorAndSubredditByIdIn(ids).forEach(post -> byId.put(post.getId(), post));
+        // În ordinea din query; o postare ștearsă între cele două citiri lipsește.
+        List<Post> posts = ids.stream().map(byId::get).filter(Objects::nonNull).toList();
+        return new PageResponse<>(toPostResponses(posts, currentUsername), nextCursor);
+    }
+
+    /**
+     * O pagină din feed-ul unei comunități, cele mai noi primele, fără postările șterse; prima pagină începe cu
+     * cele fixate și anunțurile recente. Cursorul e (createdAt, id) al ultimei postări primite: o postare nouă
+     * apărută între două pagini nu dublează și nu sare nimic.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<PostDto.PostResponse> getCommunityFeed(
             String subredditName, String cursor, int limit, String currentUsername) {
         int size = Math.clamp(limit, 1, MAX_PAGE_SIZE);
         Instant before = FEED_START;
         UUID beforeId = FEED_START_ID;
         boolean firstPage = cursor == null || cursor.isBlank();
-        boolean community = subredditName != null && !subredditName.isBlank();
         Instant announcementsSince = Instant.now().minus(ANNOUNCEMENT_ON_TOP);
         if (!firstPage) {
-            try {
-                String[] parts = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|", 2);
-                before = Instant.parse(parts[0]);
-                beforeId = UUID.fromString(parts[1]);
-            } catch (RuntimeException exception) {
-                throw new IllegalArgumentException("Invalid cursor");
-            }
+            Map.Entry<Instant, UUID> read = readCursor(cursor, UUID::fromString);
+            before = read.getKey();
+            beforeId = read.getValue();
         }
 
         // Cerem una in plus ca sa stim daca mai urmeaza o pagina.
         Pageable page = PageRequest.of(0, size + 1);
-        List<Post> posts = community
-                ? postRepository.findSubredditFeedPage(subredditName, announcementsSince, before, beforeId, page)
-                : postRepository.findFeedPage(before, beforeId, page);
+        List<Post> posts = postRepository.findSubredditFeedPage(subredditName, announcementsSince, before, beforeId, page);
 
         String nextCursor = null;
         if (posts.size() > size) {
             posts = posts.subList(0, size);
             Post last = posts.get(size - 1);
-            nextCursor = Base64.getUrlEncoder().withoutPadding().encodeToString(
-                    (last.getCreatedAt() + "|" + last.getId()).getBytes(StandardCharsets.UTF_8));
+            nextCursor = writeCursor(last.getCreatedAt(), last.getId());
         }
-        if (community && firstPage) {
+        if (firstPage) {
             // Prima pagină a comunității începe cu postările fixate și anunțurile din ultima săptămână.
             // shortcut: toate anunțurile din ultimele 7 zile vin pe prima pagină; ajunge cât timp sunt câteva pe săptămână.
             List<Post> top = new ArrayList<>(postRepository.findCommunityTop(subredditName, announcementsSince));
@@ -286,6 +340,28 @@ public class PostService {
             posts = top;
         }
         return new PageResponse<>(toPostResponses(posts, currentUsername), nextCursor);
+    }
+
+    /** Cursorul unei pagini: momentul și restul (offset-ul sau id-ul), în base64. */
+    private static String writeCursor(Instant moment, Object rest) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString((moment + "|" + rest).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Citește un cursor scris de writeCursor; orice altceva e 400 (IllegalArgumentException). Momentul trebuie să fie
+     * între 1970 și FEED_START: o dată pe care Postgres n-o poate ține ar ieși altfel ca 409 „conflict”.
+     */
+    private static <T> Map.Entry<Instant, T> readCursor(String cursor, Function<String, T> readRest) {
+        try {
+            String[] parts = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|", 2);
+            Instant moment = Instant.parse(parts[0]);
+            if (moment.isBefore(Instant.EPOCH) || moment.isAfter(FEED_START)) {
+                throw new IllegalArgumentException();
+            }
+            return Map.entry(moment, readRest.apply(parts[1]));
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Invalid cursor");
+        }
     }
 
     @Transactional(readOnly = true)

@@ -14,6 +14,8 @@ import com.upbunify.model.Subreddit;
 import com.upbunify.repository.*;
 import com.upbunify.dto.PageResponse;
 import org.springframework.data.domain.PageRequest;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ import java.util.concurrent.Executor;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -281,7 +284,90 @@ public class PostServiceTest {
      * Expected result: limit items plus a cursor; the next call asks for posts after the last item.
      */
     @Test
-    public void testGetFeedPage_CursorContinuesAfterLastItem() {
+    public void testGetHomeFeed_CursorKeepsMomentAndOffset() {
+        List<Post> found = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Post post = new Post();
+            post.setId(UUID.randomUUID());
+            post.setTitle("Post " + i);
+            post.setContent("content");
+            found.add(post);
+        }
+        when(postRepository.findHomeFeedIds(eq("HOT"), any(), any(), eq(""), eq((short) 0), eq(0L), eq(3), anyInt()))
+                .thenReturn(found.stream().map(Post::getId).toList());
+        // The posts come back from the second read in another order.
+        when(postRepository.findWithAuthorAndSubredditByIdIn(any())).thenReturn(List.of(found.get(1), found.get(0)));
+
+        PageResponse<PostDto.PostResponse> first = postService.getHomeFeed(
+                PostService.FeedScope.ALL, PostService.FeedSort.HOT, null, null, 2, null);
+
+        assertEquals(List.of("Post 0", "Post 1"), first.items().stream().map(PostDto.PostResponse::title).toList());
+        assertNotNull(first.nextCursor());
+
+        postService.getHomeFeed(PostService.FeedScope.ALL, PostService.FeedSort.HOT, null, first.nextCursor(), 2, null);
+        ArgumentCaptor<Instant> asOf = ArgumentCaptor.forClass(Instant.class);
+        ArgumentCaptor<Integer> offset = ArgumentCaptor.forClass(Integer.class);
+        verify(postRepository, times(2)).findHomeFeedIds(
+                eq("HOT"), asOf.capture(), any(), eq(""), eq((short) 0), eq(0L), eq(3), offset.capture());
+        assertEquals(asOf.getAllValues().get(0), asOf.getAllValues().get(1));
+        assertEquals(List.of(0, 2), offset.getAllValues());
+    }
+
+    /**
+     * Top of the home feed, only materials.
+     * Expected result: the query asks only for posts from the 7 days before the page's moment, of type MATERIAL.
+     */
+    @Test
+    public void testGetHomeFeed_TopLooksAtTheLastWeek() {
+        postService.getHomeFeed(PostService.FeedScope.ALL, PostService.FeedSort.TOP, PostType.MATERIAL, null, 20, null);
+
+        ArgumentCaptor<Instant> asOf = ArgumentCaptor.forClass(Instant.class);
+        ArgumentCaptor<Instant> since = ArgumentCaptor.forClass(Instant.class);
+        verify(postRepository).findHomeFeedIds(
+                eq("TOP"), asOf.capture(), since.capture(), eq("MATERIAL"), eq((short) 0), eq(0L), eq(21), eq(0));
+        assertEquals(Duration.ofDays(7), Duration.between(since.getValue(), asOf.getValue()));
+    }
+
+    /**
+     * Community feed asking for a huge page.
+     * Expected result: the community query runs with the capped size (plus one to detect a next page).
+     */
+    @Test
+    public void testGetCommunityFeed_CapsPageSize() {
+        PageResponse<PostDto.PostResponse> page = postService.getCommunityFeed("test_sub", null, 500, null);
+
+        assertTrue(page.items().isEmpty());
+        assertNull(page.nextCursor());
+        verify(postRepository).findSubredditFeedPage(
+                eq("test_sub"), any(), any(), any(), eq(PageRequest.of(0, PostService.MAX_PAGE_SIZE + 1)));
+    }
+
+    /**
+     * Both feeds with cursors the API never produced: not base64, a negative offset, and dates Postgres cannot hold
+     * (they used to come back as 409 "conflicts with existing data").
+     * Expected result: IllegalArgumentException (400), and no query runs.
+     */
+    @Test
+    public void testFeeds_RejectBrokenCursor() {
+        String id = "00000000-0000-0000-0000-000000000000";
+        for (String cursor : List.of("not-a-cursor", cursor("2026-12-01T10:00:00Z|-20"),
+                cursor("-100000-01-01T00:00:00Z|0"), cursor("+300000-01-01T00:00:00Z|0"))) {
+            assertThrows(IllegalArgumentException.class, () -> postService.getHomeFeed(
+                    PostService.FeedScope.ALL, PostService.FeedSort.NEW, null, cursor, 20, null), cursor);
+        }
+        for (String cursor : List.of(cursor("-100000-01-01T00:00:00Z|" + id), cursor("1969-12-31T23:59:59Z|" + id))) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> postService.getCommunityFeed("test_sub", cursor, 20, null), cursor);
+        }
+        verifyNoInteractions(postRepository);
+    }
+
+    /**
+     * First community page when more posts exist than the limit.
+     * Expected result: limit items plus a cursor; the next call asks for posts after the last item.
+     */
+    @Test
+    public void testGetCommunityFeed_CursorContinuesAfterLastItem() {
         List<Post> found = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             Post post = new Post();
@@ -291,39 +377,19 @@ public class PostServiceTest {
             post.setCreatedAt(Instant.parse("2026-12-01T10:00:00Z").minusSeconds(i));
             found.add(post);
         }
-        when(postRepository.findFeedPage(any(), any(), any())).thenReturn(found);
+        when(postRepository.findSubredditFeedPage(eq("test_sub"), any(), any(), any(), any())).thenReturn(found);
 
-        PageResponse<PostDto.PostResponse> first = postService.getFeedPage(null, null, 2, null);
+        PageResponse<PostDto.PostResponse> first = postService.getCommunityFeed("test_sub", null, 2, null);
 
         assertEquals(2, first.items().size());
         assertNotNull(first.nextCursor());
-
-        postService.getFeedPage(null, first.nextCursor(), 2, null);
-        verify(postRepository).findFeedPage(eq(found.get(1).getCreatedAt()), eq(found.get(1).getId()), any());
-    }
-
-    /**
-     * Community feed asking for a huge page.
-     * Expected result: the community query runs with the capped size (plus one to detect a next page).
-     */
-    @Test
-    public void testGetFeedPage_CommunityFeedCapsPageSize() {
-        PageResponse<PostDto.PostResponse> page = postService.getFeedPage("test_sub", null, 500, null);
-
-        assertTrue(page.items().isEmpty());
-        assertNull(page.nextCursor());
+        postService.getCommunityFeed("test_sub", first.nextCursor(), 2, null);
         verify(postRepository).findSubredditFeedPage(
-                eq("test_sub"), any(), any(), any(), eq(PageRequest.of(0, PostService.MAX_PAGE_SIZE + 1)));
+                eq("test_sub"), any(), eq(found.get(1).getCreatedAt()), eq(found.get(1).getId()), any());
     }
 
-    /**
-     * Feed with a cursor the API never produced.
-     * Expected result: IllegalArgumentException (400), not a server error.
-     */
-    @Test
-    public void testGetFeedPage_RejectsBrokenCursor() {
-        assertThrows(IllegalArgumentException.class,
-                () -> postService.getFeedPage(null, "not-a-cursor", 20, null));
+    private static String cursor(String text) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(text.getBytes(StandardCharsets.UTF_8));
     }
 
     /**

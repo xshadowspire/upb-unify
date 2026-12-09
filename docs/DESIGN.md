@@ -446,6 +446,7 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 - **Bara de sus:** sticky, 60 px, `surface` + linie de 1 px. Wordmark (blocul „UPB” + „Unify”), căutare, „Feed” și „Communities” (15 px / 550, `muted-foreground`; hover `surface-muted`; pagina curentă `primary` pe `primary-soft`), comutatorul de temă, butonul plin, avatarul cu meniu (Profil, Log out; Escape închide și întoarce focusul).
 - **Bara de jos (< 768 px):** fixă, 4 coloane egale, icon 22 px + etichetă 12 px, ținte de 56 px; pagina curentă e `primary`. Ascunsă de la 768 px în sus.
 - **Link „Skip to content”:** primul element focusabil, apare doar la focus.
+- **Controalele feed-ului:** sub titlul „Feed”, pe un rând care se rupe pe mobil. În stânga, tab-urile ca butoane radio `.segmented` (My faculty / Following / All), doar pentru cei logați; în dreapta, două `select` `.input` cu lățime automată: sortarea (New / Hot / Top this week) și tipul (All types / Announcements / Materials / Discussions). Alegerea rămâne în `localStorage`. Cât se încarcă „Load more posts”, controalele sunt inactive, ca pagina să nu ajungă în feed-ul ales între timp.
 
 ### Feed row (`PostRow`)
 - Grilă cu votul vertical (44 px) în stânga; în dreapta metadatele (cod de comunitate, autor, timp relativ), titlul, extrasul de 3 rânduri, imaginea opțională (max. 520 px înălțime, `object-fit: contain` pe `surface-muted`), apoi contorul de comentarii.
@@ -485,7 +486,7 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 | **NoticeSheet** (foaie de avizier) | `surface` cu raza de 2 px, bandă `primary` de 3 px sus, data în dreapta sus („22 nov.”), titlu de rând, primele 2 rânduri, autorul cu rolul, umbră de hârtie ușor ridicată. Pe desktop 3 pe rând; pe mobil derulare orizontală cu snap. Pe întuneric rămâne pe `surface`, mai deschisă decât peretele. |
 | **MaterialCartus** | Lista de fișiere (icon, nume, mărime, „Descarcă”) + grid cu chenar de 1 px: Materie · An · Semestru · Tip, cu autorul și data pe ultimul rând. Construit (Faza 3, blocul 2): doar gridul (`.material-grid` pe pagina postării). Blocul 3: lista de fișiere `.file-list` sub grid (`file-text`, nume care se rupe pe rânduri, mărime, „Download”), autorul și data rămân în meta; pe card, „N files” cu `paperclip` lângă comentarii. |
 | **ImageGrid** | 2 imagini: două coloane; 3: una mare + două mici; 4+: 2×2 cu „+N”. |
-| **Composer cu tipuri** | Tabs Discuție / Material / Anunț (Anunț doar pentru moderatori), zonă de upload cu progres, „Previzualizare” / „Publică”. Construit (Faza 3, blocul 2): tipurile ca butoane radio într-un rând segmentat (`.segmented`) și câmpurile materialului; previzualizarea nu încă. Blocul 3: câmpul „Files” la Material (max. 5), fiecare fișier urcă imediat, cu „Uploading…” în loc de procent, eroarea pe rândul lui și „Remove”; Publish așteaptă uploadurile. |
+| **Composer cu tipuri** | Tabs Discuție / Material / Anunț (Anunț doar pentru moderatori), zonă de upload cu progres, „Previzualizare” / „Publică”. Construit (Faza 3, blocul 2): tipurile ca butoane radio într-un rând segmentat (`.segmented`, folosit și de tab-urile feed-ului) și câmpurile materialului; previzualizarea nu încă. Blocul 3: câmpul „Files” la Material (max. 5), fiecare fișier urcă imediat, cu „Uploading…” în loc de procent, eroarea pe rândul lui și „Remove”; Publish așteaptă uploadurile. |
 | **Banner** | Mesaj pe toată lățimea: `info`, `warning`, `danger`. |
 | **RoleBadge** | `Moderator` (icon `shield` + text pe `primary-soft`), `Admin`. |
 | **Toast** | Jos-stânga pe desktop, sus pe mobil; 4 s; erorile rămân până sunt închise. |
@@ -522,7 +523,7 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 
 ## Ecrane
 
-**Livrate:** Feed (`/`, cu căutare), Comunitate, Lista de comunități, Postare (detaliu cu comentarii), Postare nouă, Comunitate nouă, Log in, Create account, Profil, 404. Toate folosesc structura din *Layout*.
+**Livrate:** Feed (`/`, cu căutare, tab-uri, sortare și filtru de tip), Comunitate, Lista de comunități, Postare (detaliu cu comentarii), Postare nouă, Comunitate nouă, Log in, Create account, Profil, 404. Toate folosesc structura din *Layout*.
 
 **Planificate** (schițele de mai jos rămân direcția; se implementează cu tokenii și componentele de mai sus):
 

@@ -198,7 +198,13 @@ export const authApi = {
 
 export const postsApi = {
   // Feed-ul vine pe pagini: { items, nextCursor }; nextCursor e null pe ultima pagină.
-  list: (cursor) => api(`/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  // Feed-ul principal: scope ALL/FACULTY/FOLLOWING, sort NEW/HOT/TOP, type gol = toate tipurile.
+  feed: ({ scope, sort, type, cursor }) => {
+    const params = new URLSearchParams({ scope, sort });
+    if (type) params.set("type", type);
+    if (cursor) params.set("cursor", cursor);
+    return api(`/posts?${params}`);
+  },
   byCommunity: (name, cursor) =>
     api(`/communities/${encodeURIComponent(name)}/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
   get: (id) => api(`/posts/${id}`),
