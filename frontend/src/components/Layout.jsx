@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, House, LogIn, LogOut, Plus, Search, ShieldCheck, User, UserPlus, Users } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import NotificationBell from "./NotificationBell";
 import ThemeToggle from "./ThemeToggle";
+import useDismiss from "./useDismiss";
 import { Avatar } from "./ui";
 import { isAdmin } from "../utils/permissions";
 
@@ -41,6 +43,7 @@ export default function Layout() {
             {/* Show no auth controls until the saved session loads, so a logged-in reload never flashes "Log in". */}
             {loading ? null : user ? (
               <>
+                <NotificationBell />
                 <Link to="/submit" className="btn btn-primary hidden md:inline-flex">
                   <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
                   New post
@@ -132,33 +135,13 @@ function AccountMenu({ user }) {
   const root = useRef(null);
   const button = useRef(null);
 
-  // A disclosure, not an ARIA menu: Tab walks the links, and the panel closes when a click or focus leaves it.
-  useEffect(() => {
-    if (!open) return undefined;
-    function onPointer(e) {
-      if (!root.current?.contains(e.target)) setOpen(false);
-    }
-    function onKey(e) {
-      if (e.key === "Escape") {
-        setOpen(false);
-        button.current?.focus();
-      }
-    }
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const onBlur = useDismiss(open, setOpen, root, button);
 
   return (
     <div
       className="relative hidden md:block"
       ref={root}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
-      }}
+      onBlur={onBlur}
     >
       <button
         ref={button}

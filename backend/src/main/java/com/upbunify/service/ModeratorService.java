@@ -28,6 +28,7 @@ public class ModeratorService {
     private final AccountRepository accountRepository;
     private final AuthenticationService authenticationService;
     private final PermissionService permissionService;
+    private final NotificationService notificationService;
 
     @Transactional(readOnly = true)
     public List<ModeratorDto> list() {
@@ -44,6 +45,7 @@ public class ModeratorService {
                 .orElseThrow(() -> new ResourceNotFoundException("No account named " + username));
         if (!facultyModeratorRepository.existsByFaculty_IdAndAccount_Id(faculty.getId(), account.getId())) {
             facultyModeratorRepository.save(new FacultyModerator(faculty, account, admin));
+            notificationService.moderatorAppointed(faculty, account, admin);
             LOGGER.info("{} is now a moderator of {}", account.getUsername(), faculty.getCode());
         }
     }

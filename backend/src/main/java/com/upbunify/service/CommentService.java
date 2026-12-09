@@ -52,6 +52,7 @@ public class CommentService {
     private final AiService aiService;
     private final AuthenticationService authenticationService;
     private final PermissionService permissionService;
+    private final NotificationService notificationService;
     private final TransactionTemplate transactionTemplate;
 
     public CommentService(CommentRepository commentRepository,
@@ -62,6 +63,7 @@ public class CommentService {
                           AiService aiService,
                           AuthenticationService authenticationService,
                           PermissionService permissionService,
+                          NotificationService notificationService,
                           PlatformTransactionManager transactionManager) {
         this.commentRepository = commentRepository;
         this.voteRepository = voteRepository;
@@ -71,6 +73,7 @@ public class CommentService {
         this.aiService = aiService;
         this.authenticationService = authenticationService;
         this.permissionService = permissionService;
+        this.notificationService = notificationService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -83,7 +86,7 @@ public class CommentService {
                 permissionService.requireParticipation(requireCurrentAccount(), findPost(postId).getSubreddit()));
         String censoredContent = aiService.censorText(formattedContent);
 
-        return transactionTemplate.execute(status -> {
+        CommentResponse created = transactionTemplate.execute(status -> {
             Account author = requireCurrentAccount();
             Post post = findPost(postId);
             if (post.isDeleted()) {
@@ -112,6 +115,9 @@ public class CommentService {
                     saved.getId(), postId, author.getUsername());
             return toResponse(saved, author);
         });
+        // După commit: o notificare care nu se poate scrie nu strică un comentariu deja salvat.
+        notificationService.commentCreated(created.id());
+        return created;
     }
 
     // Fără @Transactional: autorul se verifică înaintea AI-ului (un străin nu consumă apeluri AI), iar

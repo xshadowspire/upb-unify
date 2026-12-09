@@ -30,6 +30,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -60,6 +61,8 @@ public class CommentServiceTest {
     private AccountRepository accountRepository;
     @Mock
     private PermissionService permissionService;
+    @Mock
+    private NotificationService notificationService;
     @Mock
     private FastContentFilterService contentFilterService;
     @Mock
@@ -362,7 +365,7 @@ public class CommentServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> commentService.createComment(
                 deletedPost.getId(), new CreateCommentRequest("Test comment", null)));
-        verifyNoInteractions(commentRepository);
+        verifyNoInteractions(commentRepository, notificationService);
     }
 
     /**
@@ -395,9 +398,12 @@ public class CommentServiceTest {
 
         commentService.createComment(post.getId(), new CreateCommentRequest("Test comment", null));
 
-        InOrder order = inOrder(aiService, transactionManager);
+        InOrder order = inOrder(aiService, transactionManager, notificationService);
         order.verify(aiService).censorText("Test comment");
         order.verify(transactionManager).getTransaction(any());
+        // Notificarea vine după commit: dacă ea cade, comentariul e deja salvat.
+        order.verify(transactionManager, atLeastOnce()).commit(any());
+        order.verify(notificationService).commentCreated(any(UUID.class));
     }
 
     /**

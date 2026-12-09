@@ -281,6 +281,8 @@ flowchart TD
 - Click pe o notificare o marchează ca citită și te duce la țintă (cu scroll la comentariu, dacă e cazul). Există și „Marchează toate ca citite”.
 - Moderatorii **nu** primesc o notificare pentru fiecare raport. Văd un badge cu numărul de rapoarte deschise lângă link-ul „Moderare”.
 
+✅ Blocul 1 al Fazei 4: `POST_COMMENT`, `COMMENT_REPLY`, `NEW_ANNOUNCEMENT` și `MOD_APPOINTED`, cu textele în engleză, ca restul interfeței. Anunțul ajunge doar la conturile cu email verificat. `CONTENT_MODERATED` și `REPORT_RESOLVED` vin cu rapoartele (blocurile 2–3), `ACCOUNT_SUSPENDED` cu panoul de admin (blocul 4).
+
 ---
 
 ## 8. Raportare și moderare

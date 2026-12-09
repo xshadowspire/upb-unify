@@ -214,7 +214,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 
 | Tabel | Coloane principale | Note |
 |---|---|---|
-| `notifications` | `id`, `recipient_id`, `type`, `actor_id`, `community_id`, `post_id`, `comment_id`, `data` (jsonb), `read_at`, `created_at` | Index pe `(recipient_id, read_at, created_at DESC)` |
+| `notifications` | `id`, `recipient_id`, `type`, `actor_id`, `community_id`, `post_id`, `comment_id`, `data` (jsonb), `read_at`, `created_at` | Index pe `(recipient_id, read_at, created_at DESC)`. ✅ V14, mai simplu: `faculty_id` în loc de `community_id` și `data` (comunitatea vine din postare), id-ul e și cursorul, deci indexul e `(recipient_id, id DESC)`; notificările pleacă odată cu contul care le primește |
 | `reports` | `id`, `reporter_id`, `target_type` (`POST`/`COMMENT`), `target_id`, `faculty_id`, `reason` (`SPAM`/`HARASSMENT`/`INAPPROPRIATE`/`OFF_TOPIC`/`OTHER`), `details`, `status` (`OPEN`/`RESOLVED`/`DISMISSED`), `resolved_by`, `resolution_note`, `created_at`, `resolved_at` | `UNIQUE(reporter_id, target_type, target_id)`; `faculty_id` denormalizat pentru coada fiecărui moderator |
 | `moderation_actions` | `id`, `actor_id`, `action` (`HIDE`/`REMOVE`/`RESTORE`/`PIN`/`UNPIN`/`SUSPEND_USER`/`APPOINT_MOD`/`REVOKE_MOD`/...), `target_type`, `target_id`, `reason`, `created_at` | Jurnal de audit, doar adăugare (append-only) |
 
@@ -429,6 +429,8 @@ Un job programat (`@Scheduled`, zilnic) șterge atașamentele care nu au fost le
 - **Fan-out la scriere.** Un anunț în comunitatea principală a facultății creează câte o notificare pentru fiecare membru `ACTIVE` al facultății, cu un singur `INSERT … SELECT`. Un anunț într-o sub-comunitate notifică doar urmăritorii ei. Pentru volumul unui demo e simplu și rapid. La scară mare s-ar trece la fan-out la citire.
 - **Livrare prin polling:** `GET /notifications/unread-count` la fiecare 30 s, doar cât tab-ul e vizibil (TanStack Query). Trecerea la SSE e o îmbunătățire post-MVP.
 - Tipurile de notificări și destinatarii sunt în [userflow.md §7](userflow.md#7-notificări).
+
+✅ Făcut în blocul 1 al Fazei 4. Notificările pentru comentarii și anunțuri se scriu după commit, din `CommentService` și `PostService`, în tranzacția lor: dacă scrierea lor cade, doar se scrie în log. Numirea unui moderator își scrie notificarea în aceeași tranzacție (un singur rând). Anunțul ajunge la studenții cu email verificat ai facultății și la urmăritorii comunității. Polling-ul e un `setInterval` în `NotificationBell` (TanStack Query n-a intrat în proiect), iar pagina care marchează citite trimite un eveniment ca clopoțelul să renumere imediat. Notificările despre o postare sau un comentariu șters nu se mai arată și nu se numără. Shortcut: notificările vechi nu se șterg; la un demo tabelul rămâne mic.
 
 ### 8.4 Raportare și moderare
 
@@ -649,7 +651,7 @@ flowchart LR
 | **1. Infra și conturi** ✅ | Conturile (Supabase, Azure, DuckDNS, Netlify), VM, Docker Compose de producție, Caddy, GHCR, GitHub Actions, Netlify cu `VITE_API_BASE_URL`. API `/api/v1` cu erori `ProblemDetail` (RFC 9457) și răspunsuri fără anvelopă, feed paginat cu cursor | Aplicația e online (https://upb-unify.netlify.app), cu deploy automat din `main` |
 | **2. Identitate** | ✅ Toate cele 15 facultăți și domeniile lor, facultatea setată la înregistrare, login cu username sau email, ștergerea conturilor fără email UPB (V6). ✅ Verificarea emailului cu cod de 6 cifre în Inbox demo (V7, §8.1). ✅ V8 scoate `posts.image_status` și `subreddits.member_count`, pe care nu le citea nimic. ✅ Refresh tokens și logout (V9, §11). ✅ Contul de admin și datele demo (profilul `demo`, §5.3). ✅ `PermissionService` (V10, §6): postezi, comentezi și votezi doar la facultatea ta, moderatori numiți de admin pe `/admin`. Anunțurile vin în Faza 3, cu tipurile de postare | Doar studenți UPB, cu facultatea setată automat |
 | **3. Comunități și postări** ✅ | ✅ Ierarhia de comunități și urmăririle (V11, §5.2), API-ul redenumit în `/communities`. ✅ Cele 3 tipuri de postare, anunțurile doar de la moderatori și fixarea (V12, §5.2, §8). ✅ Fișierele materialelor și biblioteca de materiale a facultății (V13, §5.2, §8.2, §10). ✅ Feed-ul principal cu tab-urile Facultatea mea / Urmărite / Toate, sortările Noi / Populare / Top săptămâna și filtrul de tip (§8.5) | Funcționalitatea de bază a platformei |
-| **4. Social și moderare** | Notificări, rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
+| **4. Social și moderare** | ✅ Notificările: clopoțelul, pagina `/notifications`, comentarii, răspunsuri, anunțuri și numiri (V14, §8.3). Rapoarte, coadă de moderare, jurnal de audit, panou de admin | Platformă moderabilă |
 | **5. Frontend final** | Design system, i18n complet RO/EN, dark mode, accesibilitate, responsive, stări goale și de încărcare | Gata de prezentat |
 | **6. AI** | Container Ollama, testul de modele (§9.4), `OllamaProvider`, moderare și rezumate în fundal, job de reîncercare | Moderare automată fără costuri și fără date trimise în afară |
 

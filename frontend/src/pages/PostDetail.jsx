@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Download, FileText, MessageCircle, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { attachmentsApi, commentsApi, postsApi } from "../api/client";
 import CommentThread, { countComments } from "../components/CommentThread";
@@ -15,6 +15,7 @@ const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
 
 export default function PostDetail() {
   const { id } = useParams();
+  const { hash } = useLocation();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [post, setPost] = useState(null);
@@ -30,9 +31,13 @@ export default function PostDetail() {
     setComments(nextComments || []);
   }
 
+  // A notification links to #comment-<id>: that comment is brought into view like one you just posted.
+  // The hash is a dependency so a second notification for the same post loads the new comment too.
   useEffect(() => {
-    load().catch((err) => setError(err.message));
-  }, [id]);
+    load()
+      .then(() => setFreshId(hash.startsWith("#comment-") ? hash.slice("#comment-".length) : null))
+      .catch((err) => setError(err.message));
+  }, [id, hash]);
 
   // Every action reports its failure in the page instead of failing silently, and tells the caller
   // whether it worked, so a form clears only after its text was saved.

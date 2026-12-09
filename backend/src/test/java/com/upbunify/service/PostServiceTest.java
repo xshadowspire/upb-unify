@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -36,6 +37,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -62,6 +65,8 @@ public class PostServiceTest {
     private AccountRepository accountRepository;
     @Mock
     private PermissionService permissionService;
+    @Mock
+    private NotificationService notificationService;
     @Mock
     private AttachmentService attachmentService;
     @Mock
@@ -130,7 +135,30 @@ public class PostServiceTest {
         );
 
         assertEquals(mockPost, createdPost);
-        verifyNoInteractions(imageUploadService);
+        verifyNoInteractions(imageUploadService, notificationService);
+    }
+
+    /**
+     * A moderator posts an announcement.
+     * Expected result: the students are notified only after the post's transaction commits.
+     */
+    @Test
+    public void testCreatePost_AnnouncementNotifiesAfterCommit() {
+        Account moderator = new Account();
+        Subreddit community = new Subreddit();
+        Post saved = new Post();
+        saved.setId(UUID.randomUUID());
+        when(accountRepository.findByUsername("test_user")).thenReturn(Optional.of(moderator));
+        when(subredditRepository.findByName("test_sub")).thenReturn(Optional.of(community));
+        when(permissionService.canModerate(moderator, community)).thenReturn(true);
+        when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(postRepository.save(any(Post.class))).thenReturn(saved);
+
+        postService.createPost("Exam moved", "content", "test_user", "test_sub", null, null, PostType.ANNOUNCEMENT, null, null);
+
+        InOrder order = inOrder(transactionManager, notificationService);
+        order.verify(transactionManager, atLeastOnce()).commit(any());
+        order.verify(notificationService).announcementPosted(saved.getId());
     }
 
     /**

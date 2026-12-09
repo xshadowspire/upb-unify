@@ -10,6 +10,7 @@ import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
 import com.upbunify.repository.CommunityFollowRepository;
 import com.upbunify.repository.FacultyModeratorRepository;
+import com.upbunify.repository.NotificationRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.RefreshTokenRepository;
 import com.upbunify.repository.SubredditRepository;
@@ -62,6 +63,9 @@ public class AccountService {
 
     @Autowired
     private CommunityFollowRepository communityFollowRepository;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
 
     @Autowired
     private FastContentFilterService contentFilterService;
@@ -162,6 +166,7 @@ public class AccountService {
         // Contul rămâne în tabel ca [deleted], dar nu mai moderează nimic.
         facultyModeratorRepository.deleteAllForAccount(account.getId());
         communityFollowRepository.deleteAllForAccount(account.getId());
+        notificationRepository.deleteAllForRecipient(account.getId());
         // Fișierele materialelor lui (și cele urcate, dar nepublicate): postările lor sunt acum [deleted].
         attachmentService.deleteForOwner(account.getId());
         accountRepository.deleteByUsername(username);

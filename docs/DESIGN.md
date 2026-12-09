@@ -374,7 +374,7 @@ Bara de sus e **sticky**, înaltă de 60 px, pe `surface` cu o linie de 1 px ded
 Sistemul e plat: adâncimea vine din ton (peretele `background` sub foaia `surface`) și din chenare de 1 px. Rândurile, panourile și bara de sus nu au umbră. O singură umbră există, pentru straturile care plutesc peste conținut.
 
 ### Shadow Vocabulary
-- **Strat** (`--shadow-layer`, luminos: `0 10px 28px -10px rgb(13 20 29 / 0.28), 0 1px 0 var(--border)`; întunecat: `0 12px 32px -10px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border)`): doar meniul contului (și, pe viitor, dialoguri și meniuri dropdown).
+- **Strat** (`--shadow-layer`, luminos: `0 10px 28px -10px rgb(13 20 29 / 0.28), 0 1px 0 var(--border)`; întunecat: `0 12px 32px -10px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border)`): meniul contului și dropdown-ul notificărilor (și, pe viitor, dialoguri).
 - **Halo de focus** (`0 0 0 3px var(--primary-soft)`): câmpurile de formular și căutarea în focus, împreună cu chenarul `primary`.
 
 ### Named Rules
@@ -464,6 +464,7 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 ### Avatar, meniu, stări
 - **Avatar:** cerc de 32 px, `primary-soft` cu inițiale `primary` (700, `wdth` 85) sau poza.
 - **Meniu:** `surface`, colțuri de panou, padding 6 px, min. 200 px, umbra de strat; itemi de 38 px cu icon `muted-foreground`.
+- **Clopoțelul:** `icon-btn` cu `bell` de 20 px, în bara de sus pe orice lățime (înaintea lui „New post”). Numărul de necitite e o pastilă `danger` de 18 px, cu `9+` peste nouă și un inel de 2 px în culoarea barei. Dropdown-ul e un `.menu` de 360 px (cel mult lățimea ecranului minus 24 px) cu ultimele 10. O notificare necitită are un punct `primary` de 8 px și textul la 600; citită, punctul dispare. Închiderea e aceeași ca la meniul contului (`useDismiss`).
 - **Empty state:** icon de 32 px, o propoziție (max. 40ch), o acțiune secundară; centrat.
 - **Skeleton:** aceeași formă ca rândul final, `surface-muted`, puls de opacitate de 1,4 s (oprit de `prefers-reduced-motion`).
 
@@ -523,7 +524,7 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 
 ## Ecrane
 
-**Livrate:** Feed (`/`, cu căutare, tab-uri, sortare și filtru de tip), Comunitate, Lista de comunități, Postare (detaliu cu comentarii), Postare nouă, Comunitate nouă, Log in, Create account, Profil, 404. Toate folosesc structura din *Layout*.
+**Livrate:** Feed (`/`, cu căutare, tab-uri, sortare și filtru de tip), Comunitate, Lista de comunități, Postare (detaliu cu comentarii; `#comment-<id>` aduce comentariul în ecran), Postare nouă, Comunitate nouă, Log in, Create account, Profil, Notificări (`/notifications`), 404. Toate folosesc structura din *Layout*.
 
 **Planificate** (schițele de mai jos rămân direcția; se implementează cu tokenii și componentele de mai sus):
 

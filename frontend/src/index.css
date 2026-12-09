@@ -1254,6 +1254,105 @@
     color: var(--muted-foreground);
   }
 
+  /* Notifications: the bell's count, its dropdown and the /notifications list. */
+  .bell-count {
+    position: absolute;
+    top: 3px;
+    right: 1px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--danger);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+
+  .notification-menu {
+    width: min(360px, calc(100vw - 24px));
+  }
+
+  .notification-menu-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 10px 8px;
+  }
+
+  .notification-menu-head h2 {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .notification-menu .notification-list {
+    max-height: min(420px, 60vh);
+    overflow-y: auto;
+  }
+
+  .notification {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 6px;
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  .notification:hover,
+  .notification:focus-visible {
+    background: var(--surface-muted);
+  }
+
+  .notification-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-top: 7px;
+    border-radius: 50%;
+  }
+
+  .notification.is-unread .notification-dot {
+    background: var(--primary);
+  }
+
+  .notification-text {
+    display: block;
+    font-size: 15px;
+    line-height: 21px;
+    overflow-wrap: anywhere;
+  }
+
+  .notification.is-unread .notification-text {
+    font-weight: 600;
+  }
+
+  .notification-meta {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted-foreground);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .notification-empty {
+    padding: 12px 10px;
+    color: var(--muted-foreground);
+    font-size: 14px;
+  }
+
+  .notification-all {
+    justify-content: center;
+    margin-top: 4px;
+    color: var(--primary);
+    font-weight: 550;
+  }
+
   .disclaimer {
     color: var(--muted-foreground);
     font-size: 13px;
