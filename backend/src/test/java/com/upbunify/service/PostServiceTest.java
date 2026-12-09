@@ -447,6 +447,24 @@ public class PostServiceTest {
     }
 
     /**
+     * A material with 6 different files.
+     * Expected result: IllegalArgumentException (400) before the database is touched.
+     */
+    @Test
+    public void testCreatePost_MaterialHasAtMostFiveFiles() {
+        MaterialDetails lab = new MaterialDetails("PL", (short) 1, (short) 1, MaterialKind.LAB);
+        when(contentFilterService.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        List<UUID> six = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> postService.createPost(
+                "Lab 3 notes", "content", "test_user", "test_sub", null, null, PostType.MATERIAL, lab, six));
+
+        assertEquals("A material can have at most 5 files", refused.getMessage());
+        verify(postRepository, never()).save(any(Post.class));
+    }
+
+    /**
      * A material without its semester, and one with a year that does not exist.
      * Expected result: IllegalArgumentException (400) before the database is touched.
      */

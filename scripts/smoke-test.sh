@@ -208,6 +208,11 @@ up() { # TOKEN FILE -> POST /uploads; FILE can carry ;filename= and ;type= like 
 MAT=(--form-string type=MATERIAL --form-string "courseName=Proiectare Logica" --form-string studyYear=1 --form-string semester=2 --form-string materialKind=LECTURE)
 up "$T" "$PDF"; check "upload a PDF" 201; A1=$(first id)
 expect "  name and type kept" "$(first name) $(first mimeType)" "smoke-notes.pdf application/pdf"
+# Big files go through Caddy on live: 8 MB must pass, 11 MB must get the server's own 400, not the proxy's 413.
+bigpdf() { printf '%%PDF-1.4\n'; head -c "$1" /dev/zero; }
+up "$T" "-;filename=big.pdf" < <(bigpdf 8000000); check "upload an 8 MB PDF" 201
+up "$T" "-;filename=huge.pdf" < <(bigpdf 11000000); check "upload an 11 MB PDF" 400
+expect "  has code FILE_TOO_LARGE" "$(first code)" "FILE_TOO_LARGE"
 # The type comes from the first bytes, not from what the browser claims.
 up "$T" "$IMG;filename=photo.pdf;type=application/pdf"; check "photo renamed .pdf" 400
 up "" "$PDF"; check "upload without token" 401

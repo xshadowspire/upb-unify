@@ -1,9 +1,11 @@
 # HTTPS automat (Let's Encrypt) pentru API, în fața backend-ului.
 upb-unify.duckdns.org {
 	encode zstd gzip
-	# Spring limitează doar upload-urile (5 MB); fără limita asta, un JSON uriaș ar umple memoria backend-ului.
+	# Spring limitează doar upload-urile (fișier 10 MiB, cerere 11 MiB); fără limita asta, un JSON uriaș ar umple
+	# memoria backend-ului. Peste plafonul Spring (MB-ul Caddy are 1 000 000 de bytes), ca Spring să răspundă
+	# el cu mesajul lui: un 413 de la Caddy n-are antete CORS și site-ul ar arăta „Could not reach the API”.
 	request_body {
-		max_size 6MB
+		max_size 12MB
 	}
 
 	# Doar rutele aplicației ajung la backend; scanările boților (/.env, /.git/...) se opresc aici.

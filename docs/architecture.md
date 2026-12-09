@@ -568,7 +568,7 @@ public interface AiProvider {
 
 Fișierele de producție sunt în `deploy/`, iar pe server stau în `~/upb-unify`, lângă `.env` (§12.3):
 - `docker-compose.prod.yml`: Caddy, backend și procesorul de imagini;
-- `Caddyfile`: HTTPS automat și cereri de maximum 6 MB. Doar rutele aplicației ajung la backend, iar adresa goală duce la site. Cât timp backend-ul repornește după un deploy (~16 s), cererile așteaptă până la 30 s în loc să primească 502;
+- `Caddyfile`: HTTPS automat și cereri de maximum 12 MB (peste plafonul Spring de 11 MiB, ca eroarea de mărime să vină de la Spring, cu mesajul ei). Doar rutele aplicației ajung la backend, iar adresa goală duce la site. Cât timp backend-ul repornește după un deploy (~16 s), cererile așteaptă până la 30 s în loc să primească 502;
 - `backup.sh`: copia săptămânală a bazei (§12.5).
 
 **Deploy** e automat (§12.4): un merge pe `main` urcă imaginile în GHCR, iar VM-ul le trage singur la 5 minute. Configurarea se face o singură dată, și din nou doar când se schimbă fișierele din `deploy/`:

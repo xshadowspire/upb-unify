@@ -8,6 +8,7 @@ import { canModerate, canParticipate } from "../utils/permissions";
 import { MATERIAL_KINDS } from "../utils/posts";
 
 const MAX_FILES = 5;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const FILE_TYPES = ".pdf,.docx,.pptx,.xlsx,.zip";
 
 const TYPES = [
@@ -48,6 +49,11 @@ export default function CreatePost() {
     event.target.value = "";
     for (const file of picked) {
       const key = crypto.randomUUID();
+      // Refused here, with the server's message, instead of after sending up to 10 MB for nothing.
+      if (file.size > MAX_FILE_BYTES) {
+        setFiles((current) => [...current, { key, name: file.name, size: file.size, status: "error", error: "Files can be at most 10 MB" }]);
+        continue;
+      }
       setFiles((current) => [...current, { key, name: file.name, size: file.size, status: "uploading" }]);
       attachmentsApi
         .upload(file)
