@@ -6,9 +6,11 @@ import { Alert, Avatar } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { PASSWORD_HINT, passwordProblem } from "../utils/password";
 import { isAdmin } from "../utils/permissions";
+import useTitle from "../components/useTitle";
 
 export default function Profile() {
   const { user, loading, setUser, logout } = useAuth();
+  useTitle("Profile");
   const navigate = useNavigate();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");

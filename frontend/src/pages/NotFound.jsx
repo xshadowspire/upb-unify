@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { Compass } from "lucide-react";
+import useTitle from "../components/useTitle";
 
 export default function NotFound() {
+  useTitle("Page not found", { noindex: true });
   return (
     <main id="main" className="shell page page-narrow">
       <div className="panel">

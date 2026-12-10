@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { formatSize } from "../utils/format";
 import { canModerate, canParticipate } from "../utils/permissions";
 import { MATERIAL_KINDS } from "../utils/posts";
+import useTitle from "../components/useTitle";
 
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -19,6 +20,7 @@ const TYPES = [
 
 export default function CreatePost() {
   const { user, loading } = useAuth();
+  useTitle("New post");
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [communities, setCommunities] = useState([]);

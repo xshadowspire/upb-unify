@@ -5,10 +5,12 @@ import { adminApi, facultiesApi } from "../api/client";
 import { Alert, TimeAgo } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { isAdmin } from "../utils/permissions";
+import useTitle from "../components/useTitle";
 
 // The admin appoints faculty moderators here; the full admin panel (reports, suspensions, audit log) is Faza 4.
 export default function Admin() {
   const { user, loading } = useAuth();
+  useTitle("Admin");
   const [faculties, setFaculties] = useState([]);
   const [moderators, setModerators] = useState([]);
   const [error, setError] = useState("");

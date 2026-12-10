@@ -93,6 +93,7 @@ public class PostService {
     private final PermissionService permissionService;
     private final AttachmentService attachmentService;
     private final FacultyRepository facultyRepository;
+    private final NotificationService notificationService;
     private final TransactionTemplate transactionTemplate;
 
     public PostService(PostRepository postRepository,
@@ -108,6 +109,7 @@ public class PostService {
                        PermissionService permissionService,
                        AttachmentService attachmentService,
                        FacultyRepository facultyRepository,
+                       NotificationService notificationService,
                        PlatformTransactionManager transactionManager) {
         this.postRepository = postRepository;
         this.subredditRepository = subredditRepository;
@@ -123,6 +125,7 @@ public class PostService {
         this.permissionService = permissionService;
         this.attachmentService = attachmentService;
         this.facultyRepository = facultyRepository;
+        this.notificationService = notificationService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -205,6 +208,10 @@ public class PostService {
         }
 
         LOGGER.info("Post created successfully with ID: {} in subreddit: {} by author: {}", savedPost.getId(), subredditName, authorUsername);
+        // După commit, ca o notificare nescrisă să nu strice anunțul.
+        if (type == PostType.ANNOUNCEMENT) {
+            notificationService.announcementPosted(savedPost.getId());
+        }
         return savedPost;
     }
 

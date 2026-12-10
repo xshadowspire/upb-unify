@@ -1,0 +1,9 @@
+package com.upbunify.model;
+
+/** Tipurile de notificări (userflow §7); cele de moderare și suspendare vin cu blocurile lor din Faza 4. */
+public enum NotificationType {
+    POST_COMMENT,
+    COMMENT_REPLY,
+    NEW_ANNOUNCEMENT,
+    MOD_APPOINTED
+}

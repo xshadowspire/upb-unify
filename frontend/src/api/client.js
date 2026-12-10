@@ -264,6 +264,14 @@ export const facultiesApi = {
   list: () => api("/faculties"),
 };
 
+// The logged-in account's notifications, newest first, 20 a page: { items, nextCursor }.
+export const notificationsApi = {
+  list: (cursor) => api(`/notifications${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  unreadCount: () => api("/notifications/unread-count"),
+  // { ids: [...] } marks those, { all: true } marks every one.
+  read: (body) => api("/notifications/read", { method: "POST", body }),
+};
+
 // Only the admin may call these (PermissionService); the /admin page shows them.
 export const adminApi = {
   moderators: () => api("/admin/moderators"),

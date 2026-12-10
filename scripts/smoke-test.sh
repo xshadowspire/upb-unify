@@ -258,8 +258,25 @@ req PUT "/comments/$C1" "$T" '{"content":"hijack"}'; check "edit someone else's 
 req PUT "/comments/$C2/vote" "$TV" '{"voteType":"up"}'; check "vote on comment" 200
 req GET "/posts/$P1/comments" ""; check "list comments" 200
 expect "  reply nested under comment" "$(grep -o "\"parentId\":\"$C1\"" "$W/b.json" | head -1)" "\"parentId\":\"$C1\""
+req GET /notifications "$TV"; check "second user's notifications" 200
+expect "  the reply to their comment" "$(first type) $(first actor) $(first commentId)" "COMMENT_REPLY $U $C2"
 req DELETE "/comments/$C2" "$T"; check "delete own comment" 204
+req GET /notifications/unread-count "$TV"; expect "  its notification went with it" "$(num count)" "0"
 req GET "/comments/$C1" ""; [ "$CODE" != 200 ] && CODE=gone; check "GET /comments/{id} no longer exists" gone
+
+echo "== Notifications"
+req GET /notifications/unread-count ""; check "unread count without login" 401
+# The blocked-word comment was deleted, so only the first one is left; no notification for the author's own reply.
+req GET /notifications "$T"; check "post author's notifications" 200
+expect "  one: the second user's comment" "$(grep -o '"type":"[A-Z_]*"' "$W/b.json" | tr '
+' ' ')$(first actor) $(first commentId)" "\"type\":\"POST_COMMENT\" $V $C1"
+NID=$(num id)
+req GET /notifications/unread-count "$T"; expect "  unread" "$(num count)" "1"
+req POST /notifications/read "$TV" "{\"ids\":[$NID]}"; check "someone else marks it read" 204
+req GET /notifications/unread-count "$T"; expect "  still unread" "$(num count)" "1"
+req POST /notifications/read "$T" "{\"ids\":[$NID]}"; check "mark it read" 204
+req GET /notifications/unread-count "$T"; expect "  none unread" "$(num count)" "0"
+req POST /notifications/read "$T" '{"all":true}'; check "mark all read" 204
 
 echo "== Faculties and permissions"
 # $C e a facultății creatorului (ACS). Postarea refuzată nu se salvează, deci $C rămâne goală și se poate șterge.

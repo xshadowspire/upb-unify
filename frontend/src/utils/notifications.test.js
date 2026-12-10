@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { describeNotification, unreadLabel } from "./notifications";
+
+const base = { id: 1, read: false, createdAt: "2026-12-09T10:00:00Z", postId: "p1", postTitle: "Exam tips", community: "acs" };
+
+describe("describeNotification", () => {
+  it("links a comment to its place in the thread", () => {
+    expect(describeNotification({ ...base, type: "POST_COMMENT", actor: "bob", commentId: "c1" })).toEqual({
+      text: "bob commented on “Exam tips”",
+      to: "/post/p1#comment-c1",
+    });
+    expect(describeNotification({ ...base, type: "COMMENT_REPLY", actor: null, commentId: "c2" })).toEqual({
+      text: "Someone replied to you in “Exam tips”",
+      to: "/post/p1#comment-c2",
+    });
+  });
+
+  it("links an announcement to the post and an appointment to the faculty", () => {
+    expect(describeNotification({ ...base, type: "NEW_ANNOUNCEMENT", actor: "ana" })).toEqual({
+      text: "New announcement in acs: Exam tips",
+      to: "/post/p1",
+    });
+    const appointed = { id: 2, type: "MOD_APPOINTED", actor: "admin", faculty: { code: "ACS", slug: "acs" } };
+    expect(describeNotification(appointed)).toEqual({ text: "You are now a moderator of ACS", to: "/c/acs" });
+  });
+
+  it("still shows a type it does not know yet", () => {
+    expect(describeNotification({ id: 3, type: "SOMETHING_NEW" }).to).toBe("/notifications");
+  });
+});
+
+describe("unreadLabel", () => {
+  it("caps the badge at 9+", () => {
+    expect(unreadLabel(3)).toBe("3");
+    expect(unreadLabel(9)).toBe("9");
+    expect(unreadLabel(10)).toBe("9+");
+  });
+});

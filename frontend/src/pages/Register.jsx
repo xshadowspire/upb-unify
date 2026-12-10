@@ -4,9 +4,11 @@ import { facultiesApi } from "../api/client";
 import { Alert } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { PASSWORD_HINT, passwordProblem } from "../utils/password";
+import useTitle from "../components/useTitle";
 
 export default function Register() {
   const { user, register } = useAuth();
+  useTitle("Create account");
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);

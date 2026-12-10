@@ -1,0 +1,26 @@
+// Sent when notifications were marked read, so the bell recounts without waiting for its 30 s poll.
+export const NOTIFICATIONS_CHANGED = "upbunify:notifications-changed";
+
+// The sentence and the link of one notification (userflow §7). actor is null when that account was deleted.
+export function describeNotification(n) {
+  const who = n.actor || "Someone";
+  const toPost = `/post/${n.postId}`;
+  const toComment = n.commentId ? `${toPost}#comment-${n.commentId}` : toPost;
+  switch (n.type) {
+    case "POST_COMMENT":
+      return { text: `${who} commented on “${n.postTitle}”`, to: toComment };
+    case "COMMENT_REPLY":
+      return { text: `${who} replied to you in “${n.postTitle}”`, to: toComment };
+    case "NEW_ANNOUNCEMENT":
+      return { text: `New announcement in ${n.community}: ${n.postTitle}`, to: toPost };
+    case "MOD_APPOINTED":
+      return { text: `You are now a moderator of ${n.faculty.code}`, to: `/c/${n.faculty.slug}` };
+    default:
+      return { text: "New notification", to: "/notifications" };
+  }
+}
+
+// The bell's badge: 9+ above nine.
+export function unreadLabel(count) {
+  return count > 9 ? "9+" : String(count);
+}

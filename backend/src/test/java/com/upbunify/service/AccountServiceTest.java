@@ -58,6 +58,8 @@ public class AccountServiceTest {
     @Mock
     private com.upbunify.repository.CommunityFollowRepository communityFollowRepository;
     @Mock
+    private com.upbunify.repository.NotificationRepository notificationRepository;
+    @Mock
     private AttachmentService attachmentService;
     // Filtrul real: testele verifică ce nume trec.
     @Spy
@@ -227,6 +229,7 @@ public class AccountServiceTest {
         verify(subredditRepository).recountPostCountsForAuthor(1L);
         verify(subredditRepository).deleteEmptyByCreatorId(1L);
         verify(refreshTokenRepository).deleteAllForAccount(1L);
+        verify(notificationRepository).deleteAllForRecipient(1L);
         verify(storageService).deleteByUrl("https://cdn.example/images/a.jpg");
     }
 

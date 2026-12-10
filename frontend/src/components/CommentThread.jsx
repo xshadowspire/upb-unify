@@ -17,12 +17,14 @@ function CommentItem({ comment, level, user, canReply, canModerate, voteLock, fr
   const fresh = comment.id === freshId;
   const self = useRef(null);
 
-  // A comment you just posted is brought into view, then its wash (CSS .is-fresh) fades out.
+  // A comment you just posted is brought into view, then its wash (CSS .is-fresh) fades out. One opened from a
+  // notification link (#comment-<id>) is centred, so the thread around it shows too.
   useEffect(() => {
     if (!fresh) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    self.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
-  }, [fresh]);
+    const linked = window.location.hash === `#comment-${comment.id}`;
+    self.current?.scrollIntoView({ block: linked ? "center" : "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [fresh, comment.id]);
 
   return (
     <li ref={self} className={`comment${fresh ? " is-fresh" : ""}`}>
