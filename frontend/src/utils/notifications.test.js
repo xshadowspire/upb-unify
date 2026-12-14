@@ -24,6 +24,21 @@ describe("describeNotification", () => {
     expect(describeNotification(appointed)).toEqual({ text: "You are now a moderator of ACS", to: "/c/acs" });
   });
 
+  it("tells the author what a moderator did, with the reason", () => {
+    const moderated = { ...base, type: "CONTENT_MODERATED", actor: null };
+    expect(describeNotification({ ...moderated, action: "HIDE", reason: "Reported by 10 students" })).toEqual({
+      text: "Your post “Exam tips” was hidden. Reason: Reported by 10 students",
+      to: "/post/p1",
+    });
+    expect(describeNotification({ ...moderated, action: "REMOVE", reason: "Spam", commentId: "c3" })).toEqual({
+      text: "A moderator removed your comment on “Exam tips”. Reason: Spam",
+      to: "/post/p1#comment-c3",
+    });
+    expect(describeNotification({ ...moderated, action: "RESTORE", reason: null }).text).toBe(
+      "Your post “Exam tips” is visible again",
+    );
+  });
+
   it("still shows a type it does not know yet", () => {
     expect(describeNotification({ id: 3, type: "SOMETHING_NEW" }).to).toBe("/notifications");
   });

@@ -3,9 +3,11 @@ package com.upbunify.service;
 import com.upbunify.dto.AttachmentDto;
 import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.model.Account;
+import com.upbunify.model.Post;
 import com.upbunify.model.Attachment;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.AttachmentRepository;
+import com.upbunify.repository.PostRepository;
 import com.upbunify.storage.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,14 +59,19 @@ public class AttachmentService {
 
     private final AttachmentRepository attachmentRepository;
     private final AccountRepository accountRepository;
+    private final PostRepository postRepository;
+    private final PermissionService permissionService;
     private final FastContentFilterService contentFilterService;
     private final StorageService storage;
 
     public AttachmentService(AttachmentRepository attachmentRepository, AccountRepository accountRepository,
+                             PostRepository postRepository, PermissionService permissionService,
                              FastContentFilterService contentFilterService,
                              @Qualifier("materialStorage") StorageService storage) {
         this.attachmentRepository = attachmentRepository;
         this.accountRepository = accountRepository;
+        this.postRepository = postRepository;
+        this.permissionService = permissionService;
         this.contentFilterService = contentFilterService;
         this.storage = storage;
     }
@@ -125,12 +132,22 @@ public class AttachmentService {
                         Collectors.mapping(AttachmentDto::of, Collectors.toList())));
     }
 
-    /** Doar fișierele unei postări: la ștergerea postării pleacă și rândurile, deci și linkul. */
+    /**
+     * Doar fișierele unei postări: la ștergerea postării pleacă și rândurile, deci și linkul. Pe ale unei postări
+     * ascunse le mai iau doar autorul și moderatorii; pe ale uneia scoase, nimeni.
+     */
     @Transactional(readOnly = true)
-    public String downloadUrl(UUID id) {
+    public String downloadUrl(UUID id, String username) {
         Attachment attachment = attachmentRepository.findById(id)
                 .filter(found -> found.getPostId() != null)
                 .orElseThrow(() -> new ResourceNotFoundException("File not found: " + id));
+        Post post = postRepository.findById(attachment.getPostId()).orElseThrow();
+        if (!post.isPublished()) {
+            Account viewer = username == null ? null : accountRepository.findByUsername(username).orElse(null);
+            if (!permissionService.canSee(viewer, post)) {
+                throw new ResourceNotFoundException("File not found: " + id);
+            }
+        }
         return storage.downloadUrl(attachment.getObjectKey(), attachment.getOriginalName(), DOWNLOAD_LINK_LIFE);
     }
 

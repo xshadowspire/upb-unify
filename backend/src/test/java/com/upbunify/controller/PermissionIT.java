@@ -16,10 +16,12 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -32,7 +34,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Faza 2, part 4 (architecture §6): everyone reads; only students of the community's faculty post, comment
- * and vote; the admin appoints faculty moderators, who may delete anyone's content in that faculty.
+ * and vote; the admin appoints faculty moderators, who may remove anyone's content in that faculty (delete stays
+ * the author's).
  */
 @AutoConfigureMockMvc
 @Transactional
@@ -69,6 +72,11 @@ public class PermissionIT extends BaseIntegrationTest {
 
     private static RequestPostProcessor as(Account account) {
         return user(new CustomUserDetails(account));
+    }
+
+    private static MockHttpServletRequestBuilder remove(String target, UUID id, Account moderator) {
+        return post("/api/v1/mod/" + target + "/" + id + "/remove").with(as(moderator))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Off topic\"}");
     }
 
     /** An ACS community with one post by an ACS student. */
@@ -123,10 +131,11 @@ public class PermissionIT extends BaseIntegrationTest {
     /**
      * The admin makes an ETTI student moderator of ACS, then removes them.
      * Expected result: only the admin may use /admin; while appointed, the moderator sees ACS in moderatorOf,
-     * edits the ACS community and deletes another student's post and comment; after removal, both are forbidden again.
+     * edits the ACS community and removes another student's post and comment (but cannot delete them); after removal,
+     * both are forbidden again.
      */
     @Test
-    public void testAdminAppointsAModeratorWhoDeletesOtherStudentsContent() throws Exception {
+    public void testAdminAppointsAModeratorWhoRemovesOtherStudentsContent() throws Exception {
         Account ana = account("perm_ana", "ACS");
         Account mihai = account("perm_mihai", "ETTI");
         Account admin = admin();
@@ -153,24 +162,26 @@ public class PermissionIT extends BaseIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Edited by a moderator\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.description").value("Edited by a moderator"));
-        mockMvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(mihai))).andExpect(status().isNoContent());
-        mockMvc.perform(delete("/api/v1/comments/" + comment.getId()).with(as(mihai))).andExpect(status().isNoContent());
+        // Delete stays the author's; a moderator removes, with a reason the author sees.
+        mockMvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(mihai))).andExpect(status().isForbidden());
+        mockMvc.perform(remove("posts", post.getId(), mihai)).andExpect(status().isNoContent());
+        mockMvc.perform(remove("comments", comment.getId(), mihai)).andExpect(status().isNoContent());
 
         mockMvc.perform(delete("/api/v1/admin/faculties/ACS/moderators/perm_mihai").with(as(admin)))
                 .andExpect(status().isNoContent());
-        mockMvc.perform(delete("/api/v1/posts/" + second.getId()).with(as(mihai))).andExpect(status().isForbidden());
+        mockMvc.perform(remove("posts", second.getId(), mihai)).andExpect(status().isForbidden());
         mockMvc.perform(put("/api/v1/communities/perm_acs").with(as(mihai))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Still a moderator?\"}"))
                 .andExpect(status().isForbidden());
-        // Ca la postări, refuzul spune de ce, nu doar „Access denied”.
-        mockMvc.perform(delete("/api/v1/comments/" + comment.getId()).with(as(mihai)))
+        // Refuzul spune de ce, nu doar „Access denied”.
+        mockMvc.perform(remove("comments", comment.getId(), mihai))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.detail").value("Only the comment author or a moderator of its faculty can delete it"));
+                .andExpect(jsonPath("$.detail").value("Only the faculty's moderators and the admin can moderate here"));
     }
 
     /**
-     * The admin (no faculty) deletes a post in an ACS community; a community made by the admin is open to all.
-     * Expected result: 204 for the delete; an ETTI student may post in the admin's community.
+     * The admin (no faculty) removes a post in an ACS community; a community made by the admin is open to all.
+     * Expected result: 204 for the removal; an ETTI student may post in the admin's community.
      */
     @Test
     public void testAdminModeratesEverywhereAndItsCommunitiesAreOpen() throws Exception {
@@ -179,7 +190,7 @@ public class PermissionIT extends BaseIntegrationTest {
         Account admin = admin();
         Post post = acsPost(ana);
 
-        mockMvc.perform(delete("/api/v1/posts/" + post.getId()).with(as(admin))).andExpect(status().isNoContent());
+        mockMvc.perform(remove("posts", post.getId(), admin)).andExpect(status().isNoContent());
 
         mockMvc.perform(post("/api/v1/communities").with(as(admin)).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"perm_upb\",\"displayName\":\"All of UPB\",\"description\":\"Open to all\"}"))

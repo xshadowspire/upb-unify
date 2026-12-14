@@ -6,6 +6,7 @@ import com.upbunify.dto.UpdatePostRequest;
 import com.upbunify.dto.VoteRequest;
 import com.upbunify.dto.VoteResponse;
 import com.upbunify.model.MaterialDetails;
+import com.upbunify.model.ContentStatus;
 import com.upbunify.model.Post;
 import com.upbunify.model.PostType;
 import com.upbunify.service.AuthenticationService;
@@ -86,7 +87,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS", PostType.DISCUSSION, false, null, List.of()
+                false, "ACS", PostType.DISCUSSION, false, null, List.of(), ContentStatus.PUBLISHED
         );
 
         List<PostDto.PostResponse> mockResponseList = new ArrayList<>();
@@ -133,7 +134,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS", PostType.DISCUSSION, false, null, List.of()
+                false, "ACS", PostType.DISCUSSION, false, null, List.of(), ContentStatus.PUBLISHED
         );
 
         List<PostDto.PostResponse> mockResponseList = new ArrayList<>();
@@ -176,7 +177,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS", PostType.DISCUSSION, false, null, List.of()
+                false, "ACS", PostType.DISCUSSION, false, null, List.of(), ContentStatus.PUBLISHED
         );
 
         when(postService.getPostById(postId)).thenReturn(mockPost);
@@ -216,7 +217,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS", PostType.DISCUSSION, false, null, List.of()
+                false, "ACS", PostType.DISCUSSION, false, null, List.of(), ContentStatus.PUBLISHED
         );
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");
@@ -271,7 +272,7 @@ public class PostControllerTest {
                 "up",
                 Instant.now().toString(),
                 Instant.now().toString(),
-                false, "ACS", PostType.DISCUSSION, false, null, List.of()
+                false, "ACS", PostType.DISCUSSION, false, null, List.of(), ContentStatus.PUBLISHED
         );
 
         when(authenticationService.requireAuthenticatedUsername()).thenReturn("test_user");

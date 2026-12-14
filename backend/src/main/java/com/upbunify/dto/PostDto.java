@@ -1,5 +1,6 @@
 package com.upbunify.dto;
 
+import com.upbunify.model.ContentStatus;
 import com.upbunify.model.MaterialDetails;
 import com.upbunify.model.PostType;
 
@@ -31,6 +32,8 @@ public class PostDto {
             // Doar la MATERIAL: { courseName, studyYear, semester, kind }.
             MaterialDetails material,
             // Fișierele unui material, în ordinea urcării; gol la celelalte și la o postare ștearsă.
-            List<AttachmentDto> attachments
+            List<AttachmentDto> attachments,
+            // Ce vede cel care cere: HIDDEN doar autorul și moderatorii (cu banner); ceilalți văd REMOVED și [removed].
+            ContentStatus status
     ) {}
 }

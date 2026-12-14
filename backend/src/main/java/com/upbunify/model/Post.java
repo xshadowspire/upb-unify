@@ -18,7 +18,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Post {
+public class Post implements Moderatable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -51,6 +51,10 @@ public class Post {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 12)
     private PostType type = PostType.DISCUSSION;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private ContentStatus status = ContentStatus.PUBLISHED;
 
     /** Când a fost fixată sus în comunitate; null = nefixată. */
     @Column(name = "pinned_at")
@@ -98,5 +102,10 @@ public class Post {
 
     public boolean isDeleted() {
         return deletedAt != null;
+    }
+
+    @Override
+    public Subreddit community() {
+        return subreddit;
     }
 }

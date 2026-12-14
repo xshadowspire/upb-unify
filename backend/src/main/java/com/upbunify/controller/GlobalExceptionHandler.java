@@ -1,5 +1,6 @@
 package com.upbunify.controller;
 
+import com.upbunify.exception.AlreadyReportedException;
 import com.upbunify.exception.EmailDomainNotAllowedException;
 import com.upbunify.exception.EmailNotVerifiedException;
 import com.upbunify.exception.ForbiddenException;
@@ -98,6 +99,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleForbidden(ForbiddenException exception, HttpServletRequest request) {
         LOGGER.warn("Forbidden on {}: {}", request.getRequestURI(), exception.getMessage());
         return problem(HttpStatus.FORBIDDEN, "FORBIDDEN", exception.getMessage());
+    }
+
+    @ExceptionHandler(AlreadyReportedException.class)
+    public ProblemDetail handleAlreadyReported(AlreadyReportedException exception, HttpServletRequest request) {
+        LOGGER.warn("Duplicate report on {}", request.getRequestURI());
+        return problem(HttpStatus.CONFLICT, "ALREADY_REPORTED", exception.getMessage());
     }
 
     @ExceptionHandler(UnauthorizedException.class)

@@ -5,5 +5,7 @@ public enum NotificationType {
     POST_COMMENT,
     COMMENT_REPLY,
     NEW_ANNOUNCEMENT,
-    MOD_APPOINTED
+    MOD_APPOINTED,
+    /** Un moderator (sau ascunderea automată, după rapoarte) a ascuns, scos sau restaurat conținutul autorului. */
+    CONTENT_MODERATED
 }

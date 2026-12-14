@@ -37,6 +37,7 @@ public class AttachmentController {
     @RateLimit(requests = 30)
     @GetMapping("/attachments/{id}/download")
     public ResponseEntity<Void> download(@PathVariable UUID id) {
-        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(attachmentService.downloadUrl(id))).build();
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(
+                attachmentService.downloadUrl(id, authenticationService.currentUsernameOrNull()))).build();
     }
 }

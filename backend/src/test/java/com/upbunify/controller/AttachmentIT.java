@@ -13,6 +13,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -31,6 +32,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,6 +69,12 @@ public class AttachmentIT extends BaseIntegrationTest {
         return user(new CustomUserDetails(account));
     }
 
+    private void community(Account creator) {
+        Subreddit community = new Subreddit("files_acs", "Files", creator);
+        community.setDisplayName("Files ACS");
+        subredditRepository.save(community);
+    }
+
     private String upload(Account owner, String name, byte[] content) throws Exception {
         String body = mockMvc.perform(multipart("/api/v1/uploads")
                         .file(new MockMultipartFile("file", name, "application/octet-stream", content)).with(as(owner)))
@@ -97,9 +105,7 @@ public class AttachmentIT extends BaseIntegrationTest {
     public void testFilesOfAMaterial() throws Exception {
         Account ana = student("files_ana");
         Account vlad = student("files_vlad");
-        Subreddit community = new Subreddit("files_acs", "Files", ana);
-        community.setDisplayName("Files ACS");
-        subredditRepository.save(community);
+        community(ana);
         byte[] pdf = "%PDF-1.4 notes".getBytes(StandardCharsets.US_ASCII);
 
         mockMvc.perform(multipart("/api/v1/uploads")
@@ -141,6 +147,37 @@ public class AttachmentIT extends BaseIntegrationTest {
 
         mockMvc.perform(delete("/api/v1/posts/" + post).with(as(ana))).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/attachments/" + file + "/download")).andExpect(status().isNotFound());
+    }
+
+    /**
+     * The admin hides Ana's material, then removes it.
+     * Expected result: while it is hidden, a visitor and Vlad get 404 for its file, Ana and the admin get the link
+     * (302); once it is removed, the file is deleted and nobody can download it.
+     */
+    @Test
+    public void testFilesOfAHiddenOrRemovedMaterial() throws Exception {
+        Account ana = student("files_ana");
+        Account vlad = student("files_vlad");
+        Account admin = student("files_admin");
+        admin.setRole("ADMIN");
+        accountRepository.save(admin);
+        community(ana);
+        String file = upload(ana, "Curs 4.pdf", "%PDF-1.4 notes".getBytes(StandardCharsets.US_ASCII));
+        String post = JsonPath.read(mockMvc.perform(material("Curs 4", file).with(as(ana)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String download = "/api/v1/attachments/" + file + "/download";
+
+        mockMvc.perform(post("/api/v1/mod/posts/" + post + "/hide").with(as(admin))).andExpect(status().isNoContent());
+        mockMvc.perform(get(download)).andExpect(status().isNotFound());
+        mockMvc.perform(get(download).with(as(vlad))).andExpect(status().isNotFound());
+        mockMvc.perform(get(download).with(as(ana))).andExpect(status().isFound());
+        mockMvc.perform(get(download).with(as(admin))).andExpect(status().isFound());
+
+        mockMvc.perform(post("/api/v1/mod/posts/" + post + "/remove").with(as(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Copied from a paid course\"}"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get(download).with(as(ana))).andExpect(status().isNotFound());
+        assertFalse(attachmentRepository.existsById(UUID.fromString(file)));
     }
 
     /**

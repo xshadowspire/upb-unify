@@ -22,10 +22,14 @@ export function Avatar({ user, size = 32 }) {
   );
 }
 
+// tone: danger (an error, announced at once), success or info (a note, announced politely). The class names are
+// written out whole: Tailwind keeps only the classes it finds in the source.
+const TONES = { danger: "", success: " alert-success", info: " alert-info" };
+
 export function Alert({ children, tone = "danger", className = "" }) {
   const Icon = tone === "success" ? CircleCheck : CircleAlert;
   return (
-    <div className={`alert${tone === "success" ? " alert-success" : ""} ${className}`} role={tone === "success" ? "status" : "alert"}>
+    <div className={`alert${TONES[tone]} ${className}`} role={tone === "danger" ? "alert" : "status"}>
       <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
       <span>{children}</span>
     </div>

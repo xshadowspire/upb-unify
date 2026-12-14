@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Download, FileText, MessageCircle, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
-import { attachmentsApi, commentsApi, postsApi } from "../api/client";
+import { ArrowLeft, Download, FileText, Flag, MessageCircle, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { attachmentsApi, commentsApi, moderationApi, postsApi } from "../api/client";
 import CommentThread, { countComments } from "../components/CommentThread";
+import { ModerationButtons, ReportDialog, askReason } from "../components/Moderation";
 import { PostBadges, PostImage } from "../components/PostCard";
 import VoteBar from "../components/VoteBar";
 import { Alert, CommunityCode, TimeAgo, commentsLabel } from "../components/ui";
@@ -11,9 +12,15 @@ import { useAuth } from "../context/AuthContext";
 import NotFound from "./NotFound";
 import { canModerate, canParticipate, participationLock } from "../utils/permissions";
 import { formatSize } from "../utils/format";
-import { MATERIAL_KINDS } from "../utils/posts";
+import { MATERIAL_KINDS, contentStatus } from "../utils/posts";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
+// Why a post that is not public takes no new comments (its old ones stay).
+const CLOSED = {
+  DELETED: "This post is deleted. Its comments stay, but no new ones can be added.",
+  REMOVED: "A moderator removed this post. Its comments stay, but no new ones can be added.",
+  HIDDEN: "This post is hidden, so no new comments can be added.",
+};
 
 export default function PostDetail() {
   const { id } = useParams();
@@ -27,6 +34,8 @@ export default function PostDetail() {
   const [commentText, setCommentText] = useState("");
   const [freshId, setFreshId] = useState(null);
   const [missing, setMissing] = useState(false);
+  // { type: "POST" | "COMMENT", id } while the report dialog is open.
+  const [reporting, setReporting] = useState(null);
   useTitle(post?.title);
 
   async function load() {
@@ -80,6 +89,14 @@ export default function PostDetail() {
     setPost(await (post.pinned ? postsApi.unpin(id) : postsApi.pin(id)));
   });
 
+  // target is "posts" or "comments"; the note goes to the author with the notification.
+  const moderate = act(async (target, targetId, action) => {
+    const reason = askReason(action, target === "posts" ? "post" : "comment");
+    if (reason === null) return;
+    await moderationApi.act(target, targetId, action, reason);
+    await load();
+  });
+
   const removePost = act(async () => {
     if (!window.confirm("Delete this post? It will show as [deleted] and its comments stay. This cannot be undone.")) return;
     await postsApi.remove(id);
@@ -114,8 +131,10 @@ export default function PostDetail() {
   }
 
   const mine = user?.username === post.author;
-  // Moderators of the post's faculty and the admin may delete anyone's post and comments there.
+  // Moderators of the post's faculty and the admin may hide, remove and restore posts and comments there.
   const moderator = canModerate(user, post.faculty);
+  const status = contentStatus(post);
+  const live = status === "PUBLISHED";
   const member = canParticipate(user, post.faculty);
   const lock = participationLock(user, post.faculty);
   const total = countComments(comments);
@@ -135,6 +154,13 @@ export default function PostDetail() {
           <span className="author">{post.author}</span>
           <TimeAgo value={post.createdAt} />
         </div>
+        {status === "HIDDEN" && (
+          <Alert tone="info" className="mt-4">
+            {mine
+              ? "This post is hidden until a moderator reviews it. Only you and the moderators can see it."
+              : "This post is hidden. Only its author and the moderators can see it."}
+          </Alert>
+        )}
         {editing ? (
           <form className="reveal mt-5" onSubmit={savePost}>
             <div className="field">
@@ -198,32 +224,42 @@ export default function PostDetail() {
         )}
         <PostImage post={post} />
         <div className="mt-6 flex flex-wrap items-center gap-2">
-          {!post.deleted && (
+          {live && (
             <VoteBar layout="row" score={post.score} userVote={post.userVote} disabled={!user} lockedReason={lock} onVote={votePost} />
           )}
           <a href="#comments" className="btn btn-ghost btn-sm">
             <MessageCircle {...small} />
             {commentsLabel(total)}
           </a>
-          {(mine || (moderator && !post.deleted)) && !editing && (
-            <div className="ml-auto flex gap-1">
+          {!editing && (
+            <div className="ml-auto flex flex-wrap gap-1">
               {/* Pinned posts open the community's page; at most 3 per community. */}
-              {moderator && !post.deleted && (
+              {moderator && live && (
                 <button className="btn btn-ghost btn-sm" type="button" onClick={togglePin}>
                   {post.pinned ? <PinOff {...small} /> : <Pin {...small} />}
                   {post.pinned ? "Unpin" : "Pin"}
                 </button>
               )}
-              {mine && (
+              {moderator && <ModerationButtons status={status} onModerate={(action) => moderate("posts", id, action)} />}
+              {mine && live && (
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
                   <Pencil {...small} />
                   Edit
                 </button>
               )}
-              <button className="btn btn-ghost btn-sm" type="button" onClick={removePost}>
-                <Trash2 {...small} />
-                Delete
-              </button>
+              {/* Delete is the author's; moderators remove instead, with a reason. */}
+              {mine && !post.deleted && (
+                <button className="btn btn-ghost btn-sm" type="button" onClick={removePost}>
+                  <Trash2 {...small} />
+                  Delete
+                </button>
+              )}
+              {user && !mine && live && (
+                <button className="btn btn-ghost btn-sm" type="button" onClick={() => setReporting({ type: "POST", id })}>
+                  <Flag {...small} />
+                  Report
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -233,8 +269,8 @@ export default function PostDetail() {
         <h2 id="comments-title">
           Comments <span className="num font-normal text-muted">{total}</span>
         </h2>
-        {post.deleted ? (
-          <p className="mt-3 text-muted">This post is deleted. Its comments stay, but no new ones can be added.</p>
+        {!live ? (
+          <p className="mt-3 text-muted">{CLOSED[status]}</p>
         ) : lock ? (
           <p className="mt-3 text-muted">{lock}. Everyone can read.</p>
         ) : user ? (
@@ -281,7 +317,7 @@ export default function PostDetail() {
             await commentsApi.vote(commentId, voteType);
             await load();
           })}
-          onReply={post.deleted ? null : (parentId, content) => addComment(parentId, content)}
+          onReply={live ? (parentId, content) => addComment(parentId, content) : null}
           onEdit={act(async (commentId, content) => {
             await commentsApi.update(commentId, content);
             await load();
@@ -291,8 +327,11 @@ export default function PostDetail() {
             await commentsApi.remove(commentId);
             await load();
           })}
+          onReport={(commentId) => setReporting({ type: "COMMENT", id: commentId })}
+          onModerate={(commentId, action) => moderate("comments", commentId, action)}
         />
       </section>
+      <ReportDialog target={reporting} onClose={() => setReporting(null)} />
     </main>
   );
 }

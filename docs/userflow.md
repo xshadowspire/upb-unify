@@ -281,7 +281,7 @@ flowchart TD
 - Click pe o notificare o marchează ca citită și te duce la țintă (cu scroll la comentariu, dacă e cazul). Există și „Marchează toate ca citite”.
 - Moderatorii **nu** primesc o notificare pentru fiecare raport. Văd un badge cu numărul de rapoarte deschise lângă link-ul „Moderare”.
 
-✅ Blocul 1 al Fazei 4: `POST_COMMENT`, `COMMENT_REPLY`, `NEW_ANNOUNCEMENT` și `MOD_APPOINTED`, cu textele în engleză, ca restul interfeței. Anunțul ajunge doar la conturile cu email verificat. `CONTENT_MODERATED` și `REPORT_RESOLVED` vin cu rapoartele (blocurile 2–3), `ACCOUNT_SUSPENDED` cu panoul de admin (blocul 4).
+✅ Blocul 1 al Fazei 4: `POST_COMMENT`, `COMMENT_REPLY`, `NEW_ANNOUNCEMENT` și `MOD_APPOINTED`, cu textele în engleză, ca restul interfeței. Anunțul ajunge doar la conturile cu email verificat. ✅ Blocul 2: `CONTENT_MODERATED`, pentru ascundere, scoatere și restaurare, cu motivul și fără numele moderatorului (la ascunderea automată, motivul e „Reported by 10 students”). `REPORT_RESOLVED` vine cu coada (blocul 3), `ACCOUNT_SUSPENDED` cu panoul de admin (blocul 4).
 
 ---
 
@@ -293,7 +293,7 @@ flowchart TD
 flowchart TD
     R["Student: ⋯ → Raportează"] --> R1["Motiv: Spam · Hărțuire · Conținut nepotrivit<br/>· Nu e locul potrivit · Altceva + detalii"]
     R1 --> R2["Raport trimis<br/>toast: Mulțumim, un moderator va verifica"]
-    R2 --> Q{"Cel puțin 5 rapoarte distincte?"}
+    R2 --> Q{"Cel puțin 10 rapoarte distincte,<br/>de la conturi mai vechi de 3 zile?"}
     Q -- da --> H["Ascuns automat până la verificare"] --> M
     Q -- nu --> M["Coada de moderare a facultății<br/>/mod/:fac"]
     M --> A{"Decizia moderatorului"}
@@ -361,7 +361,7 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> PUBLISHED: publicare
-    PUBLISHED --> HIDDEN: moderator, 5 rapoarte sau AI
+    PUBLISHED --> HIDDEN: moderator, 10 rapoarte sau AI
     HIDDEN --> PUBLISHED: moderator restaurează
     HIDDEN --> REMOVED: moderator șterge
     PUBLISHED --> REMOVED: moderator șterge

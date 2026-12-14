@@ -18,7 +18,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     /**
      * O pagină din notificările unui cont, mai vechi decât id-ul before, cele mai noi primele. Cele despre o
-     * postare sau un comentariu șters nu mai apar (și nici nu se numără la necitite).
+     * postare sau un comentariu șters nu mai apar (și nici nu se numără la necitite), nici cele despre conținut
+     * ascuns sau scos, în afară de CONTENT_MODERATED, care îi spune autorului tocmai asta.
      */
     @Query("""
             SELECT n FROM Notification n
@@ -26,9 +27,13 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             LEFT JOIN FETCH n.post p
             LEFT JOIN FETCH p.subreddit
             LEFT JOIN FETCH n.faculty
+            LEFT JOIN FETCH n.moderationAction
             LEFT JOIN n.comment c
             WHERE n.recipient.id = :recipientId AND n.id < :before
               AND (p IS NULL OR p.deletedAt IS NULL) AND (c IS NULL OR c.deletedAt IS NULL)
+              AND (n.type = com.upbunify.model.NotificationType.CONTENT_MODERATED
+                   OR ((p IS NULL OR p.status = com.upbunify.model.ContentStatus.PUBLISHED)
+                       AND (c IS NULL OR c.status = com.upbunify.model.ContentStatus.PUBLISHED)))
             ORDER BY n.id DESC
             """)
     List<Notification> findPage(@Param("recipientId") Long recipientId, @Param("before") long before, Pageable page);
@@ -39,6 +44,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             LEFT JOIN n.comment c
             WHERE n.recipient.id = :recipientId AND n.readAt IS NULL
               AND (p IS NULL OR p.deletedAt IS NULL) AND (c IS NULL OR c.deletedAt IS NULL)
+              AND (n.type = com.upbunify.model.NotificationType.CONTENT_MODERATED
+                   OR ((p IS NULL OR p.status = com.upbunify.model.ContentStatus.PUBLISHED)
+                       AND (c IS NULL OR c.status = com.upbunify.model.ContentStatus.PUBLISHED)))
             """)
     long countUnread(@Param("recipientId") Long recipientId);
 

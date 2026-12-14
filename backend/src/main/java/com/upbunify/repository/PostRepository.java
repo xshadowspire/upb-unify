@@ -3,7 +3,9 @@ package com.upbunify.repository;
 import java.time.Instant;
 import org.springframework.data.domain.Pageable;
 import com.upbunify.model.Post;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -27,7 +29,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     @Query(value = """
             SELECT p.id FROM posts p
             JOIN subreddits s ON s.id = p.subreddit_id
-            WHERE p.deleted_at IS NULL
+            WHERE p.deleted_at IS NULL AND p.status = 'PUBLISHED'
               AND p.created_at <= :asOf AND p.created_at > :since
               AND (:type = '' OR p.type = :type)
               AND (:facultyId = 0 OR s.faculty_id = :facultyId)
@@ -62,7 +64,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             LEFT JOIN FETCH p.author
             JOIN FETCH p.subreddit s
             WHERE s.name = :name
-              AND p.deletedAt IS NULL
+              AND p.deletedAt IS NULL AND p.status = com.upbunify.model.ContentStatus.PUBLISHED
               AND p.pinnedAt IS NULL
               AND (p.type <> com.upbunify.model.PostType.ANNOUNCEMENT OR p.createdAt <= :announcementsSince)
               AND (p.createdAt, p.id) < (:before, :beforeId)
@@ -77,7 +79,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             LEFT JOIN FETCH p.author
             JOIN FETCH p.subreddit s
             WHERE s.name = :name
-              AND p.deletedAt IS NULL
+              AND p.deletedAt IS NULL AND p.status = com.upbunify.model.ContentStatus.PUBLISHED
               AND (p.pinnedAt IS NOT NULL
                    OR (p.type = com.upbunify.model.PostType.ANNOUNCEMENT AND p.createdAt > :announcementsSince))
             ORDER BY p.pinnedAt DESC NULLS LAST, p.createdAt DESC, p.id DESC
@@ -93,7 +95,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             JOIN FETCH p.subreddit s
             WHERE s.faculty.slug = :slug
               AND p.type = com.upbunify.model.PostType.MATERIAL
-              AND p.deletedAt IS NULL
+              AND p.deletedAt IS NULL AND p.status = com.upbunify.model.ContentStatus.PUBLISHED
             ORDER BY p.createdAt DESC, p.id DESC
             """)
     List<Post> findFacultyMaterials(@Param("slug") String slug, Pageable page);
@@ -105,6 +107,11 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             WHERE p.id = :id
             """)
     Optional<Post> findByIdWithAuthorAndSubreddit(@Param("id") UUID id);
+
+    /** Blocată până la commit: un raport și o acțiune de moderator pe aceeași postare se așteaptă una pe alta. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Post p WHERE p.id = :id")
+    Optional<Post> findByIdForUpdate(@Param("id") UUID id);
 
 
     boolean existsBySubreddit_Id(UUID subredditId);

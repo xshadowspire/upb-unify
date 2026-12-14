@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatSize } from "./format";
-import { courseNames, filterMaterials } from "./posts";
+import { contentStatus, courseNames, filterMaterials } from "./posts";
 
 const material = (id, courseName, studyYear, semester, kind) => ({ id, material: { courseName, studyYear, semester, kind } });
 
@@ -35,5 +35,13 @@ describe("formatSize", () => {
     expect(formatSize(820 * 1024)).toBe("820 KB");
     expect(formatSize(10 * 1024 * 1024)).toBe("10 MB");
     expect(formatSize(3.45 * 1024 * 1024)).toBe("3.5 MB");
+  });
+});
+
+describe("contentStatus", () => {
+  it("puts the author's delete first and reads an old answer as published", () => {
+    expect(contentStatus({ deleted: true, status: "HIDDEN" })).toBe("DELETED");
+    expect(contentStatus({ deleted: false, status: "HIDDEN" })).toBe("HIDDEN");
+    expect(contentStatus({ deleted: false })).toBe("PUBLISHED");
   });
 });

@@ -272,6 +272,15 @@ export const notificationsApi = {
   read: (body) => api("/notifications/read", { method: "POST", body }),
 };
 
+// Faza 4: anyone logged in reports a post or comment once; the faculty's moderators hide, remove (with a
+// reason the author sees) and restore. target is "posts" or "comments", action "hide", "remove" or "restore".
+export const moderationApi = {
+  report: (targetType, targetId, reason, details) =>
+    api("/reports", { method: "POST", body: { targetType, targetId, reason, details: details || null } }),
+  act: (target, id, action, reason) =>
+    api(`/mod/${target}/${id}/${action}`, { method: "POST", body: { reason: reason || null } }),
+};
+
 // Only the admin may call these (PermissionService); the /admin page shows them.
 export const adminApi = {
   moderators: () => api("/admin/moderators"),

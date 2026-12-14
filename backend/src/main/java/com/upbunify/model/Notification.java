@@ -57,6 +57,11 @@ public class Notification {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** Doar la CONTENT_MODERATED: ce a făcut moderatorul și motivul. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "moderation_action_id")
+    private ModerationAction moderationAction;
+
     public Notification(Account recipient, NotificationType type, Account actor, Post post, Comment comment, Faculty faculty) {
         this.recipient = recipient;
         this.type = type;
@@ -64,5 +69,12 @@ public class Notification {
         this.post = post;
         this.comment = comment;
         this.faculty = faculty;
+    }
+
+    /** CONTENT_MODERATED pentru autor; moderatorul rămâne anonim, deci fără actor. post e și la un comentariu, pentru link. */
+    public Notification(Account recipient, ModerationAction action) {
+        this(recipient, NotificationType.CONTENT_MODERATED, null,
+                action.getPost() != null ? action.getPost() : action.getComment().getPost(), action.getComment(), null);
+        this.moderationAction = action;
     }
 }

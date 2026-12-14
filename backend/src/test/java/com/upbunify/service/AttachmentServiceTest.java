@@ -2,6 +2,7 @@ package com.upbunify.service;
 
 import com.upbunify.model.Account;
 import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.AttachmentRepository;
 import com.upbunify.storage.StorageService;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +35,8 @@ public class AttachmentServiceTest {
     private final AccountRepository accounts = mock(AccountRepository.class);
     private final FastContentFilterService filter = mock(FastContentFilterService.class);
     private final StorageService storage = mock(StorageService.class);
-    private final AttachmentService service = new AttachmentService(attachments, accounts, filter, storage);
+    private final AttachmentService service = new AttachmentService(attachments, accounts,
+            mock(PostRepository.class), mock(PermissionService.class), filter, storage);
 
     @BeforeEach
     public void setUp() {

@@ -39,10 +39,7 @@ public class CustomUserDetailsService implements UserDetailsService {
             LOGGER.warn("Login attempt on a deleted account: {}", username);
             throw new DisabledException("This account is deleted.");
         }
-        
-        LOGGER.info(
-                "User found with username: {}", username);
-        
+        // Fără log aici: metoda rulează la fiecare cerere cu token (clopoțelul întreabă la 30 s) și ar îneca avertismentele.
         return new com.upbunify.model.CustomUserDetails(account);
     }
 }

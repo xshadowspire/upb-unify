@@ -23,7 +23,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Comment {
+public class Comment implements Moderatable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -56,6 +56,10 @@ public class Comment {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private ContentStatus status = ContentStatus.PUBLISHED;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
@@ -81,6 +85,11 @@ public class Comment {
         return deletedAt != null;
     }
 
+    @Override
+    public Subreddit community() {
+        return post.getSubreddit();
+    }
+
     public void addReply(Comment reply) {
         Objects.requireNonNull(reply, "reply must not be null");
         if (!Objects.equals(this.post.getId(), reply.getPost().getId())) {
@@ -88,10 +97,6 @@ public class Comment {
         }
         this.replies.add(reply);
         reply.setParentComment(this);
-    }
-
-    public boolean isAuthoredBy(Account account) {
-        return author != null && account != null && Objects.equals(author.getId(), account.getId());
     }
 
     public List<Comment> getReplies() {

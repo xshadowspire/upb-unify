@@ -10,6 +10,7 @@ import com.upbunify.exception.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
+import com.upbunify.model.ContentStatus;
 import com.upbunify.model.Comment;
 import com.upbunify.model.CommentVote;
 import com.upbunify.model.Post;
@@ -89,8 +90,8 @@ public class CommentService {
         CommentResponse created = transactionTemplate.execute(status -> {
             Account author = requireCurrentAccount();
             Post post = findPost(postId);
-            if (post.isDeleted()) {
-                throw new IllegalArgumentException("Comments cannot be added to a deleted post");
+            if (post.isDeleted() || !post.isPublished()) {
+                throw new IllegalArgumentException("Comments cannot be added to a deleted or removed post");
             }
 
             Comment comment = new Comment(censoredContent, author, post);
@@ -100,8 +101,8 @@ public class CommentService {
                 Comment parent = commentRepository.findByIdAndPost_Id(request.parentId(), postId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "Parent comment not found on post: " + request.parentId()));
-                if (parent.isDeleted()) {
-                    throw new IllegalArgumentException("Replies cannot be added to a deleted comment");
+                if (parent.isDeleted() || !parent.isPublished()) {
+                    throw new IllegalArgumentException("Replies cannot be added to a deleted or removed comment");
                 }
                 if (level(parent) >= MAX_COMMENT_LEVEL) {
                     throw new IllegalArgumentException("Replies can only go " + MAX_COMMENT_LEVEL + " levels deep");
@@ -153,6 +154,9 @@ public class CommentService {
         if (comment.isDeleted()) {
             throw new IllegalArgumentException("Cannot update a deleted comment");
         }
+        if (!comment.isPublished()) {
+            throw new IllegalArgumentException("A moderator hid or removed this comment, so it cannot be edited");
+        }
         if (!comment.isAuthoredBy(account)) {
             LOGGER.warn("Unauthorized comment update for ID: {} by account ID: {}",
                     commentId, account.getId());
@@ -161,15 +165,15 @@ public class CommentService {
         return comment;
     }
 
+    /** Doar autorul; un moderator scoate comentariul (ModerationService, cu motiv), nu-l șterge. */
     @Transactional
     public void deleteComment(UUID commentId) {
         Account currentAccount = requireCurrentAccount();
         Comment comment = findComment(commentId);
-        if (!comment.isAuthoredBy(currentAccount)
-                && !permissionService.canModerate(currentAccount, comment.getPost().getSubreddit())) {
+        if (!comment.isAuthoredBy(currentAccount)) {
             LOGGER.warn("Unauthorized comment deletion for ID: {} by account ID: {}",
                     commentId, currentAccount.getId());
-            throw new ForbiddenException("Only the comment author or a moderator of its faculty can delete it");
+            throw new ForbiddenException("Only the comment author can delete it. Moderators remove comments instead.");
         }
         if (!comment.isDeleted()) {
             comment.softDelete();
@@ -182,8 +186,8 @@ public class CommentService {
     public VoteResponse vote(UUID commentId, VoteRequest request) {
         Account currentAccount = requireCurrentAccount();
         Comment comment = findComment(commentId);
-        if (comment.isDeleted()) {
-            throw new IllegalArgumentException("Deleted comments cannot be voted on");
+        if (comment.isDeleted() || !comment.isPublished()) {
+            throw new IllegalArgumentException("Deleted or removed comments cannot be voted on");
         }
         // Ca la postări: doar votul nou se verifică, un vot vechi se poate retrage oricând.
         if (!"none".equals(request.voteType())) {
@@ -240,7 +244,7 @@ public class CommentService {
         }
 
         return roots.stream()
-                .map(comment -> toResponse(comment, childrenByParentId, voteCounts, userVotes))
+                .map(comment -> toResponse(comment, childrenByParentId, voteCounts, userVotes, currentUser))
                 .toList();
     }
 
@@ -311,26 +315,29 @@ public class CommentService {
                 .map(vote -> vote.isUpvote() ? "up" : "down")
                 .orElse("none");
         VoteResponse votes = buildVoteResponse(comment.getId(), userVote);
-        return buildCommentResponse(comment, votes.upvotes(), votes.downvotes(), userVote, List.of());
+        // Creat sau editat chiar acum de autor, deci publicat și vizibil.
+        return buildCommentResponse(comment, votes.upvotes(), votes.downvotes(), userVote, List.of(), true);
     }
 
     private CommentResponse toResponse(
             Comment comment,
             Map<UUID, List<Comment>> childrenByParentId,
             Map<UUID, long[]> voteCounts,
-            Map<UUID, String> userVotes) {
+            Map<UUID, String> userVotes,
+            Account viewer) {
         long[] counts = voteCounts.getOrDefault(comment.getId(), new long[]{0L, 0L});
         List<CommentResponse> replies = childrenByParentId
                 .getOrDefault(comment.getId(), List.of())
                 .stream()
-                .map(reply -> toResponse(reply, childrenByParentId, voteCounts, userVotes))
+                .map(reply -> toResponse(reply, childrenByParentId, voteCounts, userVotes, viewer))
                 .toList();
         return buildCommentResponse(
                 comment,
                 counts[0],
                 counts[1],
                 userVotes.get(comment.getId()),
-                replies);
+                replies,
+                comment.isPublished() || permissionService.canSee(viewer, comment));
     }
 
     private CommentResponse buildCommentResponse(
@@ -338,14 +345,17 @@ public class CommentService {
             long upvotes,
             long downvotes,
             String userVote,
-            List<CommentResponse> replies) {
+            List<CommentResponse> replies,
+            boolean visible) {
 
-        String content = comment.isDeleted() ? "[deleted]" : comment.getContent();
+        // Șters de autor sau scos de un moderator: locul rămâne, pentru răspunsuri.
+        String placeholder = comment.isDeleted() ? "[deleted]" : visible ? null : "[removed]";
+        String content = placeholder != null ? placeholder : comment.getContent();
 
         String authorName = "unknown";
 
-        if (comment.isDeleted()) {
-            authorName = "[deleted]";
+        if (placeholder != null) {
+            authorName = placeholder;
         } else if (comment.getAuthor() != null) {
             authorName = comment.getAuthor().isDeleted() ? "[deleted]" : comment.getAuthor().getUsername();
         }
@@ -363,7 +373,8 @@ public class CommentService {
                 comment.getCreatedAt(),
                 comment.getUpdatedAt(),
                 comment.isDeleted(),
-                replies
+                replies,
+                visible ? comment.getStatus() : ContentStatus.REMOVED
         );
     }
 

@@ -2,7 +2,9 @@ package com.upbunify.service;
 
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.model.Account;
+import com.upbunify.model.ContentStatus;
 import com.upbunify.model.Faculty;
+import com.upbunify.model.Moderatable;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.FacultyModeratorRepository;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,16 @@ public class PermissionService {
         Faculty faculty = community.getFaculty();
         return account != null && faculty != null
                 && facultyModeratorRepository.existsByFaculty_IdAndAccount_Id(faculty.getId(), account.getId());
+    }
+
+    /**
+     * Conținutul ascuns (HIDDEN) îl mai văd doar autorul și moderatorii facultății, cu un banner; cel scos (REMOVED)
+     * nu-l mai vede nimeni (userflow §11.2). Ceilalți văd [removed].
+     */
+    public boolean canSee(Account viewer, Moderatable content) {
+        return content.isPublished()
+                || (content.getStatus() == ContentStatus.HIDDEN && viewer != null
+                    && (content.isAuthoredBy(viewer) || canModerate(viewer, content.community())));
     }
 
     public boolean canParticipate(Account account, Subreddit community) {

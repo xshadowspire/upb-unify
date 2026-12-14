@@ -14,7 +14,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -168,8 +170,9 @@ public class PostTypesIT extends BaseIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("A community can have at most 3 pinned posts. Unpin one first."));
 
-        // A deleted post loses its Unpin button, so it must not keep one of the 3 places.
-        mockMvc.perform(delete("/api/v1/posts/" + second.getId()).with(as(admin)))
+        // A removed post loses its Unpin button, so it must not keep one of the 3 places.
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/mod/posts/" + second.getId() + "/remove").with(as(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Duplicate\"}"))
                 .andExpect(status().isNoContent());
         mockMvc.perform(put("/api/v1/posts/" + oldNews.getId() + "/pin").with(as(admin)))
                 .andExpect(status().isOk())
