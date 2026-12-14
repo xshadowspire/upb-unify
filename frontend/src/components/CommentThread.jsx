@@ -1,19 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { Pencil, Reply, Trash2 } from "lucide-react";
+import { Flag, Pencil, Reply, Trash2 } from "lucide-react";
 import VoteBar from "./VoteBar";
+import { ModerationButtons } from "./Moderation";
 import { TimeAgo } from "./ui";
+import { contentStatus } from "../utils/posts";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
 // Same limit as CommentService.MAX_COMMENT_LEVEL: the API refuses replies below the 15th level.
 const MAX_LEVEL = 15;
 
-// canReply: the viewer may take part in this post's community; canModerate: they may delete anyone's comment.
-function CommentItem({ comment, level, user, canReply, canModerate, voteLock, freshId, onVote, onReply, onEdit, onDelete }) {
+// canReply: the viewer may take part in this post's community; canModerate: they may hide, remove and restore
+// anyone's comment. Delete is the author's only.
+function CommentItem(props) {
+  const { comment, level, user, canReply, canModerate, voteLock, freshId, onVote, onReply, onEdit, onDelete, onReport, onModerate } = props;
   const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(comment.content);
   const mine = user?.username === comment.author;
+  const status = contentStatus(comment);
+  const live = status === "PUBLISHED";
   const fresh = comment.id === freshId;
   const self = useRef(null);
 
@@ -31,6 +37,7 @@ function CommentItem({ comment, level, user, canReply, canModerate, voteLock, fr
       <div className="meta">
         <span className="author">{comment.author}</span>
         <TimeAgo value={comment.createdAt} />
+        {status === "HIDDEN" && <span>Hidden: only {mine ? "you" : "its author"} and the moderators see it</span>}
       </div>
       {editing ? (
         <form
@@ -57,8 +64,8 @@ function CommentItem({ comment, level, user, canReply, canModerate, voteLock, fr
         <p className="prose-body mt-1">{comment.content}</p>
       )}
       <div className="comment-actions">
-        {/* A deleted comment keeps its place for the replies, but takes no votes or new replies. */}
-        {!comment.deleted && (
+        {/* A deleted, hidden or removed comment keeps its place for the replies, but takes no votes or new replies. */}
+        {live && (
           <VoteBar
             layout="inline"
             score={comment.score}
@@ -68,22 +75,29 @@ function CommentItem({ comment, level, user, canReply, canModerate, voteLock, fr
             onVote={(type) => onVote(comment.id, type)}
           />
         )}
-        {user && canReply && onReply && !comment.deleted && level < MAX_LEVEL && (
+        {user && canReply && onReply && live && level < MAX_LEVEL && (
           <button className="btn btn-ghost btn-sm" type="button" aria-expanded={replyOpen} onClick={() => setReplyOpen((v) => !v)}>
             <Reply {...small} />
             Reply
           </button>
         )}
-        {mine && !editing && (
+        {mine && live && !editing && (
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
             <Pencil {...small} />
             Edit
           </button>
         )}
-        {(mine || canModerate) && !comment.deleted && !editing && (
+        {mine && !comment.deleted && !editing && (
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => onDelete(comment.id)}>
             <Trash2 {...small} />
             Delete
+          </button>
+        )}
+        {canModerate && !editing && <ModerationButtons status={status} onModerate={(action) => onModerate(comment.id, action)} />}
+        {user && !mine && live && (
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => onReport(comment.id)}>
+            <Flag {...small} />
+            Report
           </button>
         )}
       </div>
@@ -123,20 +137,7 @@ function CommentItem({ comment, level, user, canReply, canModerate, voteLock, fr
       {comment.replies?.length > 0 && (
         <ul className="comment-list mt-1">
           {comment.replies.map((child) => (
-            <CommentItem
-              key={child.id}
-              comment={child}
-              level={level + 1}
-              user={user}
-              canReply={canReply}
-              canModerate={canModerate}
-              voteLock={voteLock}
-              freshId={freshId}
-              onVote={onVote}
-              onReply={onReply}
-              onEdit={onEdit}
-              onDelete={onDelete}
-            />
+            <CommentItem key={child.id} {...props} comment={child} level={level + 1} />
           ))}
         </ul>
       )}

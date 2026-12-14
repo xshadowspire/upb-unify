@@ -1,0 +1,226 @@
+package com.upbunify.controller;
+
+import com.jayway.jsonpath.JsonPath;
+import com.upbunify.model.Account;
+import com.upbunify.model.CustomUserDetails;
+import com.upbunify.model.Subreddit;
+import com.upbunify.repository.AccountRepository;
+import com.upbunify.repository.FacultyRepository;
+import com.upbunify.repository.SubredditRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Faza 4, block 2 (architecture §8.4, userflow §8.1 and §11.2): any logged-in student reports a post or a comment
+ * once; 10 open reports hide it; the faculty's moderators hide, remove (with a reason) and restore. HIDDEN is shown
+ * only to the author and the moderators, REMOVED to nobody, and the author is notified each time.
+ */
+@AutoConfigureMockMvc
+@Transactional
+public class ReportIT extends BaseIntegrationTest {
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private AccountRepository accountRepository;
+    @Autowired
+    private FacultyRepository facultyRepository;
+    @Autowired
+    private SubredditRepository subredditRepository;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private Account account(String username, String facultyCode) {
+        // Logged in with user(...), never with a password, so the hash is never checked.
+        Account account = new Account(username, username + "@stud.upb.ro", "unused-hash");
+        if (facultyCode != null) {
+            account.setFaculty(facultyRepository.findByCodeIgnoreCase(facultyCode).orElseThrow());
+        }
+        account.setEmailVerifiedAt(Instant.now());
+        return accountRepository.save(account);
+    }
+
+    private Account admin() {
+        Account admin = account("rep_admin", null);
+        admin.setRole("ADMIN");
+        return accountRepository.save(admin);
+    }
+
+    private static RequestPostProcessor as(Account account) {
+        return user(new CustomUserDetails(account));
+    }
+
+    /** A post in the ACS community rep_acs, made through the API so the community counts it. */
+    private UUID acsPost(Account author, String title) throws Exception {
+        if (subredditRepository.findByName("rep_acs").isEmpty()) {
+            Subreddit community = new Subreddit("rep_acs", "ACS only", author);
+            community.setDisplayName("Rep ACS");
+            subredditRepository.save(community);
+        }
+        String body = mockMvc.perform(multipart("/api/v1/posts").with(as(author))
+                        .param("title", title).param("content", "Some text").param("community", "rep_acs"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(body, "$.id"));
+    }
+
+    private ResultActions report(Account reporter, String type, UUID id) throws Exception {
+        return mockMvc.perform(post("/api/v1/reports").with(as(reporter)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"targetType\":\"" + type + "\",\"targetId\":\"" + id + "\",\"reason\":\"SPAM\"}"));
+    }
+
+    private ResultActions moderate(Account moderator, String target, UUID id, String action, String reason)
+            throws Exception {
+        return mockMvc.perform(post("/api/v1/mod/" + target + "/" + id + "/" + action).with(as(moderator))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(reason == null ? "{}" : "{\"reason\":\"" + reason + "\"}"));
+    }
+
+    // From the database: the bulk UPDATE of post_count does not refresh the community already loaded in this test.
+    private long postCount() {
+        return jdbcTemplate.queryForObject("SELECT post_count FROM subreddits WHERE name = 'rep_acs'", Long.class);
+    }
+
+    private long reports(UUID post, String status) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM reports WHERE post_id = ? AND status = ?",
+                Long.class, post, status);
+    }
+
+    /**
+     * Ten students with accounts older than 3 days, the last one from ETTI, report Ana's post, and so does a newcomer
+     * who signed up today; Ana reports her own post and one student reports twice.
+     * Then the admin restores it.
+     * Expected result: 201 for each report, 400 for Ana's own, 409 ALREADY_REPORTED for the repeat. The newcomer's
+     * report does not count towards the 10, so the post stays public until the 10th older account reports. That report
+     * hides the post: [removed] for a visitor, readable with status HIDDEN for Ana and the admin, gone from the
+     * community feed and its post count; Ana gets a CONTENT_MODERATED notification; it takes no more reports.
+     * Restore makes it public again, dismisses the 10 reports and counts it again.
+     */
+    @Test
+    public void testTenReportsHideAPostUntilAModeratorLooksAtIt() throws Exception {
+        Account ana = account("rep_ana", "ACS");
+        Account admin = admin();
+        UUID post = acsPost(ana, "Selling exam answers");
+        Account[] students = new Account[10];
+        for (int i = 0; i < students.length; i++) {
+            students[i] = account("rep_student" + i, i == 9 ? "ETTI" : "ACS");
+        }
+        jdbcTemplate.update("UPDATE accounts SET created_at = now() - interval '30 days' WHERE username LIKE 'rep_student%'");
+        Account newcomer = account("rep_newcomer", "ACS");
+
+        report(ana, "POST", post).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("You cannot report your own post"));
+        for (int i = 0; i < 9; i++) {
+            report(students[i], "POST", post).andExpect(status().isCreated());
+        }
+        report(newcomer, "POST", post).andExpect(status().isCreated());
+        report(students[0], "POST", post).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_REPORTED"));
+        mockMvc.perform(get("/api/v1/posts/" + post)).andExpect(jsonPath("$.status").value("PUBLISHED"));
+        assertEquals(1L, postCount());
+
+        report(students[9], "POST", post).andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/posts/" + post))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("[removed]"))
+                .andExpect(jsonPath("$.author").value("[removed]"))
+                .andExpect(jsonPath("$.status").value("REMOVED"));
+        mockMvc.perform(get("/api/v1/posts/" + post).with(as(ana)))
+                .andExpect(jsonPath("$.title").value("Selling exam answers"))
+                .andExpect(jsonPath("$.status").value("HIDDEN"));
+        mockMvc.perform(get("/api/v1/posts/" + post).with(as(admin))).andExpect(jsonPath("$.status").value("HIDDEN"));
+        mockMvc.perform(get("/api/v1/communities/rep_acs/posts")).andExpect(jsonPath("$.items", hasSize(0)));
+        assertEquals(0L, postCount());
+        mockMvc.perform(get("/api/v1/notifications").with(as(ana)))
+                .andExpect(jsonPath("$.items[0].type").value("CONTENT_MODERATED"))
+                .andExpect(jsonPath("$.items[0].action").value("HIDE"))
+                .andExpect(jsonPath("$.items[0].reason").value("Reported by 10 students"))
+                .andExpect(jsonPath("$.items[0].postId").value(post.toString()));
+        report(account("rep_late", "ACS"), "POST", post).andExpect(status().isBadRequest());
+
+        moderate(admin, "posts", post, "restore", null).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/posts/" + post))
+                .andExpect(jsonPath("$.title").value("Selling exam answers"))
+                .andExpect(jsonPath("$.status").value("PUBLISHED"));
+        assertEquals(11L, reports(post, "DISMISSED"));
+        assertEquals(1L, postCount());
+        mockMvc.perform(get("/api/v1/notifications").with(as(ana)))
+                .andExpect(jsonPath("$.items[0].action").value("RESTORE"));
+    }
+
+    /**
+     * The admin hides Bob's comment, then hides and removes Ana's post; Bob tries to moderate and to vote.
+     * Expected result: the hidden comment stays in the thread as [removed] (Bob still reads it, HIDDEN) and takes no
+     * votes; a student gets 403; hiding twice, removing without a reason and restoring a removed post are 400;
+     * hiding resolves the open report; a removed post is [removed] even for Ana; each author is notified with the
+     * action and the reason; the admin still cannot delete someone else's post.
+     */
+    @Test
+    public void testModeratorsHideRemoveAndRestore() throws Exception {
+        Account ana = account("rep_ana", "ACS");
+        Account bob = account("rep_bob", "ACS");
+        Account admin = admin();
+        UUID post = acsPost(ana, "First post");
+        UUID other = acsPost(ana, "Second post");
+        String created = mockMvc.perform(post("/api/v1/posts/" + other + "/comments").with(as(bob))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"A rude comment\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID comment = UUID.fromString(JsonPath.read(created, "$.id"));
+
+        moderate(admin, "comments", comment, "hide", null).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/posts/" + other + "/comments"))
+                .andExpect(jsonPath("$[0].content").value("[removed]"))
+                .andExpect(jsonPath("$[0].status").value("REMOVED"));
+        mockMvc.perform(get("/api/v1/posts/" + other + "/comments").with(as(bob)))
+                .andExpect(jsonPath("$[0].content").value("A rude comment"))
+                .andExpect(jsonPath("$[0].status").value("HIDDEN"));
+        mockMvc.perform(put("/api/v1/comments/" + comment + "/vote").with(as(ana))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"voteType\":\"up\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/notifications").with(as(bob)))
+                .andExpect(jsonPath("$.items[0].action").value("HIDE"))
+                .andExpect(jsonPath("$.items[0].commentId").value(comment.toString()));
+
+        report(bob, "POST", post).andExpect(status().isCreated());
+        moderate(bob, "posts", post, "hide", null).andExpect(status().isForbidden());
+        moderate(admin, "posts", post, "hide", "Checking the source").andExpect(status().isNoContent());
+        assertEquals(1L, reports(post, "RESOLVED"));
+        moderate(admin, "posts", post, "hide", null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Cannot hide a post that is hidden"));
+
+        moderate(admin, "posts", post, "remove", " ").andExpect(status().isBadRequest());
+        moderate(admin, "posts", post, "remove", "Copied exam answers").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/posts/" + post).with(as(ana)))
+                .andExpect(jsonPath("$.title").value("[removed]"))
+                .andExpect(jsonPath("$.status").value("REMOVED"));
+        moderate(admin, "posts", post, "restore", null).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/notifications").with(as(ana)))
+                .andExpect(jsonPath("$.items[0].action").value("REMOVE"))
+                .andExpect(jsonPath("$.items[0].reason").value("Copied exam answers"))
+                .andExpect(jsonPath("$.items[1].action").value("HIDE"))
+                .andExpect(jsonPath("$.items[1].reason").value("Checking the source"));
+        assertEquals(1L, postCount());
+
+        mockMvc.perform(delete("/api/v1/posts/" + other).with(as(admin))).andExpect(status().isForbidden());
+    }
+}

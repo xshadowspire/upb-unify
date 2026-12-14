@@ -374,7 +374,7 @@ Bara de sus e **sticky**, înaltă de 60 px, pe `surface` cu o linie de 1 px ded
 Sistemul e plat: adâncimea vine din ton (peretele `background` sub foaia `surface`) și din chenare de 1 px. Rândurile, panourile și bara de sus nu au umbră. O singură umbră există, pentru straturile care plutesc peste conținut.
 
 ### Shadow Vocabulary
-- **Strat** (`--shadow-layer`, luminos: `0 10px 28px -10px rgb(13 20 29 / 0.28), 0 1px 0 var(--border)`; întunecat: `0 12px 32px -10px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border)`): meniul contului și dropdown-ul notificărilor (și, pe viitor, dialoguri).
+- **Strat** (`--shadow-layer`, luminos: `0 10px 28px -10px rgb(13 20 29 / 0.28), 0 1px 0 var(--border)`; întunecat: `0 12px 32px -10px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border)`): meniul contului, dropdown-ul notificărilor și dialogul de raportare.
 - **Halo de focus** (`0 0 0 3px var(--primary-soft)`): câmpurile de formular și căutarea în focus, împreună cu chenarul `primary`.
 
 ### Named Rules
@@ -409,7 +409,7 @@ Chenarele sunt mereu de 1 px. Firul comentariilor e o linie verticală de 1 px (
 | Feed gol | `messages-square` | livrat |
 | Anunț, fixat | `megaphone`, `pin` | planificat |
 | Material | `file-text` pentru orice fișier, `download`, `paperclip` pe card, `book-open` pentru bibliotecă; `file-archive` pentru ZIP rămâne planificat | livrat (Faza 3, blocul 3) |
-| Raportează, moderare | `flag`, `shield` | planificat |
+| Raportează; ascunde, restaurează, scoate | `flag`; `eye-off`, `eye`, `ban` | livrat (Faza 4, blocul 2) |
 
 ## Components
 
@@ -440,7 +440,7 @@ Toate componentele sunt clase scrise de mână în `src/index.css` (`@layer comp
 - **Focus:** chenar `primary` + halo de 3 px `primary-soft`; caret `primary`.
 - **Etichetă și ajutor:** 14/20, eticheta la 600, ajutorul `muted-foreground`; 18 px între câmpuri, 24 px până la acțiuni.
 - **Căutarea din bara de sus:** `surface-muted` fără chenar în repaus, 38 px, icon la stânga; în focus devine `surface` cu chenar `primary` și halo.
-- **Erori:** `Alert` cu chenar `danger`, fundal `danger-soft`, icon `circle-alert` + text (nu doar culoare); succes la fel cu `success`.
+- **Erori:** `Alert` cu chenar `danger`, fundal `danger-soft`, icon `circle-alert` + text (nu doar culoare); succes la fel cu `success`. O notă (tonul `info`: chenar `primary`, fundal `primary-soft`, `role="status"`) spune pe o postare ascunsă cine o mai vede.
 
 ### Navigation
 - **Bara de sus:** sticky, 60 px, `surface` + linie de 1 px. Wordmark (blocul „UPB” + „Unify”), căutare, „Feed” și „Communities” (15 px / 550, `muted-foreground`; hover `surface-muted`; pagina curentă `primary` pe `primary-soft`), comutatorul de temă, butonul plin, avatarul cu meniu (Profil, Log out; Escape închide și întoarce focusul).
@@ -662,7 +662,7 @@ Interfața e **în engleză** până la i18n; regulile de mai jos se aplică tex
 
 **Livrat:** Tailwind CSS **3.4** cu `darkMode: "class"`. Tokenii sunt variabile CSS pe `:root` și `.dark` în `src/index.css`; `tailwind.config.js` mapează culorile Tailwind pe ele (`bg`, `surface`, `surface-muted`, `fg`, `muted`, `line`, `primary`, `primary-soft`, `danger`, `success`), așa că orice utilitar urmează tema. Componentele sunt **clase scrise de mână** în `@layer components` (`.btn`, `.panel`, `.post-row`, `.code-chip`, `.vote`, `.input`, `.menu`...), iar paginile le combină cu utilitare de aranjare. Fontul e declarat cu `@font-face` local (`font-stretch: 62% 125%`); lățimea se setează cu `font-stretch` în procente.
 
-**Neadoptat:** planul inițial cu Tailwind v4 (`@import "tailwindcss"`, `@theme inline`, `@custom-variant dark`) și **shadcn/ui** (Radix) pentru Dialog, DropdownMenu, Tabs, Tooltip, Popover. Singurul meniu existent, cel al contului, e scris de mână ca buton cu panou („disclosure”, `aria-expanded`, fără `role="menu"`): Tab trece prin linkuri, iar Escape, un clic în afară sau focusul care iese îl închid. Dacă apar dialoguri sau tooltip-uri, se reevaluează o bibliotecă headless, stilizată cu aceiași tokeni.
+**Neadoptat:** planul inițial cu Tailwind v4 (`@import "tailwindcss"`, `@theme inline`, `@custom-variant dark`) și **shadcn/ui** (Radix) pentru Dialog, DropdownMenu, Tabs, Tooltip, Popover. Singurul meniu existent, cel al contului, e scris de mână ca buton cu panou („disclosure”, `aria-expanded`, fără `role="menu"`): Tab trece prin linkuri, iar Escape, un clic în afară sau focusul care iese îl închid. Dacă apar dialoguri sau tooltip-uri, se reevaluează o bibliotecă headless, stilizată cu aceiași tokeni. ✅ Primul dialog (raportarea, Faza 4) e `<dialog>` nativ cu `showModal()`: focusul, Escape și fundalul vin din browser, deci nu a fost nevoie de o bibliotecă.
 
 ## Ce am evitat intenționat
 

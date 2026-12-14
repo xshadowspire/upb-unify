@@ -64,8 +64,8 @@ public class PostVoteService {
             }
             case "up", "down" -> {
                 short newVoteType = "up".equals(voteType) ? PostVote.UPVOTE : PostVote.DOWNVOTE;
-                // O postare ștearsă nu mai primește voturi.
-                Post post = postRepository.findById(postId).filter(found -> !found.isDeleted())
+                // O postare ștearsă, ascunsă sau scoasă nu mai primește voturi.
+                Post post = postRepository.findById(postId).filter(found -> !found.isDeleted() && found.isPublished())
                         .orElseThrow(() -> {
                             LOGGER.warn("Vote failed: post not found with ID: {}", postId);
                             return new ResourceNotFoundException("Post not found: " + postId);

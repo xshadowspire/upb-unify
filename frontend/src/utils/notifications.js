@@ -15,6 +15,17 @@ export function describeNotification(n) {
       return { text: `New announcement in ${n.community}: ${n.postTitle}`, to: toPost };
     case "MOD_APPOINTED":
       return { text: `You are now a moderator of ${n.faculty.code}`, to: `/c/${n.faculty.slug}` };
+    case "CONTENT_MODERATED": {
+      // The moderator stays anonymous; a hide after 10 reports comes with the reason "Reported by 10 students".
+      const what = n.commentId ? `your comment on “${n.postTitle}”` : `your post “${n.postTitle}”`;
+      const Your = what.charAt(0).toUpperCase() + what.slice(1);
+      const text = {
+        HIDE: `${Your} was hidden`,
+        REMOVE: `A moderator removed ${what}`,
+        RESTORE: `${Your} is visible again`,
+      }[n.action] ?? `A moderator reviewed ${what}`;
+      return { text: n.reason ? `${text}. Reason: ${n.reason}` : text, to: toComment };
+    }
     default:
       return { text: "New notification", to: "/notifications" };
   }

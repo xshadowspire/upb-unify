@@ -203,10 +203,10 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 |---|---|---|
 | `communities` | `id`, `faculty_id`, `parent_id` (null = comunitatea principală a facultății), `kind` (`FACULTY`/`YEAR`/`COURSE`/`CLUB`/`GENERAL`), `slug`, `name`, `description`, `icon_key`, `banner_key`, `created_by`, `post_count`, `follower_count`, `archived_at`, `created_at` | Maximum 2 niveluri (facultate → sub-comunitate). `UNIQUE(faculty_id, slug)`. ✅ V10 adaugă doar `subreddits.faculty_id`: facultatea creatorului; null (comunitate făcută de admin sau de un cont fără email UPB) = deschisă tuturor, moderată doar de admin. ✅ V11 adaugă `parent_id` și `kind` (tabelul și clasa `Subreddit` își păstrează numele; în API e „communities”). Migrarea face cele 15 comunități principale (`name` = slug-ul facultății, numele afișat = numele întreg al facultății sau codul, când numele trece de 50 de caractere, ca la ETTI și FAIMA; fără creator) și pune comunitățile existente sub ele. Diferențe decise pe 8 decembrie: numele rămân unice global, nu `UNIQUE(faculty_id, slug)`, ca linkurile `/c/acs_an2` să meargă; orice student își face sub-comunitatea sub facultatea lui (an, materie, club; fără tip = club), iar a adminului e `GENERAL`, fără părinte; comunitatea principală nu se șterge; `follower_count` nu e coloană, se numără la cerere |
 | `community_follows` | `community_id`, `user_id`, `created_at` | Pentru feed și notificări; poți urmări și comunități din alte facultăți. ✅ V11, cu `account_id`; urmăririle pleacă odată cu contul sau cu comunitatea |
-| `posts` | `id`, `community_id`, `author_id`, `type` (`DISCUSSION`/`ANNOUNCEMENT`/`MATERIAL`), `title`, `body` (Markdown), `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `pinned_at`, `pinned_by`, `score`, `comment_count`, `ai_summary`, `created_at`, `updated_at`, `edited_at`, `deleted_at` | `score` și `comment_count` sunt denormalizate și se actualizează în aceeași tranzacție cu votul/comentariul. Plus `ai_status`, `ai_checked_at` (§9.3). ✅ V12 adaugă `type` (implicit `DISCUSSION`) și `pinned_at`, fără `pinned_by`: cine a fixat va apărea în jurnalul de moderare (Faza 4) |
+| `posts` | `id`, `community_id`, `author_id`, `type` (`DISCUSSION`/`ANNOUNCEMENT`/`MATERIAL`), `title`, `body` (Markdown), `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `pinned_at`, `pinned_by`, `score`, `comment_count`, `ai_summary`, `created_at`, `updated_at`, `edited_at`, `deleted_at` | `score` și `comment_count` sunt denormalizate și se actualizează în aceeași tranzacție cu votul/comentariul. Plus `ai_status`, `ai_checked_at` (§9.3). ✅ V12 adaugă `type` (implicit `DISCUSSION`) și `pinned_at`, fără `pinned_by`: cine a fixat va apărea în jurnalul de moderare (Faza 4). ✅ V15 adaugă `status` (implicit `PUBLISHED`): o postare ascunsă sau scoasă iese din feed-uri, din `post_count` și din locurile fixate |
 | `material_details` | `post_id` (PK), `course_name`, `study_year`, `semester` (1/2), `material_kind` (`CURS`/`LABORATOR`/`SEMINAR`/`EXAMEN`/`ALTELE`) | Doar pentru `type = MATERIAL`; alimentează biblioteca de materiale. ✅ V12, altfel decât în plan: coloanele `material_course`, `material_year` (1–6), `material_semester`, `material_kind` (`LECTURE`/`LAB`/`SEMINAR`/`EXAM`/`OTHER`, în engleză ca restul codului) stau pe `posts`, nu într-un tabel separat; un `CHECK` cere toate patru la un material și niciuna la celelalte |
 | `attachments` | `id`, `post_id` (null până la publicare), `owner_id`, `kind` (`IMAGE`/`FILE`), `bucket`, `object_key`, `original_name`, `mime_type`, `size_bytes`, `width`, `height`, `filter_id`, `sort_order`, `created_at` | Înlocuiește `posts.image_url`. Permite galerii și mai multe fișiere. ✅ V13, doar pentru fișierele materialelor: `id`, `post_id`, `owner_id`, `object_key`, `original_name`, `mime_type`, `size_bytes`, `created_at`; poza unei postări rămâne în `posts.image_url` până vine galeria, iar `kind`, `bucket`, dimensiunile, filtrul și `sort_order` vin odată cu ea (ordinea e cea a urcării) |
-| `comments` | ca acum + `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `score`, `ai_status`, `ai_checked_at` | |
+| `comments` | ca acum + `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`), `score`, `ai_status`, `ai_checked_at` | ✅ V15 adaugă `status` (implicit `PUBLISHED`) |
 | `post_votes`, `comment_votes` | ca acum | |
 | `filters` | ca acum | Lista de filtre pentru serviciul .NET |
 
@@ -215,8 +215,8 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 | Tabel | Coloane principale | Note |
 |---|---|---|
 | `notifications` | `id`, `recipient_id`, `type`, `actor_id`, `community_id`, `post_id`, `comment_id`, `data` (jsonb), `read_at`, `created_at` | Index pe `(recipient_id, read_at, created_at DESC)`. ✅ V14, mai simplu: `faculty_id` în loc de `community_id` și `data` (comunitatea vine din postare), id-ul e și cursorul, deci indexul e `(recipient_id, id DESC)`; notificările pleacă odată cu contul care le primește |
-| `reports` | `id`, `reporter_id`, `target_type` (`POST`/`COMMENT`), `target_id`, `faculty_id`, `reason` (`SPAM`/`HARASSMENT`/`INAPPROPRIATE`/`OFF_TOPIC`/`OTHER`), `details`, `status` (`OPEN`/`RESOLVED`/`DISMISSED`), `resolved_by`, `resolution_note`, `created_at`, `resolved_at` | `UNIQUE(reporter_id, target_type, target_id)`; `faculty_id` denormalizat pentru coada fiecărui moderator |
-| `moderation_actions` | `id`, `actor_id`, `action` (`HIDE`/`REMOVE`/`RESTORE`/`PIN`/`UNPIN`/`SUSPEND_USER`/`APPOINT_MOD`/`REVOKE_MOD`/...), `target_type`, `target_id`, `reason`, `created_at` | Jurnal de audit, doar adăugare (append-only) |
+| `reports` | `id`, `reporter_id`, `target_type` (`POST`/`COMMENT`), `target_id`, `faculty_id`, `reason` (`SPAM`/`HARASSMENT`/`INAPPROPRIATE`/`OFF_TOPIC`/`OTHER`), `details`, `status` (`OPEN`/`RESOLVED`/`DISMISSED`), `resolved_by`, `resolution_note`, `created_at`, `resolved_at` | `UNIQUE(reporter_id, target_type, target_id)`; `faculty_id` denormalizat pentru coada fiecărui moderator. ✅ V15, cu `post_id` sau `comment_id` (exact unul, cu cheie străină) în loc de `target_type` + `target_id`, deci două indexuri unice parțiale în loc de `UNIQUE`; `resolved_by`, `resolution_note` și `resolved_at` vin cu coada (blocul 3) |
+| `moderation_actions` | `id`, `actor_id`, `action` (`HIDE`/`REMOVE`/`RESTORE`/`PIN`/`UNPIN`/`SUSPEND_USER`/`APPOINT_MOD`/`REVOKE_MOD`/...), `target_type`, `target_id`, `reason`, `created_at` | Jurnal de audit, doar adăugare (append-only). ✅ V15 cu `HIDE`/`REMOVE`/`RESTORE`, aceeași țintă ca `reports` și `faculty_id` pentru jurnalul fiecărei facultăți; `actor_id` e null la ascunderea automată. `notifications.moderation_action_id` duce la acțiune, pentru motiv |
 
 ### 5.3 Date inițiale (seed)
 
@@ -274,7 +274,7 @@ Convenții: `id` de tip `UUID` (excepție: `users.id` rămâne `BIGINT IDENTITY`
 - Un cont `PENDING_VERIFICATION` se poate loga, dar e redirecționat la verificare și nu are acces la conținut. Construit (V7): login-ul cu parola corectă răspunde `403 EMAIL_NOT_VERIFIED`, iar contul nu primește token până la cod (§8.1).
 - Un cont `SUSPENDED` poate citi, dar nu poate participa până la `suspended_until`.
 - Rolul de moderator se verifică prin `faculty_moderators`, cu cache Caffeine de 1 minut. Construit (V10): fără cache, o căutare pe cheia primară, deci numirea și scoaterea au efect imediat.
-- Construit în Faza 2 (partea 4): participarea pe facultate, moderatorii numiți de admin pe pagina `/admin`, ștergerea de către moderator sau admin (apare tot ca `[deleted]`) și editarea comunităților facultății. ✅ Anunțurile și fixarea (Faza 3, blocul 2): un anunț îl postează doar un moderator al facultății comunității sau adminul (într-o comunitate deschisă tuturor, doar adminul), iar fixarea are aceeași regulă. Ascunderea și restaurarea vin cu moderarea (Faza 4).
+- Construit în Faza 2 (partea 4): participarea pe facultate, moderatorii numiți de admin pe pagina `/admin`, ștergerea de către moderator sau admin (apare tot ca `[deleted]`) și editarea comunităților facultății. ✅ Din blocul 2 al Fazei 4, ștergerea rămâne a autorului: moderatorul sau adminul ascunde, scoate (cu motiv) și restaurează (§8.4). ✅ Anunțurile și fixarea (Faza 3, blocul 2): un anunț îl postează doar un moderator al facultății comunității sau adminul (într-o comunitate deschisă tuturor, doar adminul), iar fixarea are aceeași regulă. Ascunderea și restaurarea au venit în blocul 2 al Fazei 4.
 - Rolul `ADMIN` nu se poate obține din interfață; se setează direct în DB sau prin seed.
 
 ### 6.2 Implementare
@@ -322,10 +322,10 @@ Toate rutele au prefixul `/api/v1`. Listele folosesc paginare pe cursor: `?curso
 | | `PATCH/DELETE /comments/{id}` · `PUT /comments/{id}/vote` | autor / membru |
 | **Notificări** | `GET /notifications` · `GET /notifications/unread-count` | logat |
 | | `POST /notifications/read` `{ ids \| all }` | logat |
-| **Rapoarte** | `POST /reports` | logat |
+| **Rapoarte** | `POST /reports` ✅ `{ targetType: POST\|COMMENT, targetId, reason, details? }` → `201`; `409 ALREADY_REPORTED` la al doilea raport, 400 pe propriul conținut sau pe unul care nu mai e public; 20 pe oră | logat, și din altă facultate |
 | **Moderare** | `GET /mod/{facultySlug}/reports?status=` | moderator |
 | | `POST /mod/reports/{id}/resolve` `{ action, note }` | moderator |
-| | `POST /mod/{targetType}/{id}/hide\|remove\|restore` | moderator |
+| | `POST /mod/{targetType}/{id}/hide\|remove\|restore` ✅ ca `/mod/posts/{id}/…` și `/mod/comments/{id}/…`, cu `{ reason? }` (obligatoriu la remove) → `204`; 400 la o trecere care nu e permisă (§11.2 din userflow) | moderator |
 | | `GET /mod/{facultySlug}/log` | moderator |
 | **Admin** | `GET/POST/PATCH /admin/faculties` · `…/domains` | admin |
 | | `PUT/DELETE /admin/faculties/{id}/moderators/{userId}` | admin |
@@ -435,9 +435,11 @@ Un job programat (`@Scheduled`, zilnic) șterge atașamentele care nu au fost le
 ### 8.4 Raportare și moderare
 
 1. `POST /reports` creează un raport `OPEN` (un utilizator poate raporta o țintă o singură dată).
-2. De la **5 rapoarte distincte**, ținta e ascunsă automat (`HIDDEN`) până o vede un moderator.
+2. De la **10 rapoarte distincte** (decis pe 13 decembrie, în loc de 5), ținta e ascunsă automat (`HIDDEN`) până o vede un moderator.
 3. Moderatorul facultății vede raportul în coadă și alege: **păstrează** (`DISMISSED`), **ascunde** (`HIDDEN`, reversibil) sau **șterge** (`REMOVED`, cu motiv).
 4. Fiecare acțiune scrie în `moderation_actions` și notifică autorul și raportorul.
+
+✅ Blocul 2 al Fazei 4: rapoartele, ascunderea automată la 10 și Hide / Remove / Restore direct din pagina postării. Ținta se citește blocată (`SELECT … FOR UPDATE`), ca un raport și o decizie simultane să nu schimbe de două ori starea sau `post_count`. Ascunderea și scoaterea închid rapoartele deschise ca `RESOLVED`, restaurarea ca `DISMISSED`; ascunderea automată le lasă deschise pentru coadă. `HIDDEN` îl văd autorul și moderatorii (cu un banner), `REMOVED` nimeni: ceilalți văd `[removed]`, iar comentariile rămân. Fișierele unei postări ascunse le descarcă doar autorul și moderatorii. Autorul primește `CONTENT_MODERATED`, fără numele moderatorului. Pragul e același pentru postări și comentarii și numără doar conturile mai vechi de 3 zile: în demo oricine își face cont pe loc, iar 10 conturi noi ar putea ascunde orice. Rapoartele conturilor noi se păstrează pentru coadă. Remove șterge și poza și fișierele postării, ca ștergerea autorului, pentru că nu se mai restaurează. Coada `/mod`, jurnalul și `REPORT_RESOLVED` pentru raportor vin în blocul 3.
 
 ### 8.5 Sortarea feed-ului
 

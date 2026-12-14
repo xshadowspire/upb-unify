@@ -1,6 +1,7 @@
 package com.upbunify.controller;
 
 import com.upbunify.config.JwtTokenProvider;
+import com.upbunify.model.ContentStatus;
 import com.upbunify.dto.*;
 import com.upbunify.service.CommentService;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,8 @@ public class CommentControllerTest {
                 Instant.now(),
                 Instant.now(),
                 false,
-                new ArrayList<CommentResponse>()
+                new ArrayList<CommentResponse>(),
+                ContentStatus.PUBLISHED
         );
 
         when(commentService.createComment(postId, request)).thenReturn(response);
@@ -102,7 +104,8 @@ public class CommentControllerTest {
                 Instant.now(),
                 Instant.now(),
                 false,
-                new ArrayList<CommentResponse>()
+                new ArrayList<CommentResponse>(),
+                ContentStatus.PUBLISHED
         );
 
         when(commentService.updateComment(commentId, request)).thenReturn(response);
@@ -177,7 +180,8 @@ public class CommentControllerTest {
                 Instant.now(),
                 Instant.now(),
                 false,
-                new ArrayList<CommentResponse>()
+                new ArrayList<CommentResponse>(),
+                ContentStatus.PUBLISHED
         );
 
         List<CommentResponse> mockList = new ArrayList<>();

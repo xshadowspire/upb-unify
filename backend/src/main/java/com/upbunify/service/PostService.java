@@ -16,6 +16,7 @@ import com.upbunify.exception.UnauthorizedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
+import com.upbunify.model.ContentStatus;
 import com.upbunify.model.MaterialDetails;
 import com.upbunify.model.Post;
 import com.upbunify.model.PostType;
@@ -393,8 +394,8 @@ public class PostService {
         if (!pinned) {
             post.setPinnedAt(null);
         } else if (post.getPinnedAt() == null) {
-            if (post.isDeleted()) {
-                throw new IllegalArgumentException("Cannot pin a deleted post");
+            if (post.isDeleted() || !post.isPublished()) {
+                throw new IllegalArgumentException("Only public posts can be pinned");
             }
             // Blocat până la commit: alt moderator care fixează acum în aceeași comunitate așteaptă și vede numărul nou.
             subredditRepository.lockById(post.getSubreddit().getId());
@@ -443,6 +444,9 @@ public class PostService {
         if (post.isDeleted()) {
             throw new IllegalArgumentException("Cannot update a deleted post");
         }
+        if (!post.isPublished()) {
+            throw new IllegalArgumentException("A moderator hid or removed this post, so it cannot be edited");
+        }
 
         if (post.getAuthor() == null || !currentUsername.equals(post.getAuthor().getUsername())) {
             LOGGER.warn(
@@ -464,25 +468,25 @@ public class PostService {
         return aiService.censorText(TextFormatterUtil.formatText(contentFilterService.sanitize(content)));
     }
 
+    /** Doar autorul; un moderator scoate postarea (ModerationService, cu motiv), nu o șterge. */
     @Transactional
     public void deletePost(UUID id, String currentUsername) {
-        Post post = postRepository.findById(id)
+        // Blocată: o ascundere simultană (ModerationService) nu scade și ea post_count.
+        Post post = postRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> {
                     LOGGER.warn(
                             "Delete post failed: post not found with ID: {}", id);
                     return new ResourceNotFoundException("Post not found: " + id);
                 });
 
-        boolean author = post.getAuthor() != null && currentUsername.equals(post.getAuthor().getUsername());
-        if (!author && !permissionService.canModerate(
-                accountRepository.findByUsername(currentUsername).orElse(null), post.getSubreddit())) {
-            LOGGER.warn(
-                    "Delete post failed: user '{}' is neither the author nor a moderator of post ID: {}", currentUsername, id);
-            throw new ForbiddenException("Only the post author or a moderator of its faculty can delete it");
+        if (post.getAuthor() == null || !currentUsername.equals(post.getAuthor().getUsername())) {
+            LOGGER.warn("Delete post failed: user '{}' is not the author of post ID: {}", currentUsername, id);
+            throw new ForbiddenException("Only the post author can delete it. Moderators remove posts instead.");
         }
 
+        boolean counted = post.isPublished();
         if (postRepository.softDeleteIfLive(id, Instant.now()) == 1) {
-            if (post.getSubreddit() != null) {
+            if (counted && post.getSubreddit() != null) {
                 subredditRepository.changePostCount(post.getSubreddit().getId(), -1);
             }
             // The photo is never shown again ([deleted] hides it), so it should not stay public in the bucket.
@@ -594,6 +598,9 @@ public class PostService {
         Map<UUID, Long> commentCounts = loadCommentCounts(postIds);
         Map<UUID, String> userVotes = loadUserVotes(postIds, currentUsername);
         Map<UUID, List<AttachmentDto>> files = attachmentService.forPosts(postIds);
+        // Contul se caută doar pentru o postare ascunsă sau scoasă; în feed-uri toate sunt publicate.
+        Account viewer = currentUsername == null || posts.stream().allMatch(Post::isPublished)
+                ? null : accountRepository.findByUsername(currentUsername).orElse(null);
 
         return posts.stream()
                 .map(post -> {
@@ -603,13 +610,14 @@ public class PostService {
                     long commentCount = commentCounts.getOrDefault(post.getId(), 0L);
                     String userVote = userVotes.get(post.getId());
                     return buildPostResponse(post, upvotes, downvotes, commentCount, userVote,
-                            files.getOrDefault(post.getId(), List.of()));
+                            files.getOrDefault(post.getId(), List.of()),
+                            post.isPublished() || permissionService.canSee(viewer, post));
                 })
                 .toList();
     }
 
-    private PostDto.PostResponse buildPostResponse(
-            Post post, long upvotes, long downvotes, long commentCount, String userVote, List<AttachmentDto> files) {
+    private PostDto.PostResponse buildPostResponse(Post post, long upvotes, long downvotes, long commentCount,
+                                                   String userVote, List<AttachmentDto> files, boolean visible) {
 
         String title = post.getTitle();
         String content = post.getContent();
@@ -625,11 +633,14 @@ public class PostService {
             }
         }
 
-        if (post.isDeleted()) {
-            title = "[deleted]";
-            content = "[deleted]";
+        // Ștearsă de autor sau scoasă de un moderator: rămâne doar locul ei, cu comentariile.
+        boolean gone = post.isDeleted() || !visible;
+        if (gone) {
+            String placeholder = post.isDeleted() ? "[deleted]" : "[removed]";
+            title = placeholder;
+            content = placeholder;
             imageUrl = null;
-            authorName = "[deleted]";
+            authorName = placeholder;
         }
 
         String subredditName = (post.getSubreddit() != null) ? post.getSubreddit().getName() : "unknown";
@@ -653,9 +664,10 @@ public class PostService {
                 post.getSubreddit() != null && post.getSubreddit().getFaculty() != null
                         ? post.getSubreddit().getFaculty().getCode() : null,
                 post.getType(),
-                !post.isDeleted() && post.getPinnedAt() != null,
-                post.isDeleted() ? null : post.getMaterial(),
-                post.isDeleted() ? List.of() : files
+                !gone && post.getPinnedAt() != null,
+                gone ? null : post.getMaterial(),
+                gone ? List.of() : files,
+                visible ? post.getStatus() : ContentStatus.REMOVED
         );
     }
 

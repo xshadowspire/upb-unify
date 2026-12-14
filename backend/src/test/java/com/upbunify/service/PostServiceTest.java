@@ -610,7 +610,7 @@ public class PostServiceTest {
         subreddit.setId(UUID.randomUUID());
         mockPost.setSubreddit(subreddit);
 
-        when(postRepository.findById(mockPost.getId())).thenReturn(Optional.of(mockPost));
+        when(postRepository.findByIdForUpdate(mockPost.getId())).thenReturn(Optional.of(mockPost));
         when(postRepository.softDeleteIfLive(eq(mockPost.getId()), any(Instant.class))).thenReturn(1);
 
         postService.deletePost(mockPost.getId(), "test_user");

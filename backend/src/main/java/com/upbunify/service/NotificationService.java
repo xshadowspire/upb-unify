@@ -7,12 +7,15 @@ import com.upbunify.model.Account;
 import com.upbunify.model.Comment;
 import com.upbunify.model.CommunityKind;
 import com.upbunify.model.Faculty;
+import com.upbunify.model.Moderatable;
+import com.upbunify.model.ModerationAction;
 import com.upbunify.model.Notification;
 import com.upbunify.model.NotificationType;
 import com.upbunify.model.Post;
 import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.ModerationActionRepository;
 import com.upbunify.repository.NotificationRepository;
 import com.upbunify.repository.PostRepository;
 import org.slf4j.Logger;
@@ -43,15 +46,18 @@ public class NotificationService {
     private final AccountRepository accountRepository;
     private final CommentRepository commentRepository;
     private final PostRepository postRepository;
+    private final ModerationActionRepository moderationActionRepository;
     private final TransactionTemplate transactionTemplate;
 
     public NotificationService(NotificationRepository notificationRepository, AccountRepository accountRepository,
                                CommentRepository commentRepository, PostRepository postRepository,
+                               ModerationActionRepository moderationActionRepository,
                                PlatformTransactionManager transactionManager) {
         this.notificationRepository = notificationRepository;
         this.accountRepository = accountRepository;
         this.commentRepository = commentRepository;
         this.postRepository = postRepository;
+        this.moderationActionRepository = moderationActionRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -88,6 +94,19 @@ public class NotificationService {
         if (!account.getId().equals(admin.getId())) {
             notificationRepository.save(new Notification(account, NotificationType.MOD_APPOINTED, admin, null, null, faculty));
         }
+    }
+
+    /** După commit: autorul află că un moderator (sau ascunderea automată) i-a ascuns, scos sau restaurat conținutul. */
+    public void contentModerated(Long actionId) {
+        write("moderation " + actionId, () -> {
+            ModerationAction action = moderationActionRepository.findById(actionId).orElseThrow();
+            Moderatable target = action.getPost() != null ? action.getPost() : action.getComment();
+            Account author = target.getAuthor();
+            if (author == null || author.isDeleted() || target.isAuthoredBy(action.getActor())) {
+                return;
+            }
+            notificationRepository.save(new Notification(author, action));
+        });
     }
 
     private void write(String what, Runnable write) {
