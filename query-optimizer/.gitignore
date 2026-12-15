@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+# Rezultatele rulărilor de test; cele finale, pentru lucrare, se adaugă la sfârșit.
+suggestions/
+results/
