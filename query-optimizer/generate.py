@@ -19,7 +19,8 @@ from psycopg import sql
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "backend" / "src" / "main" / "resources" / "db" / "migration"
 # Postgres-ul din docker-compose.yml, cu parola lui locală.
-SERVER = os.environ.get("TEST_DB_SERVER", "postgresql://postgres:postgres@localhost:5433")
+# 127.0.0.1, nu localhost: pe Windows, localhost încearcă întâi IPv6 și pierde 2 s la fiecare conexiune.
+SERVER = os.environ.get("TEST_DB_SERVER", "postgresql://postgres:postgres@127.0.0.1:5433")
 # „Acum” pentru date. Interogările de test îl folosesc și ele, ca rezultatele să nu depindă de ziua rulării.
 T0 = "2026-12-01 00:00:00+00"
 

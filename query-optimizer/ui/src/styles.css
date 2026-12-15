@@ -1,0 +1,707 @@
+/* Interfața se proiectează la susținere: temă deschisă, text mare, contrast puternic. Singurul obiect cu chenar e
+   foaia cu diferențele; restul se separă prin spațiu. Roșu și verde apar doar la verdict, ca să nu se confunde cu
+   marcajele din foaie (ocru = scos din original, cobalt = adus de model). */
+:root {
+  --paper: #f4f6f8;
+  --sheet: #ffffff;
+  --ink: #1b2733;
+  --ink-soft: #4a5868;
+  --rule: #cdd5de;
+  --old: #8a5a00;
+  --old-bg: #fbf0d6;
+  --new: #1f4fbf;
+  --new-bg: #e2eafb;
+  --yes: #1e6e45;
+  --no: #b3261e;
+  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 112.5%; /* 18 px: se citește și din fundul sălii */
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.25rem;
+  margin-bottom: 0.75rem;
+}
+
+h3 {
+  font-size: 1rem;
+  margin: 1.5rem 0 0.5rem;
+}
+
+code {
+  font-family: var(--mono);
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--new);
+  outline-offset: 2px;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Semnele verdictului */
+.mark {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.k-same {
+  color: var(--yes);
+}
+.k-different,
+.k-rejected,
+.k-invalid,
+.k-error {
+  color: var(--no);
+}
+.k-none,
+.k-unmeasured,
+.k-stale {
+  color: var(--ink-soft);
+}
+
+/* Așezarea: cuprinsul în stânga, pagina în dreapta */
+.app {
+  display: grid;
+  grid-template-columns: 17.5rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 1.5rem 1rem 2rem 1.25rem;
+  border-right: 1px solid var(--rule);
+}
+
+.main {
+  padding: 2.25rem 2.5rem 4rem;
+  max-width: 80rem;
+}
+
+.brand {
+  margin: 0 0 1.75rem;
+  display: grid;
+}
+.brand strong {
+  font-size: 1.15rem;
+  line-height: 1.25;
+}
+.brand span {
+  color: var(--ink-soft);
+}
+
+/* Comutatorul de volum */
+.volumes {
+  border: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+.volumes legend {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  margin-bottom: 0.4rem;
+  padding: 0;
+}
+.switch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.switch label {
+  position: relative;
+  text-align: center;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.45rem 0.25rem;
+  cursor: pointer;
+}
+.switch label + label {
+  border-left: 1px solid var(--ink);
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  cursor: pointer;
+}
+.switch label:has(input:checked) {
+  background: var(--ink);
+  color: #fff;
+  font-weight: 700;
+}
+.switch label:has(input:focus-visible) {
+  outline: 3px solid var(--new);
+  outline-offset: -3px;
+}
+.switch label.missing {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+}
+
+.health {
+  list-style: none;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.health li,
+p.health {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  margin: 0.15rem 0;
+}
+.health .good::before,
+.health .bad::before,
+p.health::before {
+  content: "";
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  transform: translateY(-0.05rem);
+}
+.health .good::before {
+  background: var(--yes);
+}
+.health .bad::before,
+p.health.bad::before {
+  background: var(--no);
+}
+p.health.waiting::before {
+  background: var(--rule);
+}
+.health .bad,
+p.health.bad {
+  color: var(--no);
+}
+
+/* Cuprinsul */
+.summary-link {
+  display: block;
+  padding: 0.45rem 0.5rem;
+  border-radius: 4px;
+  text-decoration: none;
+  font-weight: 700;
+}
+.toc {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+.toc a {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.4rem 0.5rem;
+  border-radius: 4px;
+  text-decoration: none;
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+.toc a:hover,
+.summary-link:hover {
+  background: var(--sheet);
+}
+/* Pagina curentă: un ton mai închis decât hârtia, ca să nu se confunde cu hover-ul alb. */
+.toc a[aria-current="page"],
+.summary-link[aria-current="page"] {
+  background: #e2e7ed;
+  font-weight: 700;
+}
+.num {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.state {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  align-self: center;
+}
+.gain {
+  color: var(--yes);
+  font-weight: 700;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Capul paginii unei interogări */
+.q-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 1.5rem;
+  align-items: start;
+}
+.q-num {
+  font-size: 4.5rem;
+  line-height: 0.85;
+  font-weight: 300;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.q-head h1 {
+  font-size: 2rem;
+  letter-spacing: -0.01em;
+  margin-bottom: 0.5rem;
+}
+.desc {
+  margin: 0;
+  max-width: 66ch;
+  color: var(--ink-soft);
+}
+.complexity {
+  margin: 0.4rem 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.actions {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: stretch;
+  max-width: 17rem;
+}
+.hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.btn {
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 0.6rem 1rem;
+  border-radius: 6px;
+  border: 2px solid var(--ink);
+  background: var(--ink);
+  color: #fff;
+  cursor: pointer;
+}
+.btn.secondary {
+  background: transparent;
+  color: var(--ink);
+}
+.btn.small {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.85rem;
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Verdictul */
+.verdict {
+  margin: 2.25rem 0 1rem;
+}
+.verdict-head {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+.verdict-head .mark {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.verdict-detail {
+  margin: 0.2rem 0 0 2rem;
+  color: var(--ink);
+  max-width: 70ch;
+}
+
+/* Foaia: elementul pe care se sprijină toată pagina */
+.sheet-wrap {
+  margin: 0;
+}
+.sheet {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.sheet th {
+  text-align: left;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.sheet td {
+  vertical-align: top;
+  /* Un rând prea lung continuă indentat sub el, ca să nu pară o linie nouă de SQL. */
+  padding: 0 1rem 0 calc(1rem + 3ch);
+  text-indent: -3ch;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sheet th + th,
+.sheet td + td {
+  border-left: 1px solid var(--rule);
+}
+.sheet tbody tr:first-child td {
+  padding-top: 0.75rem;
+}
+.sheet tbody tr:last-child td {
+  padding-bottom: 0.9rem;
+}
+.sheet td.left.changed {
+  background: #fdf8ec;
+}
+.sheet td.right.changed {
+  background: #f3f6fd;
+}
+.sheet td.empty {
+  background: repeating-linear-gradient(135deg, transparent 0 7px, #eef1f4 7px 8px);
+}
+del,
+ins {
+  text-decoration-thickness: 2px;
+  border-radius: 2px;
+}
+del {
+  background: var(--old-bg);
+  color: var(--old);
+  text-decoration-line: line-through;
+}
+ins {
+  background: var(--new-bg);
+  color: var(--new);
+  font-weight: 600;
+  text-decoration: none;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+/* Timpii */
+.timings,
+.by-volume,
+.notes {
+  margin-top: 2.75rem;
+}
+.gain-line {
+  margin: -0.25rem 0 1rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.bars {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr) 6.5rem;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  max-width: 60rem;
+}
+.bar-label {
+  grid-column: 1;
+  font-size: 0.95rem;
+}
+.bar-track {
+  grid-column: 2;
+  height: 1.15rem;
+  position: relative;
+  z-index: 1;
+}
+.bar-value {
+  grid-column: 3;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  min-width: 2px;
+  transition: width 0.35s ease;
+}
+.bar.base {
+  background: var(--ink);
+}
+.bar.index {
+  background: var(--ink-soft);
+}
+.bar.variant {
+  background: var(--new);
+}
+.bar.wrong {
+  background: repeating-linear-gradient(135deg, var(--new-bg) 0 5px, #b9c9ef 5px 7px);
+  outline: 1px solid #b9c9ef;
+}
+.noise {
+  grid-column: 2;
+  position: relative;
+  align-self: stretch;
+  margin: -0.35rem 0;
+}
+.band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(27, 39, 51, 0.08);
+  border-left: 1px dashed var(--ink-soft);
+  border-right: 1px dashed var(--ink-soft);
+}
+.note {
+  margin: 1rem 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  max-width: 70ch;
+}
+
+/* Tabele de cifre */
+.numbers {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.numbers th,
+.numbers td {
+  padding: 0.45rem 1.25rem 0.45rem 0;
+  text-align: right;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.numbers thead th {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  font-weight: 400;
+  vertical-align: bottom;
+  white-space: normal;
+}
+.numbers tbody th,
+.numbers thead th:first-child {
+  text-align: left;
+  font-weight: 400;
+}
+.numbers .real {
+  color: var(--yes);
+  font-weight: 700;
+}
+.numbers .noise,
+.numbers .missing {
+  color: var(--ink-soft);
+}
+.numbers .missing {
+  text-align: left;
+}
+.numbers.wide {
+  width: 100%;
+  margin-top: 1.5rem;
+}
+.numbers.wide th:first-child,
+.numbers.wide td.state-cell {
+  text-align: left;
+}
+.numbers.wide tbody th a {
+  text-decoration: none;
+  font-weight: 700;
+}
+.numbers.wide tbody th a:hover {
+  text-decoration: underline;
+}
+.state-cell .mark {
+  vertical-align: -0.15em;
+}
+
+/* Ce a spus modelul */
+.notes dl {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 66ch);
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+}
+.notes dt {
+  color: var(--ink-soft);
+}
+.notes dd {
+  margin: 0;
+}
+.meta {
+  margin: 1rem 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.rejected {
+  margin: 0.75rem 0 0;
+  padding-left: 1.5rem;
+  max-width: 80ch;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.rejected li + li {
+  margin-top: 0.4rem;
+}
+.indexes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.indexes li {
+  display: grid;
+  gap: 0.1rem;
+}
+.indexes code {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.indexes .good {
+  color: var(--yes);
+  font-size: 0.85rem;
+}
+.indexes .bad {
+  color: var(--no);
+  font-size: 0.85rem;
+}
+
+/* Rezumatul */
+.summary h1 {
+  font-size: 2rem;
+}
+.lead {
+  font-size: 1.15rem;
+  max-width: 64ch;
+  margin: 0.75rem 0 0;
+}
+
+/* Rularea pornită din pagină */
+.job {
+  background: var(--sheet);
+  border-left: 4px solid var(--new);
+  padding: 0.9rem 1.25rem;
+  margin-bottom: 2rem;
+}
+.job.done {
+  border-left-color: var(--yes);
+}
+.job.failed {
+  border-left-color: var(--no);
+}
+.job-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.5rem;
+}
+.job-title span {
+  color: var(--ink-soft);
+}
+.job-log {
+  margin: 0 0 0.5rem;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  white-space: pre; /* tabelele scrise de pandas rămân întregi; se derulează în lateral */
+  max-height: 12rem;
+  overflow: auto;
+  color: var(--ink-soft);
+}
+
+.error {
+  color: var(--no);
+  font-weight: 700;
+}
+
+.down {
+  max-width: 44rem;
+  margin: 15vh auto;
+  padding: 0 1.5rem;
+}
+
+@media (max-width: 960px) {
+  .app {
+    display: block;
+  }
+  .side {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .main {
+    padding: 1.5rem 1.25rem 3rem;
+  }
+  .q-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .q-num {
+    font-size: 2.5rem;
+  }
+  .actions {
+    max-width: none;
+    margin-top: 1rem;
+  }
+  .bars {
+    grid-template-columns: 9rem minmax(0, 1fr) 5rem;
+  }
+  .notes dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sheet td {
+    font-size: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+}
