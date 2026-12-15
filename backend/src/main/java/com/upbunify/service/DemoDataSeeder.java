@@ -130,7 +130,8 @@ public class DemoDataSeeder implements ApplicationRunner {
         Account ana = student("ana_popescu", "Ana Popescu", "stud.acs.upb.ro");
         Account andrei = student("andrei_ionescu", "Andrei Ionescu", "stud.acs.upb.ro");
         Account vlad = student("vlad_stan", "Vlad Stan", "stud.acs.upb.ro");
-        Account maria = student("maria_dumitru", "Maria Dumitru", "stud.etti.upb.ro");
+        // lsac e un club ACS (îl creează Vlad), deci doar studenții ACS scriu și votează acolo.
+        Account maria = student("maria_dumitru", "Maria Dumitru", "stud.acs.upb.ro");
 
         community("acs_an2", "ACS · Anul 2", "Teme, examene și orar pentru anul 2 la Automatică și Calculatoare.", CommunityKind.YEAR, ana, c -> {
             Post timetable = post(c, vlad, "Orarul pentru semestrul 2 e pe site-ul facultății",
@@ -171,7 +172,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             Post events = post(c, vlad, "Merge cineva la evenimentele LSAC săptămâna asta?",
                     "Aș vrea să mă implic ca voluntar, dar nu știu pe nimeni de acolo. Dacă mergeți, ne putem vedea înainte.",
                     ana, maria);
-            Comment question = comment(events, maria, "Pot veni și studenții de la ETTI?", null, vlad);
+            Comment question = comment(events, maria, "Pot veni și cei din anul 1?", null, vlad);
             comment(events, vlad, "Din ce știu eu, da, evenimentele sunt deschise tuturor.", question, maria);
         });
     }
