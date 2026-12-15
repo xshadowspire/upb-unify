@@ -121,6 +121,10 @@ x AS MATERIALIZED (
 INSERT INTO community_follows (community_id, account_id, created_at)
 SELECT s.id, x.account, x.created FROM x JOIN s_idx s USING (rn)
 ON CONFLICT DO NOTHING""", {}),
+    # O comunitate din 50 rămâne fără urmăritori (nouă sau părăsită, cu unfollow): fără cazul ăsta, o variantă care
+    # întoarce NULL în loc de 0 urmăritori trece verificarea rândurilor. Fără random(), deci postările nu se schimbă.
+    ("empty communities", """
+DELETE FROM community_follows f USING s_idx s WHERE s.id = f.community_id AND mod(s.rn, 50) = 0""", {}),
     ("posts", f"""
 WITH n AS (SELECT count(*) AS n FROM s_idx),
 x AS MATERIALIZED (
@@ -220,21 +224,6 @@ x AS MATERIALIZED (
 INSERT INTO comment_votes (account_id, comment_id, vote_type)
 SELECT a.id, c.id, x.vote FROM x JOIN c_idx c USING (rn) {member('c')}
 ON CONFLICT DO NOTHING""", {}),
-    # Fără NEW_ANNOUNCEMENT: un anunț ajunge la toată facultatea, deci la 1 milion de postări ar fi sute de milioane de rânduri.
-    ("notifications", """
-INSERT INTO notifications (recipient_id, type, actor_id, post_id, comment_id, read_at, created_at)
-SELECT recipient, type, actor, post_id, comment_id, CASE WHEN random() < 0.7 THEN created + interval '1 hour' END, created
-FROM (
-    SELECT p.author_id AS recipient, 'POST_COMMENT' AS type, c.author_id AS actor, c.post_id, c.id AS comment_id,
-           c.created_at AS created
-    FROM comments c JOIN posts p ON p.id = c.post_id
-    WHERE c.parent_comment_id IS NULL AND p.author_id <> c.author_id
-    UNION ALL
-    SELECT parent.author_id, 'COMMENT_REPLY', c.author_id, c.post_id, c.id, c.created_at
-    FROM comments c JOIN comments parent ON parent.id = c.parent_comment_id
-    WHERE parent.author_id <> c.author_id
-) n
-ORDER BY created, comment_id""", {}),
     ("attachments", """
 WITH p AS MATERIALIZED (
     SELECT id, author_id, created_at, CASE WHEN random() < 0.4 THEN 2 ELSE 1 END AS files
@@ -280,6 +269,34 @@ SELECT faculty_id, id, 1, %(t0)s::timestamptz - interval '30 days'
 FROM (SELECT faculty_id, id, row_number() OVER (PARTITION BY faculty_id ORDER BY id) AS k
       FROM accounts WHERE faculty_id IS NOT NULL AND NOT deleted) a
 WHERE k <= 2""", {}),
+    # Toate tipurile pe care le creează aplicația, ca interogările de test să vadă și notificările fără comentariu sau
+    # fără postare. Fără NEW_ANNOUNCEMENT: un anunț ajunge la toată facultatea, deci la 1 milion de postări ar fi sute
+    # de milioane de rânduri. Numirea ca moderator rămâne necitită. Pasul vine după moderare și numiri, de care are
+    # nevoie; ordinea după created dă id-uri crescătoare în timp, ca în aplicație.
+    ("notifications", """
+INSERT INTO notifications (recipient_id, type, actor_id, post_id, comment_id, faculty_id, moderation_action_id,
+                           read_at, created_at)
+SELECT recipient, type, actor, post_id, comment_id, faculty_id, action_id,
+       CASE WHEN type <> 'MOD_APPOINTED' AND random() < 0.7 THEN created + interval '1 hour' END, created
+FROM (
+    SELECT p.author_id AS recipient, 'POST_COMMENT' AS type, c.author_id AS actor, c.post_id, c.id AS comment_id,
+           NULL::smallint AS faculty_id, NULL::bigint AS action_id, c.created_at AS created
+    FROM comments c JOIN posts p ON p.id = c.post_id
+    WHERE c.parent_comment_id IS NULL AND p.author_id <> c.author_id
+    UNION ALL
+    SELECT parent.author_id, 'COMMENT_REPLY', c.author_id, c.post_id, c.id, NULL, NULL, c.created_at
+    FROM comments c JOIN comments parent ON parent.id = c.parent_comment_id
+    WHERE parent.author_id <> c.author_id
+    UNION ALL
+    SELECT account_id, 'MOD_APPOINTED', appointed_by, NULL, NULL, faculty_id, NULL, created_at
+    FROM faculty_moderators
+    UNION ALL
+    -- Moderatorul rămâne anonim (fără actor); la un comentariu, post_id e postarea lui, pentru link.
+    SELECT coalesce(p.author_id, c.author_id), 'CONTENT_MODERATED', NULL, coalesce(m.post_id, c.post_id), m.comment_id,
+           NULL, m.id, m.created_at
+    FROM moderation_actions m LEFT JOIN posts p ON p.id = m.post_id LEFT JOIN comments c ON c.id = m.comment_id
+) n
+ORDER BY created, comment_id, recipient, post_id""", {}),
     # O comunitate din cinci are fixate cele mai noi 2 postări publice.
     ("pins", """
 UPDATE posts p SET pinned_at = p.created_at + interval '1 hour'
@@ -290,7 +307,9 @@ WHERE r.id = p.id AND r.k <= 2 AND mod(hashtext(s.name), 5) = 0""", {}),
     ("post counts", """
 UPDATE subreddits s SET post_count = (SELECT count(*) FROM posts p
                                       WHERE p.subreddit_id = s.id AND p.deleted_at IS NULL AND p.status = 'PUBLISHED')""", {}),
-    ("analyze", "ANALYZE", {}),
+    # Pe lângă statistici, VACUUM marchează paginile ca vizibile: fiecare bază pornește în aceeași stare, nu în funcție
+    # de când ajunge autovacuum la ea (o interogare de test a durat 17 ms înainte și 4 ms după, pe aceleași date).
+    ("vacuum analyze", "VACUUM ANALYZE", {}),
 ]
 
 CHECKS = {
@@ -321,6 +340,10 @@ SELECT NOT EXISTS (
 SELECT (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM c.created_at - p.created_at))
         FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.parent_comment_id IS NULL) < 86400
    AND (SELECT max(created_at) FROM comments) <= '{T0}'""",
+    # Cazurile rare de care depinde verificarea rândurilor din measure.py.
+    "există comunități fără urmăritori și toate cele 4 tipuri de notificări": """
+SELECT EXISTS (SELECT 1 FROM subreddits s WHERE NOT EXISTS (SELECT 1 FROM community_follows f WHERE f.community_id = s.id))
+   AND (SELECT count(DISTINCT type) FROM notifications) = 4""",
 }
 
 TABLES = ["accounts", "subreddits", "community_follows", "posts", "post_votes", "comments", "comment_votes",
@@ -358,17 +381,17 @@ def main():
         conn.commit()
         print(f"{db}: schema din {len(migrations)} migrări")
 
+        # Fiecare pas se salvează singur: VACUUM, ultimul pas, nu poate rula într-o tranzacție.
+        conn.autocommit = True
         conn.execute("SET TIME ZONE 'UTC'")
         conn.execute("SELECT setseed(0.42)")
-        conn.commit()
         for name, statement, extra in STEPS:
             step = {**params, **extra}
             if "share" in extra:
                 step["replies"] = int(posts * extra["share"])
             start = time.perf_counter()
             cursor = conn.execute(statement, step if "%(" in statement else None)
-            conn.commit()
-            rows = f"{cursor.rowcount:>10,}" if cursor.rowcount >= 0 else " " * 10
+            rows =f"{cursor.rowcount:>10,}" if cursor.rowcount >= 0 else " " * 10
             print(f"  {name:<22}{rows} rânduri  {time.perf_counter() - start:6.1f} s")
 
         print("Verificări:")

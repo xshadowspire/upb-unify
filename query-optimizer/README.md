@@ -8,8 +8,12 @@ Pașii:
 
 1. **Generatorul de date sintetice** (`generate.py`): gata.
 2. **Setul de interogări de test** (`queries/`): gata.
-3. **Modulul LLM** (`optimize.py`, cu Ollama): în lucru.
-4. Compararea timpilor, validarea rezultatelor cu pandas și interfața: urmează.
+3. **Modulul LLM** (`optimize.py`, cu Ollama): gata.
+4. **Măsurarea** (`measure.py`): compararea timpilor și validarea rezultatelor cu pandas: gata.
+5. Interfața: urmează.
+
+Cifrele pentru lucrare se măsoară la final, după ce schema și interogările aplicației nu se mai schimbă; până
+atunci, rulările de pe bazele de 10 000 și 100 000 de postări verifică doar unealta.
 
 ## Pornire
 
@@ -56,6 +60,11 @@ Datele seamănă cu un forum real:
   după `T0` nu există încă, deci postările din ultimele zile au mai puține comentarii;
 - 10% dintre postări sunt materiale; cam 60% au un fișier, restul două;
 - ~1,5% dintre postări sunt ascunse sau scoase de moderatori, iar ~2% sunt șterse.
+
+Datele au și cazurile rare pe care le creează aplicația, pentru că verificarea rândurilor din `measure.py` vede o
+greșeală doar dacă datele o scot la iveală: o comunitate din 50 n-are urmăritori, iar notificările au toate tipurile
+în afară de anunțuri (și cele fără comentariu: numirea ca moderator, moderarea unei postări). O verificare a
+generatorului se asigură că aceste cazuri există.
 
 **Același `--posts` dă aceleași date:** seed-ul e fix, id-urile vin din numărul rândului, iar „acum” e fixat la
 1 decembrie 2026 (`T0`). La final se afișează amprenta postărilor; două rulări trebuie să dea aceeași valoare.
@@ -110,5 +119,32 @@ docker exec upb-unify-ollama ollama pull qwen2.5-coder:7b    # o singură dată,
 .venv\Scripts\python optimize.py --posts 100000              # sau doar unele: ... 08_home_feed_hot_faculty
 ```
 
-Pe GTX 1060 (6 GB) modelul răspunde în ~1 minut pe interogare. Containerul cere placa NVIDIA; pe un calculator fără
-ea, Ollama rulează nativ.
+Pe GTX 1060 (6 GB) modelul răspunde în 25–50 s pe interogare. Răspunsul e limitat la 1024 de tokeni (un răspuns
+bun are 300–500); o interogare fără răspuns valid rămâne fără fișier, iar rularea trece mai departe. Containerul
+cere placa NVIDIA; pe un calculator fără ea, Ollama rulează nativ.
+
+## Măsurarea
+
+`measure.py` ia fiecare propunere din `suggestions/` și o măsoară pe baza aleasă:
+
+- rândurile variantei se compară cu pandas cu ale originalului: aceleași coloane, aceleași valori, în aceeași
+  ordine. O variantă care dă alte rânduri e respinsă, oricât de rapidă ar fi. Verificarea e un test pe datele de
+  test, nu o demonstrație că cele două interogări sunt echivalente: prinde doar ce scot la iveală datele;
+- timpul (mediana a 5 rulări, planificare plus execuție, din `EXPLAIN ANALYZE`) se măsoară pentru original și
+  variantă, fără și cu indecșii propuși. Așa se vede separat cât ajută rescrierea și cât ajută indecșii;
+- interogările rulează în tranzacții read-only, cu limită de 60 s; indecșii se creează doar pe durata măsurării
+  și se șterg după, iar scriptul verifică la final că n-a rămas niciunul;
+- o propunere făcută pentru altă versiune a fișierului din `queries/` nu se măsoară: trebuie rulat din nou
+  `optimize.py` pentru ea.
+
+```powershell
+.venv\Scripts\python measure.py --posts 100000
+```
+
+Rezultatul e tabelul `results/measure-<postări>.csv`: o linie pe interogare, cu timpii în ms, `rows_match`,
+`speedup` (originalul împărțit la cea mai rapidă formă care dă aceleași rânduri) și `noise`, împrăștierea celor 5
+rulări ale originalului, (max − min) / mediană. Un câștig mai mic decât `noise` nu e un câștig.
+
+La testul din 15 decembrie, pe 100 000 de postări, modelul a dat 11 variante valide, dar 6 dintre ele întorceau alte
+rânduri: niciun rând (07, 08, 09), `NULL` în loc de 0 (06 la voturi, 11 la urmăritori) sau notificările fără
+comentariu pierdute (01: 346 în loc de 352). Singurul câștig clar a venit dintr-un index (de 3–4 ori la 04, după rulare); restul sunt în zgomot.

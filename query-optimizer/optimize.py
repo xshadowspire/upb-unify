@@ -151,11 +151,14 @@ def main():
             # pe schema asta. Indexul se creează într-o tranzacție anulată, deci baza rămâne neschimbată.
             sql = single(answer["optimized_sql"], QUERY)
             sql_error = error_of(check, "EXPLAIN " + sql) if sql else "not a single SELECT statement"
-            index_errors = [error_of(check, index) if single(index, INDEX) else "not a single CREATE INDEX statement"
-                            for index in answer["indexes"]]
+            # CONCURRENTLY nu poate rula într-o tranzacție; pentru verificare contează doar restul instrucțiunii.
+            index_errors = [error_of(check, re.sub(r"(?i)\s+CONCURRENTLY\b", "", index)) if single(index, INDEX)
+                            else "not a single CREATE INDEX statement" for index in answer["indexes"]]
 
-            result = {"query": path.stem, "database": f"upb_unify_test_{args.posts}", "model": MODEL,
-                      "seconds": round(seconds, 1), **answer, "sql_error": sql_error, "index_errors": index_errors}
+            # original_sql: measure.py refuză propunerea dacă fișierul interogării s-a schimbat între timp.
+            result = {"query": path.stem, "original_sql": query, "database": f"upb_unify_test_{args.posts}",
+                      "model": MODEL, "seconds": round(seconds, 1), **answer, "sql_error": sql_error,
+                      "index_errors": index_errors}
             (out / f"{path.stem}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
             valid = sum(error is None for error in index_errors)
             print(f"{path.stem}: {seconds:5.1f} s, SQL {'valid' if sql_error is None else 'INVALID'}, "
