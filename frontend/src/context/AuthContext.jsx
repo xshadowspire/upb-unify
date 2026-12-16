@@ -65,6 +65,20 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
+  // Back on the tab, the profile is read again, so a suspension, its lift or a new moderator role shows without a reload.
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === "visible" && hasSession()) {
+        authApi
+          .me()
+          .then(setUser)
+          .catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
+
   // The server refused the refresh token, or another tab logged out: this tab is logged out too.
   useEffect(() => {
     const ended = () => setUser(null);

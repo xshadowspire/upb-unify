@@ -279,7 +279,8 @@ req GET /notifications/unread-count "$T"; expect "  none unread" "$(num count)" 
 req POST /notifications/read "$T" '{"all":true}'; check "mark all read" 204
 
 echo "== Reports"
-# Fără cont de moderator: ascunderea la 10 rapoarte, Hide / Remove / Restore, coada /mod, Păstrează și jurnalul le acoperă ReportIT.
+# Fără cont de moderator: ascunderea la 10 rapoarte, Hide / Remove / Restore, coada /mod, Păstrează și jurnalul le acoperă ReportIT;
+# suspendarea și Audit-ul (fără cont de admin aici) le acoperă AdminIT.
 req POST /reports "" "{\"targetType\":\"POST\",\"targetId\":\"$P1\",\"reason\":\"SPAM\"}"; check "report without login" 401
 req POST /reports "$T" "{\"targetType\":\"POST\",\"targetId\":\"$P1\",\"reason\":\"SPAM\"}"; check "report your own post" 400
 req POST /reports "$TV" "{\"targetType\":\"POST\",\"targetId\":\"$P1\"}"; check "report without a reason" 400
@@ -309,6 +310,11 @@ req GET /auth/me "$TE"; expect "  profile: role USER, moderator of nothing" "$(f
 req GET /admin/moderators "$TE"; check "student opens the moderator list" 403
 req PUT "/admin/faculties/ACS/moderators/$E" "$TE"; check "student appoints a moderator" 403
 req GET /admin/moderators ""; check "moderator list without login" 401
+req GET "/admin/users?q=smoke" "$TE"; check "student searches the accounts" 403
+req POST "/admin/users/$E/suspend" "$TE" '{"days":1,"reason":"smoke"}'; check "student suspends an account" 403
+req GET /admin/audit "$TE"; check "student opens the audit" 403
+req GET /admin/users ""; check "account search without login" 401
+req GET /auth/me "$TE"; expect "  not suspended" "$(grep -c '"suspendedUntil":null' "$W/b.json")" "1"
 req DELETE /auth/me "$TE" "{\"password\":\"$EP\"}"; check "delete the ETTI student" 204
 
 echo "== Deleting"

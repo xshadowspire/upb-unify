@@ -281,7 +281,7 @@ flowchart TD
 - Click pe o notificare o marchează ca citită și te duce la țintă (cu scroll la comentariu, dacă e cazul). Există și „Marchează toate ca citite”.
 - Moderatorii **nu** primesc o notificare pentru fiecare raport. Văd un badge cu numărul de rapoarte deschise lângă link-ul „Moderare”.
 
-✅ Blocul 1 al Fazei 4: `POST_COMMENT`, `COMMENT_REPLY`, `NEW_ANNOUNCEMENT` și `MOD_APPOINTED`, cu textele în engleză, ca restul interfeței. Anunțul ajunge doar la conturile cu email verificat. ✅ Blocul 2: `CONTENT_MODERATED`, pentru ascundere, scoatere și restaurare, cu motivul și fără numele moderatorului (la ascunderea automată, motivul e „Reported by 10 students”). ✅ Blocul 3: `REPORT_RESOLVED` ajunge la raportor la orice decizie care îi închide raportul (din coadă sau din pagina postării), fără decizie și fără numele moderatorului. Badge-ul cu rapoartele deschise lângă „Moderare” n-a intrat: coada se deschide din meniul contului. `ACCOUNT_SUSPENDED` vine cu panoul de admin (blocul 4).
+✅ Blocul 1 al Fazei 4: `POST_COMMENT`, `COMMENT_REPLY`, `NEW_ANNOUNCEMENT` și `MOD_APPOINTED`, cu textele în engleză, ca restul interfeței. Anunțul ajunge doar la conturile cu email verificat. ✅ Blocul 2: `CONTENT_MODERATED`, pentru ascundere, scoatere și restaurare, cu motivul și fără numele moderatorului (la ascunderea automată, motivul e „Reported by 10 students”). ✅ Blocul 3: `REPORT_RESOLVED` ajunge la raportor la orice decizie care îi închide raportul (din coadă sau din pagina postării), fără decizie și fără numele moderatorului. Badge-ul cu rapoartele deschise lângă „Moderare” n-a intrat: coada se deschide din meniul contului. ✅ Blocul 4: `ACCOUNT_SUSPENDED`, cu data de sfârșit (sau „permanently”) și motivul, fără numele adminului.
 
 ---
 
@@ -326,6 +326,8 @@ Acțiunile rapide (Fixează, Ascunde, Șterge) sunt disponibile și direct din m
 | **Moderatori** | Alegi facultatea → cauți un utilizator (doar din acea facultate) → Numește. Revocarea se face din aceeași listă. Ambele acțiuni intră în audit |
 | **Utilizatori** | Căutare după username sau email → profil cu statusul contului → Suspendă (1 / 7 / 30 de zile / permanent + motiv) sau Ridică suspendarea. Admin-ul poate schimba și facultatea, de exemplu la un transfer |
 | **Audit** | Jurnal global, cu filtre pe actor, acțiune, facultate și interval |
+
+✅ Blocul 4 al Fazei 4, în trei tab-uri: Moderators (`/admin`), Users (`/admin/users`) și Audit (`/admin/audit`). Căutarea arată cel mult 20 de conturi (fără text, cele mai noi), cu facultatea, rolul, facultățile moderate și suspendarea. Un cont suspendat se loghează și citește, dar nu postează, nu comentează, nu votează, nu raportează, nu-și editează postările și, dacă e moderator, nu decide în coadă (o vede, cu un mesaj). Își poate șterge postările, comentariile și comunitatea goală, dar nu și contul până la sfârșitul suspendării: ștergerea i-ar elibera emailul pentru un cont nou. Sesiunile lui rămân, iar un banner îi spune până când; profilul se recitește când revine pe tab. O suspendare nouă o înlocuiește pe cea veche; ridicarea ei nu trimite notificare. Numirile, scoaterile de moderatori, suspendările și ridicările lor apar doar în Audit, nu și în jurnalul `/mod` al facultății. Nu au intrat: tab-ul Facultăți (editarea facultăților și a domeniilor, tăiată pe 9 decembrie) și schimbarea facultății la un transfer.
 
 ---
 

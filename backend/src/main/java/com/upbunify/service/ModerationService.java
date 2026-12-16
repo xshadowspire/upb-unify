@@ -34,7 +34,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -94,6 +97,7 @@ public class ModerationService {
     public void report(ReportRequest request, String username) {
         Long hidden = transactionTemplate.execute(status -> {
             Account reporter = account(username);
+            permissionService.requireActive(reporter);
             Moderatable target = lockTarget(request.targetType(), request.targetId());
             if (target.isDeleted() || !target.isPublished()) {
                 throw new IllegalArgumentException("This " + noun(target) + " is no longer public, so it cannot be reported");
@@ -137,6 +141,7 @@ public class ModerationService {
         }
         Decision decision = transactionTemplate.execute(status -> {
             Account moderator = account(username);
+            permissionService.requireActive(moderator);
             Moderatable target = lockTarget(type, id);
             if (!permissionService.canModerate(moderator, target.community())) {
                 throw new ForbiddenException("Only the faculty's moderators and the admin can moderate here");
@@ -149,6 +154,7 @@ public class ModerationService {
                 case HIDE, DISMISS -> from == ContentStatus.PUBLISHED;
                 case REMOVE -> from != ContentStatus.REMOVED;
                 case RESTORE -> from == ContentStatus.HIDDEN;
+                default -> false; // acțiunile adminului pe conturi nu ajung aici (regex-ul din controller)
             };
             if (!allowed) {
                 throw new IllegalArgumentException("Cannot " + lower(action) + " a " + noun(target) + " that is " + lower(from));
@@ -191,8 +197,35 @@ public class ModerationService {
     @Transactional(readOnly = true)
     public PageResponse<LogEntry> log(String facultyCode, Long cursor, String username) {
         Faculty faculty = moderatedFaculty(facultyCode, username);
-        List<ModerationAction> found = moderationActionRepository.findLog(
-                faculty.getId(), cursor == null ? Long.MAX_VALUE : cursor, PageRequest.of(0, LOG_PAGE_SIZE + 1));
+        return page(moderationActionRepository.findLog(
+                faculty.getId(), cursor == null ? Long.MAX_VALUE : cursor, PageRequest.of(0, LOG_PAGE_SIZE + 1)));
+    }
+
+    /**
+     * /admin → Audit (userflow §9): tot jurnalul, și acțiunile adminului pe conturi, cu filtre opționale pe actor,
+     * acțiune, facultate și interval de zile (inclusiv, ora României). Doar pentru admin.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<LogEntry> audit(String actor, ModerationActionType action, String facultyCode,
+                                        LocalDate from, LocalDate to, Long cursor, String username) {
+        permissionService.requireAdmin(account(username));
+        Short facultyId = facultyCode == null || facultyCode.isBlank() ? null
+                : facultyRepository.findByCodeIgnoreCase(facultyCode)
+                        .orElseThrow(() -> new ResourceNotFoundException("Faculty not found: " + facultyCode)).getId();
+        return page(moderationActionRepository.findAudit(
+                actor == null || actor.isBlank() ? null : actor.strip().toLowerCase(Locale.ROOT),
+                action,
+                facultyId,
+                from == null ? Instant.EPOCH : from.atStartOfDay(ROMANIA).toInstant(),
+                to == null ? Account.PERMANENT : to.plusDays(1).atStartOfDay(ROMANIA).toInstant(),
+                cursor == null ? Long.MAX_VALUE : cursor,
+                PageRequest.of(0, LOG_PAGE_SIZE + 1)));
+    }
+
+    private static final ZoneId ROMANIA = ZoneId.of("Europe/Bucharest");
+
+    /** Primește LOG_PAGE_SIZE + 1 rânduri: dacă a venit și ultimul, mai există o pagină după. */
+    private static PageResponse<LogEntry> page(List<ModerationAction> found) {
         String nextCursor = null;
         if (found.size() > LOG_PAGE_SIZE) {
             found = found.subList(0, LOG_PAGE_SIZE);
@@ -217,6 +250,7 @@ public class ModerationService {
             case HIDE -> ContentStatus.HIDDEN;
             case REMOVE -> ContentStatus.REMOVED;
             case RESTORE, DISMISS -> ContentStatus.PUBLISHED;
+            default -> throw new IllegalArgumentException("Not a decision on content: " + action);
         });
         if (target instanceof Post post) {
             // O postare pe care n-o mai vede nimeni nu ține ocupat unul din cele 3 locuri fixate; restore n-o refixează.

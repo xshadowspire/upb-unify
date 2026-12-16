@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLDelete;
 
 import java.time.Instant;
@@ -21,6 +22,8 @@ import java.util.List;
 // studentul să-și poată face din nou cont. "deleted-<id>" nu trece de validarea de la înregistrare,
 // deci nu se poate ciocni cu un cont real.
 @SQLDelete(sql = "UPDATE accounts SET deleted = true, username = 'deleted-' || id, email = 'deleted-' || id WHERE id = ?")
+// UPDATE scrie doar coloanele schimbate: o salvare de profil simultană cu o suspendare n-o mai poate anula.
+@DynamicUpdate
 public class Account {
 
     @Id
@@ -60,7 +63,18 @@ public class Account {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
-    
+
+    /** Până când e suspendat (V16): citește, dar nu postează, comentează, votează, raportează sau moderează. */
+    @Column(name = "suspended_until")
+    private Instant suspendedUntil;
+
+    /** Data unei suspendări permanente. */
+    public static final Instant PERMANENT = Instant.parse("9999-12-31T00:00:00Z");
+
+    public boolean isSuspended() {
+        return suspendedUntil != null && suspendedUntil.isAfter(Instant.now());
+    }
+
     public Account(String username, String email, String password) {
         this.username = username;
         this.email = email;

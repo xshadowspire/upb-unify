@@ -51,6 +51,15 @@ describe("describeNotification", () => {
     });
   });
 
+  it("tells a suspended student until when and why", () => {
+    const suspended = { id: 4, type: "ACCOUNT_SUSPENDED", until: "9999-12-31T00:00:00Z", reason: "Spam" };
+    expect(describeNotification(suspended)).toEqual({
+      text: "An admin suspended your account permanently. Reason: Spam",
+      to: "/notifications",
+    });
+    expect(describeNotification({ ...suspended, until: "2026-12-23T16:30:00Z" }).text).toMatch(/^An admin suspended your account until .*2026/);
+  });
+
   it("still shows a type it does not know yet", () => {
     expect(describeNotification({ id: 3, type: "SOMETHING_NEW" }).to).toBe("/notifications");
   });

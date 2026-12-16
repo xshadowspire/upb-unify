@@ -9,5 +9,7 @@ public enum NotificationType {
     /** Un moderator (sau ascunderea automată, după rapoarte) a ascuns, scos sau restaurat conținutul autorului. */
     CONTENT_MODERATED,
     /** Un moderator a închis raportul: raportorul află doar că s-a uitat cineva, nu ce a decis. */
-    REPORT_RESOLVED
+    REPORT_RESOLVED,
+    /** Adminul a suspendat contul: motivul și data de sfârșit vin din acțiunea din jurnal. */
+    ACCOUNT_SUSPENDED
 }

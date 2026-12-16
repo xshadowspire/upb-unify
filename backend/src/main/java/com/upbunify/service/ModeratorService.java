@@ -5,9 +5,12 @@ import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.model.Account;
 import com.upbunify.model.Faculty;
 import com.upbunify.model.FacultyModerator;
+import com.upbunify.model.ModerationAction;
+import com.upbunify.model.ModerationActionType;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.FacultyModeratorRepository;
 import com.upbunify.repository.FacultyRepository;
+import com.upbunify.repository.ModerationActionRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +27,7 @@ public class ModeratorService {
     private static final Logger LOGGER = LoggerFactory.getLogger(ModeratorService.class);
 
     private final FacultyModeratorRepository facultyModeratorRepository;
+    private final ModerationActionRepository moderationActionRepository;
     private final FacultyRepository facultyRepository;
     private final AccountRepository accountRepository;
     private final AuthenticationService authenticationService;
@@ -45,6 +49,8 @@ public class ModeratorService {
                 .orElseThrow(() -> new ResourceNotFoundException("No account named " + username));
         if (!facultyModeratorRepository.existsByFaculty_IdAndAccount_Id(faculty.getId(), account.getId())) {
             facultyModeratorRepository.save(new FacultyModerator(faculty, account, admin));
+            moderationActionRepository.save(
+                    new ModerationAction(admin, ModerationActionType.APPOINT_MOD, account, faculty, null, null));
             notificationService.moderatorAppointed(faculty, account, admin);
             LOGGER.info("{} is now a moderator of {}", account.getUsername(), faculty.getCode());
         }
@@ -52,10 +58,12 @@ public class ModeratorService {
 
     @Transactional
     public void remove(String facultyCode, String username) {
-        requireAdmin();
+        Account admin = requireAdmin();
         Faculty faculty = findFaculty(facultyCode);
         accountRepository.findByUsernameIgnoreCase(username).ifPresent(account -> {
             if (facultyModeratorRepository.deleteByFacultyIdAndAccountId(faculty.getId(), account.getId()) > 0) {
+                moderationActionRepository.save(
+                        new ModerationAction(admin, ModerationActionType.REVOKE_MOD, account, faculty, null, null));
                 LOGGER.info("{} is no longer a moderator of {}", account.getUsername(), faculty.getCode());
             }
         });

@@ -124,7 +124,11 @@ public class CommentService {
     // Fără @Transactional: autorul se verifică înaintea AI-ului (un străin nu consumă apeluri AI), iar
     // comentariul se recitește în tranzacția de scriere, după cenzură.
     public CommentResponse updateComment(UUID commentId, UpdateCommentRequest request) {
-        transactionTemplate.executeWithoutResult(status -> findOwnComment(commentId, requireCurrentAccount()));
+        transactionTemplate.executeWithoutResult(status -> {
+            Account account = requireCurrentAccount();
+            permissionService.requireActive(account);
+            findOwnComment(commentId, account);
+        });
         String censoredContent = censoredComment(request.content());
 
         return transactionTemplate.execute(status -> {

@@ -388,7 +388,9 @@ public class PostService {
     public Post setPinned(UUID id, boolean pinned, String currentUsername) {
         Post post = postRepository.findByIdWithAuthorAndSubreddit(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Post not found: " + id));
-        if (!permissionService.canModerate(accountRepository.findByUsername(currentUsername).orElse(null), post.getSubreddit())) {
+        Account moderator = accountRepository.findByUsername(currentUsername).orElse(null);
+        permissionService.requireActive(moderator);
+        if (!permissionService.canModerate(moderator, post.getSubreddit())) {
             throw new ForbiddenException("Only the faculty's moderators and the admin can pin posts here");
         }
         if (!pinned) {
@@ -411,7 +413,8 @@ public class PostService {
     // Fără @Transactional, ca createPost: autorul se verifică într-o citire scurtă (înaintea AI-ului, ca un străin
     // să nu consume apeluri AI), cenzura rulează fără conexiune ocupată, iar scrierea are tranzacția ei.
     public Post updatePost(UUID id, UpdatePostRequest request, String currentUsername) {
-        findOwnPost(id, currentUsername);
+        // Un cont suspendat nu-și mai editează postările; ștergerea rămâne voie.
+        permissionService.requireActive(findOwnPost(id, currentUsername).getAuthor());
         String newTitle = request.getTitle() == null ? null : censoredTitle(request.getTitle());
         String newContent = request.getContent() == null ? null : censoredContent(request.getContent());
 

@@ -8,7 +8,7 @@ import useTitle from "../components/useTitle";
 import { useAuth } from "../context/AuthContext";
 import NotFound from "./NotFound";
 import { KIND_LABELS } from "../utils/communities";
-import { canModerate, canParticipate } from "../utils/permissions";
+import { canModerate, canParticipate, isSuspended } from "../utils/permissions";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
 
@@ -130,9 +130,13 @@ export default function Community() {
     }
   }
 
-  // The creator edits their community; a moderator of its faculty (or the admin) may too.
+  // The creator edits their community; a moderator of its faculty (or the admin) may too. A suspended creator may
+  // still delete it, like their posts, but not edit it.
   const owned = Boolean(user && community?.creator === user.username);
-  const manages = owned || canModerate(user, community?.faculty);
+  const manages = (owned && !isSuspended(user)) || canModerate(user, community?.faculty);
+  // Only an empty community can go: the API refuses while any post points at it,
+  // and a faculty's main community never goes, since the others sit under it.
+  const removable = (owned || manages) && community?.postCount === 0 && community?.kind !== "FACULTY";
   const member = canParticipate(user, community?.faculty);
 
   const back = (
@@ -215,20 +219,16 @@ export default function Community() {
                 </Link>
               )}
               {manages && (
-                <>
-                  <button className="btn btn-ghost" type="button" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
-                    <Pencil {...small} />
-                    Edit
-                  </button>
-                  {/* Only an empty community can go: the API refuses while any post points at it,
-                      and a faculty's main community never goes, since the others sit under it. */}
-                  {community.postCount === 0 && community.kind !== "FACULTY" && (
-                    <button className="btn btn-danger" type="button" onClick={removeCommunity}>
-                      <Trash2 {...small} />
-                      Delete
-                    </button>
-                  )}
-                </>
+                <button className="btn btn-ghost" type="button" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+                  <Pencil {...small} />
+                  Edit
+                </button>
+              )}
+              {removable && (
+                <button className="btn btn-danger" type="button" onClick={removeCommunity}>
+                  <Trash2 {...small} />
+                  Delete
+                </button>
               )}
             </div>
           </div>

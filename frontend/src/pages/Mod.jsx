@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useNavigate, useParams } from "react-router-dom";
-import { Flag, ScrollText } from "lucide-react";
+import { Flag } from "lucide-react";
 import { facultiesApi, moderationApi } from "../api/client";
 import { ModerationButtons } from "../components/Moderation";
+import ModerationLog from "../components/ModerationLog";
 import { Alert, CommunityCode, EmptyState, TimeAgo } from "../components/ui";
 import useTitle from "../components/useTitle";
 import { useAuth } from "../context/AuthContext";
-import { appendPage } from "../utils/feed";
 import { reportSummary } from "../utils/moderation";
-import { isAdmin } from "../utils/permissions";
+import { isAdmin, isSuspended } from "../utils/permissions";
 
 // What the moderator reads after a decision; the reporters always learn that a moderator looked.
 const DONE = {
@@ -18,7 +18,6 @@ const DONE = {
   restore: "Visible again. The author and the reporters were notified.",
 };
 
-const VERBS = { HIDE: "hid", REMOVE: "removed", RESTORE: "restored", DISMISS: "dismissed the reports on" };
 
 // userflow §8.2: a faculty's moderators, and the admin for every faculty, work through its open reports and
 // read what was decided. log picks the tab; the faculty comes from the address.
@@ -86,8 +85,18 @@ export default function Mod({ log = false }) {
         </NavLink>
         <NavLink to={`/mod/${faculty}/log`}>Log</NavLink>
       </nav>
+      {/* The banner above already says until when; here only what it means for a moderator. */}
+      {isSuspended(user) && <p className="mt-4 text-muted">While your account is suspended you can read the reports and the log, but not decide.</p>}
       {/* A new faculty is a new list: an answer for the old one cannot land in it. */}
-      {log ? <ModLog key={faculty} faculty={faculty} /> : <ReportQueue key={faculty} faculty={faculty} />}
+      {log ? (
+        <ModerationLog
+          key={faculty}
+          load={(cursor) => moderationApi.log(faculty, cursor)}
+          empty={`Nothing in the log yet. Every hide, removal, restore and kept report in ${faculty} shows up here.`}
+        />
+      ) : (
+        <ReportQueue key={faculty} faculty={faculty} />
+      )}
     </main>
   );
 }
@@ -138,6 +147,7 @@ function ReportQueue({ faculty }) {
 }
 
 function QueueRow({ item, onDecide }) {
+  const { user } = useAuth();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -204,7 +214,7 @@ function QueueRow({ item, onDecide }) {
         </p>
       </div>
       {problem && <Alert className="mt-3">{problem}</Alert>}
-      <fieldset className="form-actions" disabled={busy}>
+      <fieldset className="form-actions" disabled={busy || isSuspended(user)}>
         <legend className="sr-only">Decide on this {noun}</legend>
         {item.status === "PUBLISHED" && (
           <button className="btn btn-secondary btn-sm" type="button" onClick={() => act("dismiss")}>
@@ -214,80 +224,5 @@ function QueueRow({ item, onDecide }) {
         <ModerationButtons status={item.status} onModerate={act} />
       </fieldset>
     </li>
-  );
-}
-
-function ModLog({ faculty }) {
-  const [items, setItems] = useState(null);
-  const [nextCursor, setNextCursor] = useState(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    moderationApi
-      .log(faculty)
-      .then((page) => {
-        setItems(page.items);
-        setNextCursor(page.nextCursor);
-      })
-      .catch((err) => setError(err.message));
-  }, [faculty]);
-
-  async function loadMore() {
-    setLoadingMore(true);
-    setError("");
-    try {
-      const page = await moderationApi.log(faculty, nextCursor);
-      setItems((current) => appendPage(current, page.items));
-      setNextCursor(page.nextCursor);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoadingMore(false);
-    }
-  }
-
-  return (
-    <>
-      {error && <Alert className="mt-4">{error}</Alert>}
-      {items === null ? (
-        !error && <p className="mt-6 text-muted">Loading…</p>
-      ) : items.length === 0 ? (
-        <div className="mt-6">
-          <EmptyState icon={ScrollText}>
-            Nothing in the log yet. Every hide, removal, restore and kept report in {faculty} shows up here.
-          </EmptyState>
-        </div>
-      ) : (
-        <ol className="panel rows mt-6">
-          {items.map((entry) => (
-            <li key={entry.id} className="px-5 py-3">
-              <p>
-                <strong>{entry.actor ?? "The system"}</strong> {VERBS[entry.action] ?? entry.action.toLowerCase()}{" "}
-                {entry.targetType === "POST" ? "the post" : "a comment on"}{" "}
-                <Link
-                  className="text-link"
-                  to={entry.commentId ? `/post/${entry.postId}#comment-${entry.commentId}` : `/post/${entry.postId}`}
-                >
-                  “{entry.postTitle}”
-                </Link>
-              </p>
-              {entry.reason && <p className="mt-1 text-[15px] text-muted">Reason: {entry.reason}</p>}
-              <div className="meta mt-1">
-                <CommunityCode name={entry.community} />
-                <TimeAgo value={entry.createdAt} />
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-      {nextCursor && (
-        <div className="mt-4 flex justify-center">
-          <button type="button" className="btn btn-secondary" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? "Loading…" : "Load more"}
-          </button>
-        </div>
-      )}
-    </>
   );
 }

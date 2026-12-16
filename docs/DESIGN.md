@@ -624,6 +624,30 @@ Făcut în blocul 3 al Fazei 4, cu textele în engleză (Reports / Log, Keep / H
 
 Când apar foile de avizier, feed-ul primește deasupra o secțiune „Avizier” cu foile, iar compunerea primește tipurile Discuție / Material / Anunț (vezi *Planificate* în Components).
 
+### Panou de admin
+
+Făcut în blocul 4 al Fazei 4, cu trei tab-uri `.segmented` ca la `/mod`: Moderators, Users și Audit. Un cont suspendat are în listă badge-ul `.post-badge-danger` („Suspended until …”), iar el însuși vede pe fiecare pagină un `Alert` sub antet, care îi spune până când. Butoanele de participare îi arată motivul (`participationLock`), ca la o comunitate a altei facultăți.
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ Admin                                                    │
+│ Moderators   Users   Audit                               │
+├──────────────────────────────────────────────────────────┤
+│ [ Username or email                    ] [ Search ]      │
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ Ana Popescu  ana_p                       Suspend     │ │
+│ │ ana.popescu@stud.acs.upb.ro                          │ │
+│ │ ACS · Moderator of ACS · joined 3d ago               │ │
+│ ├──────────────────────────────────────────────────────┤ │
+│ │ How long  [ 7 days ▾ ]                               │ │
+│ │ Reason    [                                      ]   │ │
+│ │                          Cancel   [ Suspend ]        │ │
+│ └──────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────┘
+```
+
+Audit-ul folosește aceeași listă ca jurnalul `/mod` (`ModerationLog`), cu un formular de filtre deasupra: cine, acțiunea, facultatea și intervalul.
+
 ## Ton și text
 
 Interfața e **în engleză** până la i18n; regulile de mai jos se aplică textului englez acum și celui românesc după.

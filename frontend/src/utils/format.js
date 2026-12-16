@@ -17,6 +17,13 @@ export function formatRelative(value) {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
+/** When a suspension ends, inside a sentence: "until 23 Dec 2026, 18:30", or "permanently" (9999-12-31 on the server). */
+export function suspensionLabel(until) {
+  const date = new Date(until);
+  if (date.getUTCFullYear() >= 9999) return "permanently";
+  return `until ${date.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+}
+
 export function initials(name = "") {
   const parts = String(name).trim().split(/[\s_]+/).filter(Boolean);
   if (!parts.length) return "U";

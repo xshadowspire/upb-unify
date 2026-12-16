@@ -96,6 +96,11 @@ public class NotificationService {
         }
     }
 
+    /** În tranzacția suspendării, ca la numire: contul află până când și de ce; adminul rămâne anonim. */
+    public void accountSuspended(ModerationAction action) {
+        notificationRepository.save(Notification.suspended(action));
+    }
+
     /** După commit: autorul află că un moderator (sau ascunderea automată) i-a ascuns, scos sau restaurat conținutul. */
     public void contentModerated(Long actionId) {
         write("moderation " + actionId, () -> {

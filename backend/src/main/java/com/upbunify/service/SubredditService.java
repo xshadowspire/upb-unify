@@ -72,6 +72,7 @@ public class SubredditService {
                     LOGGER.warn("Create subreddit failed: creator not found with username: {}", currentUsername);
                     return new IllegalArgumentException("Creator not found");
                 });
+        permissionService.requireActive(creator);
 
         Subreddit subreddit = new Subreddit();
         subreddit.setName(request.name());
@@ -201,6 +202,10 @@ public class SubredditService {
                 });
 
         boolean creator = subreddit.getCreator() != null && subreddit.getCreator().getId().equals(currentUser.getId());
+        // Ca la postări: un cont suspendat își mai poate șterge comunitatea lui; editarea și moderarea așteaptă.
+        if (!(creator && "delete".equals(action))) {
+            permissionService.requireActive(currentUser);
+        }
         if (!creator && !permissionService.canModerate(currentUser, subreddit)) {
             LOGGER.warn("{} subreddit failed: user {} is neither the creator nor a moderator of {}", action, currentUsername, name);
             throw new ForbiddenException("Only the community creator or a moderator of its faculty can " + action + " it");
