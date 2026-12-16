@@ -10,7 +10,7 @@ import { Alert, CommunityCode, TimeAgo, commentsLabel } from "../components/ui";
 import useTitle from "../components/useTitle";
 import { useAuth } from "../context/AuthContext";
 import NotFound from "./NotFound";
-import { canModerate, canParticipate, participationLock } from "../utils/permissions";
+import { canModerate, canParticipate, isSuspended, participationLock } from "../utils/permissions";
 import { formatSize } from "../utils/format";
 import { MATERIAL_KINDS, contentStatus } from "../utils/posts";
 
@@ -241,7 +241,7 @@ export default function PostDetail() {
                 </button>
               )}
               {moderator && <ModerationButtons status={status} onModerate={(action) => moderate("posts", id, action)} />}
-              {mine && live && (
+              {mine && live && !isSuspended(user) && (
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
                   <Pencil {...small} />
                   Edit
@@ -254,7 +254,7 @@ export default function PostDetail() {
                   Delete
                 </button>
               )}
-              {user && !mine && live && (
+              {user && !mine && live && !isSuspended(user) && (
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => setReporting({ type: "POST", id })}>
                   <Flag {...small} />
                   Report
@@ -272,7 +272,7 @@ export default function PostDetail() {
         {!live ? (
           <p className="mt-3 text-muted">{CLOSED[status]}</p>
         ) : lock ? (
-          <p className="mt-3 text-muted">{lock}. Everyone can read.</p>
+          <p className="mt-3 text-muted">{lock}</p>
         ) : user ? (
           <form
             className="mt-4"

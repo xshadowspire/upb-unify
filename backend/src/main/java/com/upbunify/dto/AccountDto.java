@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -97,6 +98,8 @@ public class AccountDto {
         private String role;
         /** Codurile facultăților pe care le moderează (de obicei niciuna). */
         private List<String> moderatorOf;
+        /** Până când e suspendat (doar citire); null dacă nu e. 9999-12-31 = permanent. */
+        private Instant suspendedUntil;
     }
 
     @Data

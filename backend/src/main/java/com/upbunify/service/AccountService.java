@@ -2,6 +2,7 @@ package com.upbunify.service;
 
 import com.upbunify.dto.AccountDto;
 import com.upbunify.dto.FacultyDto;
+import com.upbunify.exception.ForbiddenException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.upbunify.model.Account;
@@ -148,6 +149,10 @@ public class AccountService {
     @Transactional
     public void deleteAccount(String username, String password) {
         Account account = findAccount(username);
+        // Ștergerea eliberează emailul, deci un cont nou cu același email ar scăpa de suspendare.
+        if (account.isSuspended()) {
+            throw new ForbiddenException("A suspended account can be deleted only after the suspension ends");
+        }
 
         if (!passwordEncoder.matches(password, account.getPassword())) {
             LOGGER.warn("Delete account failed: invalid password for username: {}", username);
@@ -192,6 +197,7 @@ public class AccountService {
         userProfile.setFaculty(FacultyDto.of(account.getFaculty()));
         userProfile.setRole(account.getRole());
         userProfile.setModeratorOf(facultyModeratorRepository.findFacultyCodesByAccountId(account.getId()));
+        userProfile.setSuspendedUntil(account.isSuspended() ? account.getSuspendedUntil() : null);
         return userProfile;
     }
 }

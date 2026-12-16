@@ -36,6 +36,8 @@ export default function App() {
             <Route path="/profile" element={<Profile />} />
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/admin" element={<Admin />} />
+            <Route path="/admin/users" element={<Admin tab="users" />} />
+            <Route path="/admin/audit" element={<Admin tab="audit" />} />
             <Route path="/mod" element={<Mod />} />
             <Route path="/mod/:faculty" element={<Mod />} />
             <Route path="/mod/:faculty/log" element={<Mod log />} />

@@ -5,8 +5,9 @@ import { useAuth } from "../context/AuthContext";
 import NotificationBell from "./NotificationBell";
 import ThemeToggle from "./ThemeToggle";
 import useDismiss from "./useDismiss";
-import { Avatar } from "./ui";
-import { isAdmin } from "../utils/permissions";
+import { Alert, Avatar } from "./ui";
+import { isAdmin, isSuspended } from "../utils/permissions";
+import { suspensionLabel } from "../utils/format";
 
 const icon = { size: 22, strokeWidth: 1.75, "aria-hidden": true };
 
@@ -63,6 +64,15 @@ export default function Layout() {
           </div>
         </div>
       </header>
+
+      {isSuspended(user) && (
+        <div className="shell pt-4">
+          <Alert>
+            Your account is suspended {suspensionLabel(user.suspendedUntil)}. You can read, but not post, comment, vote or
+            report.
+          </Alert>
+        </div>
+      )}
 
       <Outlet />
 

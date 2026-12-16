@@ -69,24 +69,35 @@ public class ModerationDto {
     }
 
     /** Un rând din jurnal: actor e null la ascunderea automată și „[deleted]” când contul moderatorului s-a șters. */
+    /**
+     * Un rând din jurnal. La acțiunile adminului pe un cont (Audit) ținta e account, iar câmpurile postării sunt
+     * null; until e doar la SUSPEND (9999-12-31 = permanent).
+     */
     public record LogEntry(Long id, ModerationActionType action, String actor, Instant createdAt, String reason,
-                           TargetType targetType, UUID postId, UUID commentId, String postTitle, String community) {
+                           TargetType targetType, UUID postId, UUID commentId, String postTitle, String community,
+                           String faculty, String account, Instant until) {
 
         public static LogEntry of(ModerationAction entry) {
-            Account actor = entry.getActor();
             Comment comment = entry.getComment();
             Post post = comment == null ? entry.getPost() : comment.getPost();
             return new LogEntry(
                     entry.getId(),
                     entry.getAction(),
-                    actor == null ? null : actor.isDeleted() ? "[deleted]" : actor.getUsername(),
+                    name(entry.getActor()),
                     entry.getCreatedAt(),
                     entry.getReason(),
-                    comment == null ? TargetType.POST : TargetType.COMMENT,
-                    post.getId(),
+                    post == null ? null : comment == null ? TargetType.POST : TargetType.COMMENT,
+                    post == null ? null : post.getId(),
                     comment == null ? null : comment.getId(),
-                    post.getTitle(),
-                    post.getSubreddit().getName());
+                    post == null ? null : post.getTitle(),
+                    post == null ? null : post.getSubreddit().getName(),
+                    entry.getFaculty() == null ? null : entry.getFaculty().getCode(),
+                    name(entry.getAccount()),
+                    entry.getUntil());
+        }
+
+        private static String name(Account account) {
+            return account == null ? null : account.isDeleted() ? "[deleted]" : account.getUsername();
         }
     }
 }

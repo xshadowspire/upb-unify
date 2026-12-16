@@ -292,6 +292,16 @@ export const adminApi = {
     api(`/admin/faculties/${encodeURIComponent(faculty)}/moderators/${encodeURIComponent(username)}`, { method: "PUT" }),
   remove: (faculty, username) =>
     api(`/admin/faculties/${encodeURIComponent(faculty)}/moderators/${encodeURIComponent(username)}`, { method: "DELETE" }),
+  users: (q) => api(`/admin/users${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  // days: 1, 7 or 30; null = permanent.
+  suspend: (username, days, reason) =>
+    api(`/admin/users/${encodeURIComponent(username)}/suspend`, { method: "POST", body: { days, reason } }),
+  unsuspend: (username) => api(`/admin/users/${encodeURIComponent(username)}/unsuspend`, { method: "POST" }),
+  // filters: { actor, action, faculty, from, to }; the empty ones are left out.
+  audit: (filters, cursor) => {
+    const query = new URLSearchParams(Object.entries({ ...filters, cursor }).filter(([, value]) => value)).toString();
+    return api(`/admin/audit${query ? `?${query}` : ""}`);
+  },
 };
 
 // Mod demo: emailurile pe care aplicația le-ar trimite, cel mai nou primul.

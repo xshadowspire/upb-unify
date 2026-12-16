@@ -25,4 +25,15 @@ describe("permissions", () => {
     expect(canModerate(admin, null)).toBe(true);
     expect(canModerate(moderator, null)).toBe(false);
   });
+
+  it("lets a suspended account only read, until the suspension ends", () => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    expect(canParticipate({ ...ana, suspendedUntil: tomorrow }, "ACS")).toBe(false);
+    expect(canModerate({ ...moderator, suspendedUntil: "9999-12-31T00:00:00Z" }, "ACS")).toBe(false);
+    expect(participationLock({ ...ana, suspendedUntil: tomorrow }, "ACS")).toMatch(/^Your account is suspended until .+\. You can still read\.$/);
+    expect(participationLock({ ...mihai, suspendedUntil: "9999-12-31T00:00:00Z" }, "ACS")).toBe(
+      "Your account is suspended permanently. You can still read.",
+    );
+    expect(canParticipate({ ...ana, suspendedUntil: "2020-01-01T00:00:00Z" }, "ACS")).toBe(true);
+  });
 });

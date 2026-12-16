@@ -77,4 +77,12 @@ public class Notification {
                 action.getPost() != null ? action.getPost() : action.getComment().getPost(), action.getComment(), null);
         this.moderationAction = action;
     }
+
+    /** ACCOUNT_SUSPENDED pentru contul suspendat: motivul și data vin din acțiune; adminul rămâne anonim. */
+    public static Notification suspended(ModerationAction action) {
+        Notification notification = new Notification(action.getAccount(), NotificationType.ACCOUNT_SUSPENDED,
+                null, null, null, null);
+        notification.moderationAction = action;
+        return notification;
+    }
 }

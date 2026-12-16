@@ -1,3 +1,5 @@
+import { suspensionLabel } from "./format";
+
 // Sent when notifications were marked read, so the bell recounts without waiting for its 30 s poll.
 export const NOTIFICATIONS_CHANGED = "upbunify:notifications-changed";
 
@@ -31,6 +33,9 @@ export function describeNotification(n) {
       const what = n.commentId ? `a comment on “${n.postTitle}”` : `“${n.postTitle}”`;
       return { text: `A moderator reviewed your report on ${what}. Thanks!`, to: toComment };
     }
+    case "ACCOUNT_SUSPENDED":
+      // Still true after the suspension ends or is lifted, unlike "is suspended".
+      return { text: `An admin suspended your account ${suspensionLabel(n.until)}. Reason: ${n.reason}`, to: "/notifications" };
     default:
       return { text: "New notification", to: "/notifications" };
   }

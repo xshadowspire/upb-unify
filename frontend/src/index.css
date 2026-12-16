@@ -557,6 +557,12 @@
     color: var(--primary);
   }
 
+  /* A suspended account in /admin → Users. */
+  .post-badge-danger {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
   /* A material's course, year, semester and kind, in cells split by 1 px lines (DESIGN.md, MaterialCartus). */
   .material-grid {
     display: grid;

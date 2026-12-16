@@ -10,6 +10,10 @@ import com.upbunify.repository.FacultyModeratorRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
 /**
  * Cine ce poate face (architecture §6), într-un singur loc. Citește oricine, chiar și nelogat.
  * Postezi, comentezi și votezi doar în comunitățile facultății tale. Moderatorii facultății și adminul pot șterge
@@ -59,7 +63,20 @@ public class PermissionService {
                 || canModerate(account, community);
     }
 
+    /** Un cont suspendat doar citește (userflow §9): nu postează, comentează, votează, raportează și nu moderează. */
+    public void requireActive(Account account) {
+        if (account != null && account.isSuspended()) {
+            throw new ForbiddenException(Account.PERMANENT.equals(account.getSuspendedUntil())
+                    ? "Your account is suspended. You can still read."
+                    : "Your account is suspended until " + UNTIL.format(account.getSuspendedUntil()) + ". You can still read.");
+        }
+    }
+
+    private static final DateTimeFormatter UNTIL =
+            DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH).withZone(ZoneId.of("Europe/Bucharest"));
+
     public void requireParticipation(Account account, Subreddit community) {
+        requireActive(account);
         if (!canParticipate(account, community)) {
             throw new ForbiddenException("Only " + community.getFaculty().getCode()
                     + " students can post, comment and vote in " + community.getName() + ". Everyone can read it.");

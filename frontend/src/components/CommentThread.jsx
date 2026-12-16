@@ -3,6 +3,7 @@ import { Flag, Pencil, Reply, Trash2 } from "lucide-react";
 import VoteBar from "./VoteBar";
 import { ModerationButtons } from "./Moderation";
 import { TimeAgo } from "./ui";
+import { isSuspended } from "../utils/permissions";
 import { contentStatus } from "../utils/posts";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
@@ -81,7 +82,7 @@ function CommentItem(props) {
             Reply
           </button>
         )}
-        {mine && live && !editing && (
+        {mine && live && !editing && !isSuspended(user) && (
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(true)}>
             <Pencil {...small} />
             Edit
@@ -94,7 +95,7 @@ function CommentItem(props) {
           </button>
         )}
         {canModerate && !editing && <ModerationButtons status={status} onModerate={(action) => onModerate(comment.id, action)} />}
-        {user && !mine && live && (
+        {user && !mine && live && !isSuspended(user) && (
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => onReport(comment.id)}>
             <Flag {...small} />
             Report
