@@ -74,7 +74,7 @@ export default function Admin() {
     <main id="main" className="shell page page-narrow">
       <h1>Admin</h1>
       <p className="mt-2 text-muted">
-        Moderators can delete any post or comment in their faculty's communities, and edit those communities.
+        Moderators can hide, remove and restore posts and comments in their faculty's communities, and edit those communities.
       </p>
 
       <form className="panel panel-pad mt-6" onSubmit={appoint}>

@@ -18,6 +18,9 @@ services:
     image: postgres:17-alpine
     container_name: upb-unify-db
     restart: unless-stopped
+    # Implicit Postgres are 128 MB pentru date. La baza de test de 1M, fiecare index al voturilor are ~200 MB, iar
+    # voturile se inserează în ordine aleatoare: fără memorie, aproape fiecare vot citește alt bloc de pe disc.
+    command: ["postgres", "-c", "shared_buffers=1GB"]
     ports:
       - "127.0.0.1:5433:5432"
     environment:
@@ -50,6 +53,15 @@ services:
       - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
+    # Placa NVIDIA a PC-ului (GTX 1060, 6 GB): un model de 7B încape întreg în memoria ei. Pe un calculator fără
+    # placă NVIDIA (Mac-ul), Docker refuză pornirea; acolo Ollama rulează nativ, fără container.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
   backend:
     build:

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MessagesSquare, SearchX } from "lucide-react";
 import { communitiesApi, postsApi } from "../api/client";
@@ -21,6 +21,8 @@ export default function Home() {
   const [choice, setChoice] = useState(readFeedChoice);
   const feed = feedFor(user, choice);
   const scopes = feedScopes(user);
+  // Counts the feeds loaded so far: a "Load more" answer that arrives after a switch belongs to the old feed.
+  const feedVersion = useRef(0);
 
   // From the saved choice, not from feed: a visitor's "All" would otherwise replace the student's tab for good.
   function choose(changes) {
@@ -47,6 +49,7 @@ export default function Home() {
   useEffect(() => {
     // The saved tab may need the account: wait until the session is back, or a student would land on "All".
     if (authLoading) return undefined;
+    feedVersion.current += 1;
     let cancelled = false;
     setLoading(true);
     setError("");
@@ -86,13 +89,15 @@ export default function Home() {
   );
 
   async function loadMore() {
+    const version = feedVersion.current;
     setLoadingMore(true);
     try {
       const page = await postsApi.feed({ ...feed, cursor: nextCursor });
+      if (version !== feedVersion.current) return;
       setPosts((current) => appendPage(current, page.items));
       setNextCursor(page.nextCursor);
     } catch (err) {
-      setError(err.message);
+      if (version === feedVersion.current) setError(err.message);
     } finally {
       setLoadingMore(false);
     }

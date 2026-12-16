@@ -16,15 +16,15 @@ Detaliile de produs sunt în [PRODUCT.md](PRODUCT.md).
 
 ## Stare
 
-Proiectul pornește de la o clonă de Reddit (Spring Boot + React) și o transformă pe faze. Fazele 0 și 1 sunt gata: codul e curățat și securizat, iar aplicația e online la https://upb-unify.netlify.app, cu deploy automat din `main`. Modelul de date și interfața sunt încă cele moștenite din clonă (în API, comunitățile se numesc încă `subreddits`).
+Proiectul pornește de la o clonă de Reddit (Spring Boot + React) și o transformă pe faze. Fazele 0–3 sunt gata, iar Faza 4 e în lucru. Aplicația e online la https://upb-unify.netlify.app, cu deploy automat din `main`. În baza de date, comunitățile stau încă în tabelul `subreddits` moștenit din clonă; în API sunt `/communities`.
 
 | Fază | Conținut | Stare |
 |---|---|---|
 | 0. Fundație | Flyway, BCrypt, secrete în variabile de mediu, stocare pe disc sau S3, Docker Compose local | ✅ Gata |
 | 1. Infra și conturi | Azure for Students, Supabase, Netlify, Caddy, DuckDNS, GitHub Actions și GHCR, API `/api/v1` | ✅ Gata |
-| 2. Identitate | Facultăți și domenii de email, înregistrare cu verificare în Inbox demo, sesiuni cu refresh token, date demo, permisiuni | În lucru: facultățile, verificarea în Inbox demo, refresh tokens și datele demo sunt gata; urmează permisiunile |
-| 3. Comunități și postări | Sub-comunități, cele trei tipuri de postare, biblioteca de materiale, feed cu sortări | Planificat |
-| 4. Social și moderare | Notificări, rapoarte, coadă de moderare, panou de admin | Planificat |
+| 2. Identitate | Facultăți și domenii de email, înregistrare cu verificare în Inbox demo, sesiuni cu refresh token, date demo, permisiuni | ✅ Gata |
+| 3. Comunități și postări | Sub-comunități, cele trei tipuri de postare, biblioteca de materiale, feed cu sortări | ✅ Gata |
+| 4. Social și moderare | Notificări, rapoarte, coadă de moderare, panou de admin | În lucru: notificările, rapoartele și acțiunile moderatorilor sunt gata; urmează coada de moderare cu jurnalul și panoul de admin |
 | 5. Frontend final | Design system, RO/EN, temă întunecată, accesibilitate | Planificat |
 | 6. AI | Moderare și rezumate cu un model local Ollama | Planificat |
 
@@ -32,13 +32,15 @@ Planul complet e în [docs/architecture.md §13](docs/architecture.md).
 
 ## Ce funcționează acum
 
-- **Conturi:** înregistrare doar cu adresa de student UPB (`@stud.<facultate>.upb.ro`), din care se deduce facultatea; parolă de 8–64 caractere, cu o literă mare și o cifră. Login cu username sau email, autentificare cu JWT, profil, schimbarea parolei, ștergerea contului.
-- **Facultăți:** cele 15 facultăți UPB și domeniile lor de email.
-- **Comunități:** creare, editare, ștergere, listă după creator.
-- **Postări:** text formatat și o imagine opțională. Imaginea e optimizată la upload și poate primi un filtru: grayscale, sepia, invert, sketch sau pixel.
-- **Comentarii** pe fire, cu răspunsuri imbricate.
-- **Voturi** pe postări și pe comentarii.
-- **Protecții:** limită de cereri pe IP sau pe utilizator, filtru de conținut, verificarea lungimii după formatare, limită de mărime pentru imagini. Filtrele acceptă doar imagini JPEG și PNG.
+- **Conturi:** înregistrare doar cu adresa de student UPB (`@stud.<facultate>.upb.ro`), din care se deduce facultatea, confirmată cu un cod de 6 cifre. În modul demo codul nu pleacă pe email, ci apare în Inbox-ul demo din aplicație. Parolă de 8–64 caractere, cu o literă mare și o cifră. Login cu username sau email, sesiune de 14 zile cu refresh token, profil, schimbarea parolei, ștergerea contului.
+- **Facultăți și comunități:** cele 15 facultăți UPB, fiecare cu comunitatea ei principală. Studenții își fac sub-comunități pe an, materie sau club și pot urmări orice comunitate.
+- **Permisiuni:** oricine citește tot, dar un student postează, comentează și votează doar în comunitățile facultății lui și în cele deschise tuturor. Adminul numește moderatorii fiecărei facultăți din pagina `/admin`.
+- **Postări:** discuții, anunțuri și materiale de curs. Anunțurile le publică doar moderatorii și ajung ca notificare la toată facultatea. Un material are materia, anul, semestrul, tipul și până la 5 fișiere PDF, Word, PowerPoint, Excel sau ZIP, și apare în biblioteca de materiale a facultății. Orice postare are text formatat și o imagine opțională, optimizată la upload, cu un filtru la alegere: grayscale, sepia, invert, sketch sau pixel. Moderatorii fixează cel mult 3 postări sus în comunitate.
+- **Feed:** facultatea mea, comunitățile urmărite sau tot, sortat după New, Hot sau Top din ultima săptămână, opțional doar cu un tip de postare.
+- **Comentarii** pe fire, cu răspunsuri imbricate, și **voturi** pe postări și pe comentarii.
+- **Notificări:** clopoțel cu numărul celor necitite, pentru comentarii la postările tale, răspunsuri, anunțuri, deciziile moderatorilor și numirea ca moderator.
+- **Rapoarte și moderare:** orice student logat raportează o postare sau un comentariu, iar după 10 rapoarte ținta se ascunde singură până o vede un moderator. Moderatorii facultății ascund, scot (cu un motiv pe care autorul îl primește) sau restaurează conținutul, iar fiecare decizie rămâne într-un jurnal.
+- **Protecții:** limită de cereri pe IP sau pe utilizator, filtru de conținut, verificarea lungimii după formatare, limite de mărime pentru imagini și fișiere. Filtrele acceptă doar imagini JPEG și PNG.
 - **Documentația API-ului** în Swagger UI.
 
 ## Arhitectură
@@ -82,6 +84,7 @@ Versiunile exacte și limitele free tier sunt în [docs/techstack.md](docs/techs
 | `imageProcessor/` | Serviciul .NET care aplică filtre pe imagini |
 | `imageProcessor.Tests/` | Testele xUnit ale serviciului de filtre |
 | `scripts/` | Smoke testul end-to-end al API-ului, local sau pe serverul live |
+| `query-optimizer/` | Optimizatorul de interogări (Python): generatorul de date sintetice, apoi LLM-ul local și compararea timpilor |
 | `deploy/` | Docker Compose de producție, configurația Caddy și backup-ul săptămânal al bazei |
 | `docs/` | Arhitectură, fluxuri, design, tehnologii |
 | `docker-compose.yml` | Baza de date și serviciile pentru dezvoltare locală |

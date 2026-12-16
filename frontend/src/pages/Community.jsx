@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, MessagesSquare, Pencil, Plus, Trash2, UserCheck, UserPlus } from "lucide-react";
 import { communitiesApi, postsApi } from "../api/client";
@@ -25,9 +25,12 @@ export default function Community() {
   const [subCommunities, setSubCommunities] = useState([]);
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
+  // Counts the communities loaded so far: a "Load more" answer that arrives after a switch belongs to the old one.
+  const feedVersion = useRef(0);
   useTitle(community ? community.displayName || community.name : null);
 
   useEffect(() => {
+    feedVersion.current += 1;
     let cancelled = false;
     setError("");
     setMissing(false);
@@ -50,14 +53,16 @@ export default function Community() {
   }, [name, user]);
 
   async function loadMore() {
+    const version = feedVersion.current;
     setLoadingMore(true);
     try {
       const page = await postsApi.byCommunity(name, nextCursor);
+      if (version !== feedVersion.current) return;
       // An announcement that turned 7 days old since page 1 leaves the top and comes again further down: skip it.
       setPosts((current) => [...current, ...page.items.filter((post) => !current.some((shown) => shown.id === post.id))]);
       setNextCursor(page.nextCursor);
     } catch (err) {
-      setError(err.message);
+      if (version === feedVersion.current) setError(err.message);
     } finally {
       setLoadingMore(false);
     }
