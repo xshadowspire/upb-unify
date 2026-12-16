@@ -26,6 +26,11 @@ export function describeNotification(n) {
       }[n.action] ?? `A moderator reviewed ${what}`;
       return { text: n.reason ? `${text}. Reason: ${n.reason}` : text, to: toComment };
     }
+    case "REPORT_RESOLVED": {
+      // The reporter learns that a moderator looked, not what they decided.
+      const what = n.commentId ? `a comment on “${n.postTitle}”` : `“${n.postTitle}”`;
+      return { text: `A moderator reviewed your report on ${what}. Thanks!`, to: toComment };
+    }
     default:
       return { text: "New notification", to: "/notifications" };
   }

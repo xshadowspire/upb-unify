@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { Flag, LogOut, ShieldCheck } from "lucide-react";
 import { authApi, setSession } from "../api/client";
 import { Alert, Avatar } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -86,7 +86,13 @@ export default function Profile() {
             {user.moderatorOf?.length > 0 && <span>Moderator of {user.moderatorOf.join(", ")}</span>}
           </div>
         </div>
-        {/* On a phone the account menu is hidden, so the admin reaches /admin from here. */}
+        {/* On a phone the account menu is hidden, so moderators reach /mod and the admin /admin from here. */}
+        {(isAdmin(user) || user.moderatorOf?.length > 0) && (
+          <Link className="btn btn-secondary" to="/mod">
+            <Flag size={16} strokeWidth={1.75} aria-hidden="true" />
+            Moderation
+          </Link>
+        )}
         {isAdmin(user) && (
           <Link className="btn btn-secondary" to="/admin">
             <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />

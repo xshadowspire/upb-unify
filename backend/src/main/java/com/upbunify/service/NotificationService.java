@@ -109,6 +109,27 @@ public class NotificationService {
         });
     }
 
+    /**
+     * După commit: raportorii ale căror rapoarte le-a închis decizia află că s-a uitat un moderator (userflow §7),
+     * fără ce a decis și fără numele lui. post e și la un comentariu, pentru link.
+     */
+    public void reportsReviewed(Long actionId, List<Long> reporterIds) {
+        if (reporterIds.isEmpty()) {
+            return;
+        }
+        write("reports closed by moderation " + actionId, () -> {
+            ModerationAction action = moderationActionRepository.findById(actionId).orElseThrow();
+            Comment comment = action.getComment();
+            Post post = comment == null ? action.getPost() : comment.getPost();
+            notificationRepository.saveAll(accountRepository.findAllById(reporterIds).stream()
+                    // Nu și moderatorul care a decis, dacă raportase și el: nimeni nu e notificat de propriile acțiuni.
+                    .filter(reporter -> !reporter.isDeleted()
+                            && (action.getActor() == null || !reporter.getId().equals(action.getActor().getId())))
+                    .map(reporter -> new Notification(reporter, NotificationType.REPORT_RESOLVED, null, post, comment, null))
+                    .toList());
+        });
+    }
+
     private void write(String what, Runnable write) {
         try {
             transactionTemplate.executeWithoutResult(status -> write.run());

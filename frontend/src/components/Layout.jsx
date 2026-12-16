@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, House, LogIn, LogOut, Plus, Search, ShieldCheck, User, UserPlus, Users } from "lucide-react";
+import { ChevronDown, Flag, House, LogIn, LogOut, Plus, Search, ShieldCheck, User, UserPlus, Users } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import NotificationBell from "./NotificationBell";
 import ThemeToggle from "./ThemeToggle";
@@ -166,6 +166,12 @@ function AccountMenu({ user }) {
             <User size={18} strokeWidth={1.75} aria-hidden="true" />
             Profile
           </Link>
+          {(isAdmin(user) || user.moderatorOf?.length > 0) && (
+            <Link className="menu-item" to="/mod" onClick={() => setOpen(false)}>
+              <Flag size={18} strokeWidth={1.75} aria-hidden="true" />
+              Moderation
+            </Link>
+          )}
           {isAdmin(user) && (
             <Link className="menu-item" to="/admin" onClick={() => setOpen(false)}>
               <ShieldCheck size={18} strokeWidth={1.75} aria-hidden="true" />

@@ -279,7 +279,7 @@ req GET /notifications/unread-count "$T"; expect "  none unread" "$(num count)" 
 req POST /notifications/read "$T" '{"all":true}'; check "mark all read" 204
 
 echo "== Reports"
-# Fără cont de moderator: ascunderea la 10 rapoarte și Hide / Remove / Restore le acoperă ReportIT.
+# Fără cont de moderator: ascunderea la 10 rapoarte, Hide / Remove / Restore, coada /mod, Păstrează și jurnalul le acoperă ReportIT.
 req POST /reports "" "{\"targetType\":\"POST\",\"targetId\":\"$P1\",\"reason\":\"SPAM\"}"; check "report without login" 401
 req POST /reports "$T" "{\"targetType\":\"POST\",\"targetId\":\"$P1\",\"reason\":\"SPAM\"}"; check "report your own post" 400
 req POST /reports "$TV" "{\"targetType\":\"POST\",\"targetId\":\"$P1\"}"; check "report without a reason" 400
@@ -289,6 +289,11 @@ expect "  409 has code ALREADY_REPORTED" "$(first code)" "ALREADY_REPORTED"
 req POST /reports "$T" "{\"targetType\":\"COMMENT\",\"targetId\":\"$C1\",\"reason\":\"OFF_TOPIC\"}"; check "report a comment" 201
 req GET "/posts/$P1" ""; expect "  one report does not hide the post" "$(first status)" "PUBLISHED"
 req POST "/mod/posts/$P1/hide" "$TV" '{}'; check "a student hides someone else's post" 403
+req POST "/mod/posts/$P1/dismiss" "$TV" '{}'; check "a student keeps a reported post" 403
+req GET /mod/ACS/reports ""; check "moderation queue without login" 401
+req GET /mod/ACS/reports "$TV"; check "a student opens the moderation queue" 403
+req GET /mod/ACS/log "$TV"; check "a student opens the moderation log" 403
+req GET /mod/NOPE/reports "$TV"; check "queue of a faculty that does not exist" 404
 req DELETE "/posts/$P1" "$TV"; check "a student deletes someone else's post" 403
 
 echo "== Faculties and permissions"

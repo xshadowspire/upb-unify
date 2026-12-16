@@ -19,7 +19,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     /**
      * O pagină din notificările unui cont, mai vechi decât id-ul before, cele mai noi primele. Cele despre o
      * postare sau un comentariu șters nu mai apar (și nici nu se numără la necitite), nici cele despre conținut
-     * ascuns sau scos, în afară de CONTENT_MODERATED, care îi spune autorului tocmai asta.
+     * ascuns sau scos, în afară de CONTENT_MODERATED și REPORT_RESOLVED, care spun tocmai asta autorului și raportorului.
      */
     @Query("""
             SELECT n FROM Notification n
@@ -31,7 +31,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             LEFT JOIN n.comment c
             WHERE n.recipient.id = :recipientId AND n.id < :before
               AND (p IS NULL OR p.deletedAt IS NULL) AND (c IS NULL OR c.deletedAt IS NULL)
-              AND (n.type = com.upbunify.model.NotificationType.CONTENT_MODERATED
+              AND (n.type IN (com.upbunify.model.NotificationType.CONTENT_MODERATED,
+                              com.upbunify.model.NotificationType.REPORT_RESOLVED)
                    OR ((p IS NULL OR p.status = com.upbunify.model.ContentStatus.PUBLISHED)
                        AND (c IS NULL OR c.status = com.upbunify.model.ContentStatus.PUBLISHED)))
             ORDER BY n.id DESC
@@ -44,7 +45,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             LEFT JOIN n.comment c
             WHERE n.recipient.id = :recipientId AND n.readAt IS NULL
               AND (p IS NULL OR p.deletedAt IS NULL) AND (c IS NULL OR c.deletedAt IS NULL)
-              AND (n.type = com.upbunify.model.NotificationType.CONTENT_MODERATED
+              AND (n.type IN (com.upbunify.model.NotificationType.CONTENT_MODERATED,
+                              com.upbunify.model.NotificationType.REPORT_RESOLVED)
                    OR ((p IS NULL OR p.status = com.upbunify.model.ContentStatus.PUBLISHED)
                        AND (c IS NULL OR c.status = com.upbunify.model.ContentStatus.PUBLISHED)))
             """)

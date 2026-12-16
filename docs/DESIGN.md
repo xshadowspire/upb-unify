@@ -603,14 +603,15 @@ Livrat în Faza 2 (`/verify`), cu trei diferențe față de schiță: codul e un
 
 Pe desktop, Inbox-ul demo se deschide ca **panou lateral** lângă formular, ca evaluatorul să vadă tot fluxul pe un singur ecran.
 
-### Panou de moderare (planificat)
+### Panou de moderare
+
+Făcut în blocul 3 al Fazei 4, cu textele în engleză (Reports / Log, Keep / Hide / Remove). Tab-urile Sub-comunități și Fixate și filtrul Deschise au fost tăiate (userflow §8.2).
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ Moderare ACS                                             │
-│ Rapoarte 2   Sub-comunități   Fixate   Jurnal            │
+│ Moderare                                     Facultate ▾ │
+│ Rapoarte   Jurnal                                        │
 ├──────────────────────────────────────────────────────────┤
-│ Deschise ▾                                               │
 │ ┌──────────────────────────────────────────────────────┐ │
 │ │ Postare în ACS › An 2           acum 40 min          │ │
 │ │ „Vând teme rezolvate, scrieți-mi în privat”           │ │
