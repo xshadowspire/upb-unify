@@ -937,7 +937,8 @@
     }
   }
 
-  /* Radio buttons drawn as one segmented row: the post type in the form, the feed's scope on the home page. */
+  /* Radio buttons drawn as one segmented row: the post type in the form, the feed's scope on the home page.
+     Links work too (the /mod tabs): NavLink marks the current one with .active. */
   .segmented {
     display: flex;
     flex-wrap: wrap;
@@ -948,7 +949,8 @@
     border-radius: 8px;
   }
 
-  .segmented label {
+  .segmented label,
+  .segmented a {
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -973,12 +975,14 @@
     cursor: pointer;
   }
 
-  .segmented label:has(input:checked) {
+  .segmented label:has(input:checked),
+  .segmented a.active {
     background: var(--primary-soft);
     color: var(--primary);
   }
 
-  .segmented label:has(input:focus-visible) {
+  .segmented label:has(input:focus-visible),
+  .segmented a:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }

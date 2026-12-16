@@ -7,6 +7,7 @@ import com.upbunify.model.Subreddit;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.FacultyRepository;
 import com.upbunify.repository.SubredditRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -21,6 +22,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -49,6 +51,8 @@ public class ReportIT extends BaseIntegrationTest {
     private SubredditRepository subredditRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private EntityManager entityManager;
 
     private Account account(String username, String facultyCode) {
         // Logged in with user(...), never with a password, so the hash is never checked.
@@ -100,7 +104,9 @@ public class ReportIT extends BaseIntegrationTest {
         return jdbcTemplate.queryForObject("SELECT post_count FROM subreddits WHERE name = 'rep_acs'", Long.class);
     }
 
+    // Flushed first: a decision closes the reports through the entities, written only when the test transaction flushes.
     private long reports(UUID post, String status) {
+        entityManager.flush();
         return jdbcTemplate.queryForObject("SELECT count(*) FROM reports WHERE post_id = ? AND status = ?",
                 Long.class, post, status);
     }
@@ -166,6 +172,8 @@ public class ReportIT extends BaseIntegrationTest {
         assertEquals(1L, postCount());
         mockMvc.perform(get("/api/v1/notifications").with(as(ana)))
                 .andExpect(jsonPath("$.items[0].action").value("RESTORE"));
+        mockMvc.perform(get("/api/v1/notifications").with(as(newcomer)))
+                .andExpect(jsonPath("$.items[0].type").value("REPORT_RESOLVED"));
     }
 
     /**
@@ -222,5 +230,129 @@ public class ReportIT extends BaseIntegrationTest {
         assertEquals(1L, postCount());
 
         mockMvc.perform(delete("/api/v1/posts/" + other).with(as(admin))).andExpect(status().isForbidden());
+    }
+
+    /**
+     * Faza 4, block 3 (userflow §8.2): Bob and Cara report Ana's post, Cara and the ACS moderator report Bob's comment,
+     * Bob reports a post that Ana then deletes; the moderator opens the queue, keeps the post and hides the comment, then
+     * reads the log. An ETTI student and the ACS moderator on ETTI try the same.
+     * Expected result: the queue has one row per target still there (not the deleted post), oldest first, with the
+     * reasons counted and Bob's details; Keep leaves the post public, dismisses both reports, notifies Bob and Cara
+     * (REPORT_RESOLVED) but not Ana, and cannot be repeated; hiding the comment from the queue notifies Cara even though
+     * the comment is now hidden, but not the moderator who decided, and empties the queue; the log lists both decisions,
+     * newest first, with the moderator's name and reason; anyone who is not a moderator of that faculty gets 403, an
+     * unknown faculty 404.
+     */
+    @Test
+    public void testTheQueueKeepsHidesAndLogsDecisions() throws Exception {
+        Account ana = account("rep_ana", "ACS");
+        Account bob = account("rep_bob", "ACS");
+        Account cara = account("rep_cara", "ACS");
+        Account eve = account("rep_eve", "ETTI");
+        Account mod = account("rep_mod", "ACS");
+        mockMvc.perform(put("/api/v1/admin/faculties/ACS/moderators/rep_mod").with(as(admin())))
+                .andExpect(status().isNoContent());
+        UUID post = acsPost(ana, "Course page link");
+        UUID other = acsPost(ana, "Second post");
+        String created = mockMvc.perform(post("/api/v1/posts/" + other + "/comments").with(as(bob))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"Off topic again\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID comment = UUID.fromString(JsonPath.read(created, "$.id"));
+        mockMvc.perform(post("/api/v1/reports").with(as(bob)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetType\":\"POST\",\"targetId\":\"" + post + "\",\"reason\":\"SPAM\",\"details\":\"Ads\"}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/v1/reports").with(as(cara)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetType\":\"POST\",\"targetId\":\"" + post + "\",\"reason\":\"HARASSMENT\"}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/v1/reports").with(as(cara)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetType\":\"COMMENT\",\"targetId\":\"" + comment + "\",\"reason\":\"OFF_TOPIC\"}"))
+                .andExpect(status().isCreated());
+        report(mod, "COMMENT", comment).andExpect(status().isCreated());
+        UUID gone = acsPost(ana, "Deleted later");
+        report(bob, "POST", gone).andExpect(status().isCreated());
+        mockMvc.perform(delete("/api/v1/posts/" + gone).with(as(ana))).andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/mod/ACS/reports").with(as(eve))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/mod/ETTI/reports").with(as(mod))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/mod/NOPE/reports").with(as(mod))).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/mod/acs/reports").with(as(mod)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].targetType").value("POST"))
+                .andExpect(jsonPath("$[0].id").value(post.toString()))
+                .andExpect(jsonPath("$[0].postTitle").value("Course page link"))
+                .andExpect(jsonPath("$[0].author").value("rep_ana"))
+                .andExpect(jsonPath("$[0].status").value("PUBLISHED"))
+                .andExpect(jsonPath("$[0].reports").value(2))
+                .andExpect(jsonPath("$[0].reasons.SPAM").value(1))
+                .andExpect(jsonPath("$[0].reasons.HARASSMENT").value(1))
+                .andExpect(jsonPath("$[0].details[0]").value("Ads"))
+                .andExpect(jsonPath("$[1].targetType").value("COMMENT"))
+                .andExpect(jsonPath("$[1].postId").value(other.toString()))
+                .andExpect(jsonPath("$[1].content").value("Off topic again"))
+                .andExpect(jsonPath("$[1].author").value("rep_bob"));
+
+        moderate(eve, "posts", post, "dismiss", null).andExpect(status().isForbidden());
+        moderate(mod, "posts", post, "dismiss", "It is the official course page").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/posts/" + post)).andExpect(jsonPath("$.status").value("PUBLISHED"));
+        assertEquals(2L, reports(post, "DISMISSED"));
+        moderate(mod, "posts", post, "dismiss", null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("This post has no open reports to dismiss"));
+        mockMvc.perform(get("/api/v1/notifications").with(as(bob)))
+                .andExpect(jsonPath("$.items[0].type").value("REPORT_RESOLVED"))
+                .andExpect(jsonPath("$.items[0].postId").value(post.toString()));
+        mockMvc.perform(get("/api/v1/notifications").with(as(ana)))
+                .andExpect(jsonPath("$.items[0].type").value("POST_COMMENT"));
+
+        moderate(mod, "comments", comment, "hide", "Keep it on topic").andExpect(status().isNoContent());
+        moderate(mod, "comments", comment, "dismiss", null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Cannot dismiss a comment that is hidden"));
+        mockMvc.perform(get("/api/v1/notifications").with(as(cara)))
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andExpect(jsonPath("$.items[0].type").value("REPORT_RESOLVED"))
+                .andExpect(jsonPath("$.items[0].commentId").value(comment.toString()))
+                .andExpect(jsonPath("$.items[1].postId").value(post.toString()));
+        mockMvc.perform(get("/api/v1/notifications").with(as(mod)))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].type").value("MOD_APPOINTED"));
+        mockMvc.perform(get("/api/v1/mod/ACS/reports").with(as(mod))).andExpect(jsonPath("$", hasSize(0)));
+
+        mockMvc.perform(get("/api/v1/mod/ACS/log").with(as(eve))).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/mod/ACS/log").with(as(mod)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].action").value("HIDE"))
+                .andExpect(jsonPath("$.items[0].targetType").value("COMMENT"))
+                .andExpect(jsonPath("$.items[0].commentId").value(comment.toString()))
+                .andExpect(jsonPath("$.items[0].actor").value("rep_mod"))
+                .andExpect(jsonPath("$.items[1].action").value("DISMISS"))
+                .andExpect(jsonPath("$.items[1].reason").value("It is the official course page"))
+                .andExpect(jsonPath("$.items[1].postTitle").value("Course page link"))
+                .andExpect(jsonPath("$.nextCursor").value(nullValue()));
+    }
+
+    /**
+     * The ACS log holds 21 decisions on one post (written straight to the table); the admin reads it page by page.
+     * Expected result: the first page has the 20 newest and a cursor, the second only the oldest and no cursor, so
+     * nothing is shown twice or skipped.
+     */
+    @Test
+    public void testTheLogPagesByTwenty() throws Exception {
+        Account admin = admin();
+        UUID post = acsPost(account("rep_ana", "ACS"), "Busy post");
+        jdbcTemplate.update("""
+                INSERT INTO moderation_actions (actor_id, action, post_id, faculty_id, reason)
+                SELECT ?, 'HIDE', ?, f.id, 'decision ' || g FROM faculties f, generate_series(1, 21) g
+                WHERE f.code = 'ACS' ORDER BY g""", admin.getId(), post);
+
+        String first = mockMvc.perform(get("/api/v1/mod/ACS/log").with(as(admin)))
+                .andExpect(jsonPath("$.items", hasSize(20)))
+                .andExpect(jsonPath("$.items[0].reason").value("decision 21"))
+                .andExpect(jsonPath("$.items[19].reason").value("decision 2"))
+                .andReturn().getResponse().getContentAsString();
+        String cursor = JsonPath.read(first, "$.nextCursor");
+        mockMvc.perform(get("/api/v1/mod/ACS/log").param("cursor", cursor).with(as(admin)))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].reason").value("decision 1"))
+                .andExpect(jsonPath("$.nextCursor").value(nullValue()));
     }
 }

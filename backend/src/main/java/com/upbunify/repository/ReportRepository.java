@@ -3,12 +3,12 @@ package com.upbunify.repository;
 import com.upbunify.model.Report;
 import com.upbunify.model.ReportStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Repository
@@ -24,12 +24,22 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     long countByComment_IdAndStatusAndReporter_CreatedAtBefore(UUID commentId, ReportStatus status,
                                                                LocalDateTime createdBefore);
 
-    /** Decizia moderatorului închide rapoartele deschise ale țintei: RESOLVED la ascundere sau scoatere, DISMISSED la restaurare. */
-    @Modifying(flushAutomatically = true)
-    @Query("UPDATE Report r SET r.status = :to WHERE r.post.id = :postId AND r.status = com.upbunify.model.ReportStatus.OPEN")
-    int closeOpenForPost(@Param("postId") UUID postId, @Param("to") ReportStatus to);
+    /** Rapoartele deschise ale țintei, pe care decizia moderatorului le închide; raportorii lor sunt notificați. */
+    List<Report> findByPost_IdAndStatus(UUID postId, ReportStatus status);
 
-    @Modifying(flushAutomatically = true)
-    @Query("UPDATE Report r SET r.status = :to WHERE r.comment.id = :commentId AND r.status = com.upbunify.model.ReportStatus.OPEN")
-    int closeOpenForComment(@Param("commentId") UUID commentId, @Param("to") ReportStatus to);
+    List<Report> findByComment_IdAndStatus(UUID commentId, ReportStatus status);
+
+    /**
+     * Coada facultății (userflow §8.2): rapoartele deschise, cu ținta, autorul și comunitatea ei încărcate odată.
+     * Ce a șters între timp autorul nu mai apare: nu mai e nimic de decis.
+     */
+    @Query("""
+            SELECT r FROM Report r
+            LEFT JOIN FETCH r.post p LEFT JOIN FETCH p.author LEFT JOIN FETCH p.subreddit
+            LEFT JOIN FETCH r.comment c LEFT JOIN FETCH c.author LEFT JOIN FETCH c.post cp LEFT JOIN FETCH cp.subreddit
+            WHERE r.faculty.id = :facultyId AND r.status = com.upbunify.model.ReportStatus.OPEN
+              AND (p IS NULL OR p.deletedAt IS NULL) AND (c IS NULL OR c.deletedAt IS NULL)
+            ORDER BY r.id
+            """)
+    List<Report> findOpenForFaculty(@Param("facultyId") Short facultyId);
 }

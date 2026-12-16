@@ -39,6 +39,18 @@ describe("describeNotification", () => {
     );
   });
 
+  it("thanks the reporter without saying what the moderator decided", () => {
+    const resolved = { ...base, type: "REPORT_RESOLVED", actor: null };
+    expect(describeNotification(resolved)).toEqual({
+      text: "A moderator reviewed your report on “Exam tips”. Thanks!",
+      to: "/post/p1",
+    });
+    expect(describeNotification({ ...resolved, commentId: "c4" })).toEqual({
+      text: "A moderator reviewed your report on a comment on “Exam tips”. Thanks!",
+      to: "/post/p1#comment-c4",
+    });
+  });
+
   it("still shows a type it does not know yet", () => {
     expect(describeNotification({ id: 3, type: "SOMETHING_NEW" }).to).toBe("/notifications");
   });

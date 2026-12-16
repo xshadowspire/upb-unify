@@ -42,7 +42,7 @@ flowchart LR
         settings["/settings"]
     end
     subgraph MOD["Moderator"]
-        modp["/mod/:fac — rapoarte · sub-comunități · jurnal"]
+        modp["/mod/:fac — rapoarte · jurnal"]
     end
     subgraph ADM["Admin"]
         admin["/admin — facultăți · domenii · moderatori · utilizatori · audit"]
@@ -281,7 +281,7 @@ flowchart TD
 - Click pe o notificare o marchează ca citită și te duce la țintă (cu scroll la comentariu, dacă e cazul). Există și „Marchează toate ca citite”.
 - Moderatorii **nu** primesc o notificare pentru fiecare raport. Văd un badge cu numărul de rapoarte deschise lângă link-ul „Moderare”.
 
-✅ Blocul 1 al Fazei 4: `POST_COMMENT`, `COMMENT_REPLY`, `NEW_ANNOUNCEMENT` și `MOD_APPOINTED`, cu textele în engleză, ca restul interfeței. Anunțul ajunge doar la conturile cu email verificat. ✅ Blocul 2: `CONTENT_MODERATED`, pentru ascundere, scoatere și restaurare, cu motivul și fără numele moderatorului (la ascunderea automată, motivul e „Reported by 10 students”). `REPORT_RESOLVED` vine cu coada (blocul 3), `ACCOUNT_SUSPENDED` cu panoul de admin (blocul 4).
+✅ Blocul 1 al Fazei 4: `POST_COMMENT`, `COMMENT_REPLY`, `NEW_ANNOUNCEMENT` și `MOD_APPOINTED`, cu textele în engleză, ca restul interfeței. Anunțul ajunge doar la conturile cu email verificat. ✅ Blocul 2: `CONTENT_MODERATED`, pentru ascundere, scoatere și restaurare, cu motivul și fără numele moderatorului (la ascunderea automată, motivul e „Reported by 10 students”). ✅ Blocul 3: `REPORT_RESOLVED` ajunge la raportor la orice decizie care îi închide raportul (din coadă sau din pagina postării), fără decizie și fără numele moderatorului. Badge-ul cu rapoartele deschise lângă „Moderare” n-a intrat: coada se deschide din meniul contului. `ACCOUNT_SUSPENDED` vine cu panoul de admin (blocul 4).
 
 ---
 
@@ -305,12 +305,14 @@ flowchart TD
 
 ### 8.2 Panoul de moderare `/mod/:fac`
 
+✅ Blocul 3 al Fazei 4, cu codul facultății în adresă (`/mod/ACS`, jurnalul la `/mod/ACS/log`). Un moderator își vede facultățile, adminul pe toate 15; link-ul „Moderation” e în meniul contului.
+
 | Tab | Conținut |
 |---|---|
-| **Rapoarte** | Coadă cu filtrele Deschise / Rezolvate. Fiecare rând: previzualizarea conținutului, motivele grupate („3× Spam, 1× Hărțuire”), autorul, vechimea. Acțiuni: Păstrează · Ascunde · Șterge, cu un câmp pentru motiv |
-| **Sub-comunități** | Listă + „Creează sub-comunitate” (tip, nume, slug generat automat, descriere, icon). Editare și arhivare (devine doar citire și dispare din navigare) |
-| **Fixate** | Postările fixate din fiecare comunitate (max. 3). Se pot reordona sau scoate |
-| **Jurnal** | Toate acțiunile moderatorilor facultății: cine, ce, când, motiv |
+| **Rapoarte** | Rapoartele deschise, o intrare pe țintă, cea raportată mai demult prima. Fiecare rând: conținutul, comunitatea, autorul, vechimea, motivele grupate („3× Spam, 1× Hărțuire”) și detaliile raportorilor. Acțiuni: Păstrează · Ascunde · Șterge, cu un câmp pentru motiv; la o țintă ascunsă automat, Restaurează · Șterge |
+| **Jurnal** | Toate acțiunile moderatorilor facultății și ascunderile automate: cine, ce, când, motiv, cele mai noi primele |
+
+Tăiate pe 9 decembrie: tab-urile **Sub-comunități** și **Fixate**, care se fac din paginile comunității și ale postării. Filtrul Deschise / Rezolvate n-a intrat: ce s-a decis apare în Jurnal. Păstrează închide rapoartele ca `DISMISSED` și scrie `DISMISS` în jurnal, fără să-l notifice pe autor. Rapoartele din comunitățile fără facultate (`GENERAL`, făcute doar de admin) nu intră în nicio coadă; adminul le rezolvă din pagina postării.
 
 Acțiunile rapide (Fixează, Ascunde, Șterge) sunt disponibile și direct din meniul ⋯ al postării.
 

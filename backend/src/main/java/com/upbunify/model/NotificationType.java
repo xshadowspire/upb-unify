@@ -7,5 +7,7 @@ public enum NotificationType {
     NEW_ANNOUNCEMENT,
     MOD_APPOINTED,
     /** Un moderator (sau ascunderea automată, după rapoarte) a ascuns, scos sau restaurat conținutul autorului. */
-    CONTENT_MODERATED
+    CONTENT_MODERATED,
+    /** Un moderator a închis raportul: raportorul află doar că s-a uitat cineva, nu ce a decis. */
+    REPORT_RESOLVED
 }

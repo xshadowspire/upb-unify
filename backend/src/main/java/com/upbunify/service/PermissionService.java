@@ -27,10 +27,14 @@ public class PermissionService {
     }
 
     public boolean canModerate(Account account, Subreddit community) {
+        return canModerate(account, community.getFaculty());
+    }
+
+    /** Moderatorii facultății și adminul; o comunitate fără facultate (null) o moderează doar adminul. */
+    public boolean canModerate(Account account, Faculty faculty) {
         if (isAdmin(account)) {
             return true;
         }
-        Faculty faculty = community.getFaculty();
         return account != null && faculty != null
                 && facultyModeratorRepository.existsByFaculty_IdAndAccount_Id(faculty.getId(), account.getId());
     }

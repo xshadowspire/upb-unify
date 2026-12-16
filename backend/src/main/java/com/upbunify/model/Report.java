@@ -55,4 +55,9 @@ public class Report {
         this.reason = reason;
         this.details = details;
     }
+
+    /** Decizia moderatorului: RESOLVED la ascundere sau scoatere, DISMISSED la păstrare sau restaurare. */
+    public void close(ReportStatus to) {
+        this.status = to;
+    }
 }

@@ -1,18 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Ban, Eye, EyeOff } from "lucide-react";
 import { moderationApi } from "../api/client";
+import { REASONS } from "../utils/moderation";
 import { Alert } from "./ui";
 
 const small = { size: 16, strokeWidth: 1.75, "aria-hidden": true };
-
-// userflow §8.1: the reasons a student picks from; the server knows the same five.
-const REASONS = [
-  ["SPAM", "Spam or advertising"],
-  ["HARASSMENT", "Harassment or hate"],
-  ["INAPPROPRIATE", "Inappropriate content"],
-  ["OFF_TOPIC", "Off topic"],
-  ["OTHER", "Something else"],
-];
 
 /** The report dialog. target is { type: "POST" | "COMMENT", id } while it is open, null when closed. */
 export function ReportDialog({ target, onClose }) {

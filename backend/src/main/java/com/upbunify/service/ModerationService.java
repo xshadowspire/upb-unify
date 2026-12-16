@@ -1,12 +1,16 @@
 package com.upbunify.service;
 
+import com.upbunify.dto.ModerationDto.LogEntry;
+import com.upbunify.dto.ModerationDto.QueueItem;
 import com.upbunify.dto.ModerationDto.ReportRequest;
 import com.upbunify.dto.ModerationDto.TargetType;
+import com.upbunify.dto.PageResponse;
 import com.upbunify.exception.AlreadyReportedException;
 import com.upbunify.exception.ForbiddenException;
 import com.upbunify.exception.ResourceNotFoundException;
 import com.upbunify.model.Account;
 import com.upbunify.model.ContentStatus;
+import com.upbunify.model.Faculty;
 import com.upbunify.model.Moderatable;
 import com.upbunify.model.ModerationAction;
 import com.upbunify.model.ModerationActionType;
@@ -15,21 +19,27 @@ import com.upbunify.model.Report;
 import com.upbunify.model.ReportStatus;
 import com.upbunify.repository.AccountRepository;
 import com.upbunify.repository.CommentRepository;
+import com.upbunify.repository.FacultyRepository;
 import com.upbunify.repository.ModerationActionRepository;
 import com.upbunify.repository.PostRepository;
 import com.upbunify.repository.ReportRepository;
 import com.upbunify.repository.SubredditRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Rapoartele și deciziile moderatorilor (architecture §8.4, userflow §8 și §11.2). Ținta se citește blocată până la
@@ -43,6 +53,7 @@ public class ModerationService {
     static final int AUTO_HIDE_REPORTS = 10;
     /** Doar conturile mai vechi intră în prag: altfel 10 conturi făcute pe loc (Inbox demo) ar ascunde orice. */
     static final Duration REPORTER_MIN_AGE = Duration.ofDays(3);
+    static final int LOG_PAGE_SIZE = 20;
     private static final Logger LOGGER = LoggerFactory.getLogger(ModerationService.class);
 
     private final PostRepository postRepository;
@@ -51,6 +62,7 @@ public class ModerationService {
     private final ReportRepository reportRepository;
     private final ModerationActionRepository moderationActionRepository;
     private final SubredditRepository subredditRepository;
+    private final FacultyRepository facultyRepository;
     private final PermissionService permissionService;
     private final NotificationService notificationService;
     private final ImageUploadService imageUploadService;
@@ -60,7 +72,8 @@ public class ModerationService {
     public ModerationService(PostRepository postRepository, CommentRepository commentRepository,
                              AccountRepository accountRepository, ReportRepository reportRepository,
                              ModerationActionRepository moderationActionRepository,
-                             SubredditRepository subredditRepository, PermissionService permissionService,
+                             SubredditRepository subredditRepository, FacultyRepository facultyRepository,
+                             PermissionService permissionService,
                              NotificationService notificationService, ImageUploadService imageUploadService,
                              AttachmentService attachmentService, PlatformTransactionManager transactionManager) {
         this.postRepository = postRepository;
@@ -69,6 +82,7 @@ public class ModerationService {
         this.reportRepository = reportRepository;
         this.moderationActionRepository = moderationActionRepository;
         this.subredditRepository = subredditRepository;
+        this.facultyRepository = facultyRepository;
         this.permissionService = permissionService;
         this.notificationService = notificationService;
         this.imageUploadService = imageUploadService;
@@ -102,7 +116,7 @@ public class ModerationService {
             if (open < AUTO_HIDE_REPORTS) {
                 return null;
             }
-            // Rapoartele rămân deschise: le închide moderatorul care se uită la țintă (coada vine în blocul 3).
+            // Rapoartele rămân deschise: ținta rămâne în coadă până o vede un moderator.
             return apply(null, ModerationActionType.HIDE, target, "Reported by " + open + " students").getId();
         });
         if (hidden != null) {
@@ -111,15 +125,17 @@ public class ModerationService {
     }
 
     /**
-     * Hide (doar ce e publicat), remove (cu motiv, și ce e ascuns; nu se mai restaurează) sau restore (doar ce e ascuns),
-     * de către moderatorii facultății comunității sau admin. Rapoartele deschise se închid: RESOLVED sau, la restore, DISMISSED.
+     * Hide (doar ce e publicat), remove (cu motiv, și ce e ascuns; nu se mai restaurează), restore (doar ce e ascuns)
+     * sau dismiss („Păstrează” din coadă: doar ce e publicat și are rapoarte deschise), de către moderatorii facultății
+     * comunității sau admin. Rapoartele deschise se închid, RESOLVED sau (la restore și dismiss) DISMISSED, iar
+     * raportorii lor primesc REPORT_RESOLVED. Autorul e notificat, în afară de dismiss, care nu-i schimbă nimic.
      */
     public void moderate(TargetType type, UUID id, ModerationActionType action, String reason, String username) {
         String note = trimmed(reason);
         if (action == ModerationActionType.REMOVE && note == null) {
             throw new IllegalArgumentException("Removing needs a reason. The author will see it.");
         }
-        Long done = transactionTemplate.execute(status -> {
+        Decision decision = transactionTemplate.execute(status -> {
             Account moderator = account(username);
             Moderatable target = lockTarget(type, id);
             if (!permissionService.canModerate(moderator, target.community())) {
@@ -130,22 +146,68 @@ public class ModerationService {
             }
             ContentStatus from = target.getStatus();
             boolean allowed = switch (action) {
-                case HIDE -> from == ContentStatus.PUBLISHED;
+                case HIDE, DISMISS -> from == ContentStatus.PUBLISHED;
                 case REMOVE -> from != ContentStatus.REMOVED;
                 case RESTORE -> from == ContentStatus.HIDDEN;
             };
             if (!allowed) {
                 throw new IllegalArgumentException("Cannot " + lower(action) + " a " + noun(target) + " that is " + lower(from));
             }
-            ReportStatus closed = action == ModerationActionType.RESTORE ? ReportStatus.DISMISSED : ReportStatus.RESOLVED;
-            if (target instanceof Post) {
-                reportRepository.closeOpenForPost(target.getId(), closed);
-            } else {
-                reportRepository.closeOpenForComment(target.getId(), closed);
+            List<Report> open = target instanceof Post
+                    ? reportRepository.findByPost_IdAndStatus(target.getId(), ReportStatus.OPEN)
+                    : reportRepository.findByComment_IdAndStatus(target.getId(), ReportStatus.OPEN);
+            if (action == ModerationActionType.DISMISS && open.isEmpty()) {
+                throw new IllegalArgumentException("This " + noun(target) + " has no open reports to dismiss");
             }
-            return apply(moderator, action, target, note).getId();
+            ReportStatus closed = action == ModerationActionType.HIDE || action == ModerationActionType.REMOVE
+                    ? ReportStatus.RESOLVED : ReportStatus.DISMISSED;
+            open.forEach(report -> report.close(closed));
+            return new Decision(apply(moderator, action, target, note).getId(),
+                    open.stream().map(report -> report.getReporter().getId()).toList());
         });
-        notificationService.contentModerated(done);
+        if (action != ModerationActionType.DISMISS) {
+            notificationService.contentModerated(decision.actionId());
+        }
+        notificationService.reportsReviewed(decision.actionId(), decision.reporterIds());
+    }
+
+    /** Ce a decis moderate, pentru notificările de după commit. */
+    private record Decision(Long actionId, List<Long> reporterIds) {
+    }
+
+    /** Coada facultății (userflow §8.2): o intrare pe țintă, cea raportată mai demult prima. */
+    @Transactional(readOnly = true)
+    public List<QueueItem> queue(String facultyCode, String username) {
+        Faculty faculty = moderatedFaculty(facultyCode, username);
+        // shortcut: încarcă toate rapoartele deschise ale facultății; de paginat dacă o coadă ajunge la mii.
+        return reportRepository.findOpenForFaculty(faculty.getId()).stream()
+                .collect(Collectors.groupingBy(
+                        report -> report.getPost() != null ? report.getPost().getId() : report.getComment().getId(),
+                        LinkedHashMap::new, Collectors.toList()))
+                .values().stream().map(QueueItem::of).toList();
+    }
+
+    /** O pagină din jurnalul facultății, cele mai noi primele; cursorul e id-ul ultimei intrări primite. */
+    @Transactional(readOnly = true)
+    public PageResponse<LogEntry> log(String facultyCode, Long cursor, String username) {
+        Faculty faculty = moderatedFaculty(facultyCode, username);
+        List<ModerationAction> found = moderationActionRepository.findLog(
+                faculty.getId(), cursor == null ? Long.MAX_VALUE : cursor, PageRequest.of(0, LOG_PAGE_SIZE + 1));
+        String nextCursor = null;
+        if (found.size() > LOG_PAGE_SIZE) {
+            found = found.subList(0, LOG_PAGE_SIZE);
+            nextCursor = found.getLast().getId().toString();
+        }
+        return new PageResponse<>(found.stream().map(LogEntry::of).toList(), nextCursor);
+    }
+
+    private Faculty moderatedFaculty(String code, String username) {
+        Faculty faculty = facultyRepository.findByCodeIgnoreCase(code)
+                .orElseThrow(() -> new ResourceNotFoundException("Faculty not found: " + code));
+        if (!permissionService.canModerate(account(username), faculty)) {
+            throw new ForbiddenException("Only the faculty's moderators and the admin can open its moderation queue");
+        }
+        return faculty;
     }
 
     /** Schimbă starea, ține la zi post_count și locurile fixate, și scrie decizia în jurnal. actor null = automat. */
@@ -154,7 +216,7 @@ public class ModerationService {
         target.setStatus(switch (action) {
             case HIDE -> ContentStatus.HIDDEN;
             case REMOVE -> ContentStatus.REMOVED;
-            case RESTORE -> ContentStatus.PUBLISHED;
+            case RESTORE, DISMISS -> ContentStatus.PUBLISHED;
         });
         if (target instanceof Post post) {
             // O postare pe care n-o mai vede nimeni nu ține ocupat unul din cele 3 locuri fixate; restore n-o refixează.

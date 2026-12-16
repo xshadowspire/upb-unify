@@ -4,5 +4,7 @@ package com.upbunify.model;
 public enum ModerationActionType {
     HIDE,
     REMOVE,
-    RESTORE
+    RESTORE,
+    /** „Păstrează” din coadă: rapoartele se resping, conținutul rămâne cum e și autorul nu e notificat. */
+    DISMISS
 }

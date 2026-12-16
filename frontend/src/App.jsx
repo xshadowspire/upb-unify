@@ -9,6 +9,7 @@ import CreatePost from "./pages/CreatePost";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Materials from "./pages/Materials";
+import Mod from "./pages/Mod";
 import NotFound from "./pages/NotFound";
 import PostDetail from "./pages/PostDetail";
 import Notifications from "./pages/Notifications";
@@ -35,6 +36,9 @@ export default function App() {
             <Route path="/profile" element={<Profile />} />
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/admin" element={<Admin />} />
+            <Route path="/mod" element={<Mod />} />
+            <Route path="/mod/:faculty" element={<Mod />} />
+            <Route path="/mod/:faculty/log" element={<Mod log />} />
             <Route path="/r/:name" element={<CommunityRedirect />} />
             <Route path="*" element={<NotFound />} />
           </Route>
